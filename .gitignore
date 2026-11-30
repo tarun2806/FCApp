@@ -1,0 +1,35 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+
+# Java / Maven
+target/
+
+# Node
+node_modules/
+dist/
+coverage/
+
+# Expo
+.expo/
+
+# IDE and OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+
+# Terraform
+infrastructure/terraform/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+
+# Playwright E2E artifacts
+# .fixtures.json is generated per-run by e2e/global-setup.js (seeded entity IDs) —
+# never source-controlled; pattern anchored to repo root for apps/customer-web.
+**/e2e/.fixtures.json
+test-results/
+playwright-report/

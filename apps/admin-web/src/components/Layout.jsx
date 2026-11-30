@@ -1,0 +1,213 @@
+import { useEffect, useState } from 'react';
+import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+
+import { useAuth, isAllOutlet } from '../lib/auth.jsx';
+import { navFor, roleLabel } from '../lib/roles.js';
+import { APP_NAME } from '../constants/config.js';
+import { ConnectivityBanner } from './ConnectivityBanner.jsx';
+
+export function Layout() {
+  const { user, ready, isAuthed, stores, storeId, setStoreId, logout } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [collapsed, setCollapsed] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
+
+  // Close the mobile drawer whenever the route changes.
+  useEffect(() => { setNavOpen(false); }, [location.pathname]);
+
+  // Lock background scrolling while the drawer is open; Escape dismisses it.
+  useEffect(() => {
+    if (!navOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e) => { if (e.key === 'Escape') setNavOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [navOpen]);
+
+  if (!ready) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-canvas">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-line border-t-brand" />
+      </div>
+    );
+  }
+
+  if (!isAuthed) {
+    return <Navigate to="/login" replace />;
+  }
+
+  const roles = user.roles || [];
+  const allOutlets = isAllOutlet(roles);
+  const nav = navFor(roles);
+  const selectedStore = stores.find((s) => s.id === storeId) || null;
+
+  const needsOutlet = ['/inventory', '/availability', '/orders', '/reports', '/settings'].some(
+    (p) => location.pathname.startsWith(p),
+  );
+
+  async function onLogout() {
+    await logout();
+    navigate('/login');
+  }
+
+  return (
+    <div className="flex min-h-screen bg-canvas">
+      {/* Desktop sidebar */}
+      <aside className={`hidden flex-col border-r border-line bg-white transition-all lg:flex ${collapsed ? 'w-16' : 'w-60'}`}>
+        <div className="flex h-14 items-center gap-2 border-b border-line px-4">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-brand text-sm font-bold text-white">F</div>
+          {!collapsed && <span className="truncate text-sm font-semibold">{APP_NAME} Admin</span>}
+        </div>
+        <NavItems nav={nav} collapsed={collapsed} />
+        <button
+          className="border-t border-line px-4 py-2 text-left text-xs text-muted hover:text-ink"
+          onClick={() => setCollapsed((c) => !c)}
+        >
+          {collapsed ? '»' : '«'} {collapsed ? '' : 'Collapse'}
+        </button>
+      </aside>
+
+      {/* Mobile navigation drawer */}
+      {navOpen && (
+        <div className="fixed inset-0 z-40 lg:hidden">
+          <div className="absolute inset-0 bg-ink/40" onClick={() => setNavOpen(false)} aria-hidden />
+          <aside className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-white shadow-pop" role="dialog" aria-modal="true" aria-label="Navigation">
+            <div className="flex h-14 items-center justify-between border-b border-line px-4">
+              <div className="flex items-center gap-2">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-brand text-sm font-bold text-white">F</div>
+                <span className="truncate text-sm font-semibold">{APP_NAME} Admin</span>
+              </div>
+              <button className="btn-ghost !px-2" onClick={() => setNavOpen(false)} aria-label="Close menu">✕</button>
+            </div>
+            <NavItems nav={nav} collapsed={false} onNavigate={() => setNavOpen(false)} />
+            <div className="border-t border-line p-3">
+              <div className="truncate text-xs text-muted">{user.email}</div>
+              <button className="btn-secondary mt-2 w-full !py-1.5 text-xs" onClick={onLogout}>Sign out</button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-14 items-center gap-2 border-b border-line bg-white px-3 sm:gap-3 sm:px-5">
+          <button
+            className="btn-ghost !px-2 lg:hidden"
+            onClick={() => { setMenuOpen(false); setNavOpen(true); }}
+            aria-label="Open menu"
+            aria-expanded={navOpen}
+          >
+            ☰
+          </button>
+          <div className="flex items-center gap-2 lg:hidden">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-brand text-xs font-bold text-white">F</div>
+            <span className="text-sm font-semibold">Admin</span>
+          </div>
+          <div className="min-w-0 flex-1">
+            {allOutlets || stores.length > 1 ? (
+              <select
+                className="w-full max-w-full rounded-md border border-line bg-white px-2 py-1.5 text-sm sm:w-auto"
+                value={storeId ?? ''}
+                onChange={(e) => setStoreId(e.target.value ? Number(e.target.value) : null)}
+                aria-label="Outlet"
+              >
+                <option value="">{allOutlets ? 'All outlets' : 'Select outlet'}</option>
+                {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            ) : selectedStore ? (
+              <span className="inline-flex max-w-full items-center truncate rounded-full bg-brand-soft px-2.5 py-1 text-xs font-medium text-brand">{selectedStore.name}</span>
+            ) : null}
+          </div>
+          {needsOutlet && !storeId && stores.length > 0 && (
+            <span className="hidden text-xs text-warning sm:inline">Select an outlet to continue</span>
+          )}
+          <div className="relative shrink-0">
+            <button
+              className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-neutral-soft"
+              onClick={() => setMenuOpen((o) => !o)}
+              aria-label="Account menu"
+              aria-expanded={menuOpen}
+            >
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-soft text-xs font-semibold text-brand">
+                {(user.fullName || user.email || '?').slice(0, 1).toUpperCase()}
+              </span>
+              <span className="hidden text-left sm:block">
+                <span className="block text-xs font-medium leading-tight">{user.fullName || user.email}</span>
+                <span className="block text-[11px] leading-tight text-muted">{roles.map(roleLabel).join(', ')}</span>
+              </span>
+            </button>
+            {menuOpen && (
+              <>
+                <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
+                <div className="absolute right-0 z-20 mt-1 w-48 rounded-md border border-line bg-white py-1 shadow-pop">
+                  <div className="border-b border-line px-3 py-2 text-xs text-muted">{user.email}</div>
+                  <button className="block w-full px-3 py-2 text-left text-sm hover:bg-neutral-soft" onClick={onLogout}>Sign out</button>
+                </div>
+              </>
+            )}
+          </div>
+        </header>
+        <ConnectivityBanner />
+        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6">
+          {needsOutlet && !storeId && stores.length === 0 ? (
+            <div className="rounded-md border border-line bg-white p-8 text-center text-sm text-muted">
+              You don't have access to any outlets.
+            </div>
+          ) : (
+            <Outlet />
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+function NavItems({ nav, collapsed, onNavigate }) {
+  return (
+    <nav className="flex-1 overflow-y-auto py-2">
+      {nav.map((g) => (
+        <div key={g.group} className="mb-3">
+          {!collapsed && <div className="px-4 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted">{g.group}</div>}
+          {g.items.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              onClick={onNavigate}
+              title={collapsed ? item.label : undefined}
+              className={({ isActive }) =>
+                `mx-2 flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm ${
+                  isActive ? 'bg-brand-soft font-medium text-brand' : 'text-ink-soft hover:bg-neutral-soft'
+                }`
+              }
+            >
+              <span className="w-5 shrink-0 text-center text-xs">{iconFor(item.to)}</span>
+              {!collapsed && <span className="truncate">{item.label}</span>}
+            </NavLink>
+          ))}
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+function iconFor(to) {
+  if (to === '/') return '⌂';
+  if (to.startsWith('/stores')) return '▦';
+  if (to.startsWith('/products') || to.startsWith('/categories')) return '◫';
+  if (to.startsWith('/inventory') || to.startsWith('/availability')) return '▤';
+  if (to.startsWith('/orders')) return '≡';
+  if (to.startsWith('/payments') || to.startsWith('/coupons')) return '₹';
+  if (to.startsWith('/delivery')) return '➤';
+  if (to.startsWith('/support')) return '?';
+  if (to.startsWith('/staff')) return '♟';
+  if (to.startsWith('/audit')) return '≣';
+  if (to.startsWith('/settings') || to.startsWith('/reports')) return '⚙';
+  if (to.startsWith('/imports')) return '⇪';
+  return '•';
+}

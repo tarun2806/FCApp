@@ -1,0 +1,214 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+
+import { api } from '../lib/api.js';
+import { useAuth } from '../lib/auth.jsx';
+import { useCart } from '../lib/cart.jsx';
+import { useToast } from '../lib/toast.jsx';
+import { Field, inputCls, ErrorCard } from '../components/ui.jsx';
+import { money, etaLabel } from '../lib/format.js';
+
+export default function LocationPage() {
+  const { location, setLocation, isAuthed, user, setAddressId } = useAuth();
+  const { cart, refreshContext } = useCart();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const [tab, setTab] = useState('manual');
+  const [locating, setLocating] = useState(false);
+  const [discovering, setDiscovering] = useState(false);
+  const [result, setResult] = useState(null);
+  const [geoError, setGeoError] = useState('');
+  const [error, setError] = useState(null);
+  const [form, setForm] = useState({ line1: '', area: '', city: 'Bengaluru', state: 'Karnataka', pincode: '', contactName: user?.fullName || '', contactPhone: user?.phone || '' });
+  const [manualAddressId, setManualAddressId] = useState(null);
+
+  const runDiscovery = async (payload) => {
+    setDiscovering(true); setError(null);
+    try {
+      const res = await api('/store-discovery', { method: 'POST', body: payload, auth: isAuthed });
+      setResult(res);
+      if (res.serviceable && res.recommendedStoreId) {
+        const outlet = res.outlets.find((o) => o.storeId === res.recommendedStoreId) || res.outlets[0];
+        setLocation({
+          storeId: outlet.storeId, outletName: outlet.name,
+          label: outlet.area || outlet.name, addressId: payload.addressId || null,
+          latitude: res.location?.latitude, longitude: res.location?.longitude,
+        });
+        await refreshContext();
+      }
+    } catch (e) { setError(e); }
+    finally { setDiscovering(false); }
+  };
+
+  const useGps = () => {
+    setGeoError(''); setLocating(true);
+    if (!navigator.geolocation) { setGeoError('Geolocation is not supported by this browser.'); setLocating(false); return; }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLocating(false);
+        runDiscovery({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
+      },
+      () => { setLocating(false); setGeoError('Location access is optional — enter your address instead.'); },
+      { timeout: 10000 },
+    );
+  };
+
+  const submitManual = async (e) => {
+    e.preventDefault();
+    if (isAuthed) {
+      try {
+        const addr = await api('/addresses', { method: 'POST', body: { ...form, label: 'Home' } });
+        setManualAddressId(addr.id);
+        setAddressId(addr.id);
+        await runDiscovery({ addressId: addr.id });
+        return;
+      } catch (err) {
+        setError(err); return;
+      }
+    }
+    await runDiscovery({
+      pincode: form.pincode,
+      latitude: null, longitude: null,
+      // guests: discovery by pincode only
+    });
+  };
+
+  const pickOutlet = async (outlet) => {
+    const aid = location?.addressId ?? manualAddressId;
+    if (aid) setAddressId(aid);
+    setLocation({
+      storeId: outlet.storeId, outletName: outlet.name,
+      label: outlet.area || outlet.name, addressId: aid ?? null,
+    });
+    await refreshContext();
+    toast.toast(`Delivering from ${outlet.name}`);
+    navigate('/');
+  };
+
+  return (
+    <div className="mx-auto max-w-2xl">
+      <h1 className="text-2xl font-bold">Delivery location</h1>
+      <p className="mt-1 text-sm text-ink-soft">We use this to show the right outlet, prices and delivery fee.</p>
+
+      <div className="mt-5 flex gap-2">
+        {['gps', 'manual'].map((t) => (
+          <button key={t} onClick={() => setTab(t)}
+            className={`h-10 rounded-full px-4 text-sm font-medium ${tab === t ? 'bg-brand text-white' : 'border border-line bg-white text-ink-soft'}`}>
+            {t === 'gps' ? 'Use current location' : 'Enter address manually'}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-4 rounded-lg border border-line bg-white p-5 shadow-card">
+        {tab === 'gps' ? (
+          <div className="flex flex-col items-start gap-3">
+            <p className="text-sm text-ink-soft">We'll use your browser location to find the nearest outlet.</p>
+            <button onClick={useGps} disabled={locating || discovering}
+              className="h-11 rounded-md bg-brand px-5 font-semibold text-white hover:bg-brand-dark disabled:opacity-50">
+              {locating || discovering ? 'Locating…' : 'Detect my location'}
+            </button>
+            {geoError && <p className="text-sm text-warning">{geoError}</p>}
+          </div>
+        ) : (
+          <form onSubmit={submitManual} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {!isAuthed && (
+              <p className="text-xs text-muted sm:col-span-2">
+                <a href="/login" className="py-1 text-brand font-medium">Sign in</a> to save this address for faster checkout.
+              </p>
+            )}
+            {isAuthed && (
+              <div className="sm:col-span-2"><Field label="Contact name" required><input className={inputCls} value={form.contactName} onChange={(e) => setForm({ ...form, contactName: e.target.value })} required /></Field></div>
+            )}
+            {isAuthed && (
+              <div className="sm:col-span-2"><Field label="Contact phone" required hint="10-digit Indian mobile"><input className={inputCls} inputMode="tel" pattern="[6-9][0-9]{9}" title="10-digit Indian mobile starting 6-9" value={form.contactPhone} onChange={(e) => setForm({ ...form, contactPhone: e.target.value.replace(/\D/g, '').slice(0, 10) })} required /></Field></div>
+            )}
+            <div className="sm:col-span-2"><Field label="Address line" required><input className={inputCls} value={form.line1} onChange={(e) => setForm({ ...form, line1: e.target.value })} placeholder="House no, street" required /></Field></div>
+            <Field label="Area / locality"><input className={inputCls} value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} /></Field>
+            <Field label="State" required><input className={inputCls} value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} required /></Field>
+            <Field label="Pincode" required><input className={inputCls} inputMode="numeric" pattern="[1-9][0-9]{5}" maxLength={6} title="6-digit pincode" value={form.pincode} onChange={(e) => setForm({ ...form, pincode: e.target.value.replace(/\D/g, '') })} required /></Field>
+            <div className="sm:col-span-2">
+              <button disabled={discovering} className="h-11 w-full rounded-md bg-brand font-semibold text-white hover:bg-brand-dark disabled:opacity-50">
+                {discovering ? 'Checking outlets…' : 'Check delivery availability'}
+              </button>
+            </div>
+          </form>
+        )}
+        {discovering && <p className="mt-3 text-sm text-ink-soft">Checking which outlets serve you…</p>}
+        {error && <div className="mt-3"><ErrorCard error={error} /></div>}
+      </div>
+
+      {/* Discovery result */}
+      {result && (
+        <div className="mt-5 rounded-lg border border-line bg-white p-5 shadow-card">
+          {result.serviceable ? (
+            <>
+              <p className="font-semibold text-success">✓ We deliver to you</p>
+              <div className="mt-3 flex flex-col gap-2">
+                {result.outlets.map((o) => (
+                  <button key={o.storeId} onClick={() => pickOutlet(o)}
+                    className={`flex items-center justify-between rounded-md border p-3 text-left ${o.recommended ? 'border-brand bg-brand-soft' : 'border-line hover:border-brand'}`}>
+                    <div>
+                      <p className="font-semibold">{o.name}</p>
+                      <p className="text-xs text-ink-soft">
+                        {[o.area, o.distanceKm != null ? `${Number(o.distanceKm).toFixed(1)} km` : null, etaLabel(o.etaMinutes), o.openNow === false ? 'Closed now' : null].filter(Boolean).join(' · ')}
+                      </p>
+                    </div>
+                    <div className="text-right text-sm">
+                      <p className="font-tabular font-semibold">{money(o.deliveryFee)}</p>
+                      <p className="text-xs text-muted">delivery fee{o.recommended ? ' · recommended' : ''}</p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+              {result.unavailableOutlets?.length > 0 && (
+                <div className="mt-3 rounded-md border border-line bg-canvas/60 p-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted">Nearby outlets not taking orders</p>
+                  <ul className="mt-1.5 flex flex-col gap-1">
+                    {result.unavailableOutlets.map((o) => (
+                      <li key={o.storeId} className="text-sm text-ink-soft">
+                        <span className="font-medium text-ink">{o.name}</span>
+                        {o.area ? ` · ${o.area}` : ''} — {o.reason}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="text-center">
+              <p className="text-3xl">📍</p>
+              <p className="mt-2 font-semibold">We don't deliver to this address yet</p>
+              <p className="mt-1 text-sm text-ink-soft">We're expanding soon. Leave your number and we'll let you know.</p>
+              <NotifyForm />
+            </div>
+          )}
+        </div>
+      )}
+
+      {cart?.storeName && (
+        <p className="mt-4 text-sm text-ink-soft">
+          Current cart outlet: <strong>{cart.storeName}</strong> — changing location may require cart review.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function NotifyForm() {
+  const [phone, setPhone] = useState('');
+  const [done, setDone] = useState(false);
+  const toast = useToast();
+  if (done) return <p className="mt-3 text-sm font-medium text-success">Thanks! We'll notify you.</p>;
+  return (
+    <form className="mx-auto mt-4 flex max-w-xs gap-2" onSubmit={async (e) => {
+      e.preventDefault();
+      try {
+        await api('/support/tickets', { method: 'POST', body: { category: 'OTHER', subject: 'Notify me for new outlet', description: `Please notify ${phone} when delivery expands to my area.` } });
+        setDone(true);
+      } catch { toast.error('Could not submit. Try again.'); }
+    }}>
+      <input className={inputCls} inputMode="tel" placeholder="Mobile number" value={phone} onChange={(e) => setPhone(e.target.value)} required />
+      <button className="h-11 shrink-0 rounded-md bg-brand px-4 text-sm font-semibold text-white">Notify me</button>
+    </form>
+  );
+}

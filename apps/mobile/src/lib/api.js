@@ -1,0 +1,148 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+import { API_BASE_URL } from '../constants/config';
+
+let accessToken = null;
+let refreshToken = null;
+let onSessionExpired = null;
+let onRefreshToken = null;
+
+export function setTokens(access, refresh) {
+  accessToken = access || null;
+  if (refresh !== undefined) refreshToken = refresh || null;
+}
+export function setRefreshTokenHandler(fn) { onRefreshToken = fn; }
+export function getAccessToken() { return accessToken; }
+export function getRefreshToken() { return refreshToken; }
+export function setSessionExpiredHandler(fn) { onSessionExpired = fn; }
+
+export class ApiError extends Error {
+  constructor(status, code, message, details) {
+    super(message || 'Request failed');
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+async function parseError(res) {
+  try {
+    const body = await res.json();
+    return new ApiError(res.status, body?.code, body?.message || body?.detail || `HTTP ${res.status}`, body);
+  } catch {
+    return new ApiError(res.status, 'HTTP_' + res.status, `HTTP ${res.status}`);
+  }
+}
+
+// Short-lived read cache for public catalogue GETs — offline browsing.
+// Cached data may be stale; checkout always revalidates server-side.
+const CACHEABLE_GET = /^\/(categories|stores\/\d+|products\/|store-discovery|brand)/;
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+async function readCache(key) {
+  try {
+    const raw = await AsyncStorage.getItem(key);
+    if (!raw) return null;
+    const { data, ts } = JSON.parse(raw);
+    return Date.now() - ts <= CACHE_TTL_MS ? { data, ts } : null;
+  } catch { return null; }
+}
+
+async function writeCache(key, data) {
+  try {
+    const s = JSON.stringify({ data, ts: Date.now() });
+    if (s.length < 400_000) await AsyncStorage.setItem(key, s);
+  } catch { /* quota — skip */ }
+}
+
+let refreshing = null;
+
+async function tryRefresh() {
+  if (!refreshToken) return null;
+  if (!refreshing) {
+    refreshing = fetch(`${API_BASE_URL}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        const data = await res.json();
+        accessToken = data.accessToken;
+        if (data.refreshToken) refreshToken = data.refreshToken;
+        // persist rotated refresh token via callback set by auth layer
+        if (onRefreshToken) onRefreshToken(data.refreshToken);
+        return data;
+      })
+      .catch(() => null)
+      .finally(() => { refreshing = null; });
+  }
+  return refreshing;
+}
+
+// Single-flight session refresh — auth boot and 401 retries share one rotation.
+export function refreshSession() {
+  return tryRefresh();
+}
+
+/**
+ * api(path, opts) — JSON client. opts: method, body, params, auth, idemKey.
+ */
+export async function api(path, { method = 'GET', body, params, auth = true, idemKey } = {}) {
+  const qs = params
+    ? '?' + Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')
+        .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`).join('&')
+    : '';
+  const headers = { Accept: 'application/json' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (auth && accessToken) headers.Authorization = `Bearer ${accessToken}`;
+  if (idemKey) headers['Idempotency-Key'] = idemKey;
+
+  const doFetch = () => fetch(`${API_BASE_URL}${path}${qs}`, {
+    method, headers, body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+
+  const cacheable = method === 'GET' && !auth && CACHEABLE_GET.test(path);
+  const ckey = cacheable ? `f2c.catCache.${path}${qs}` : null;
+
+  let res;
+  try {
+    res = await doFetch();
+  } catch (e) {
+    if (ckey) {
+      const hit = await readCache(ckey);
+      if (hit) {
+        if (hit.data && typeof hit.data === 'object') hit.data.__cachedAt = hit.ts;
+        return hit.data;
+      }
+    }
+    throw new ApiError(0, 'OFFLINE', 'No connection to the server. Check your network and try again.');
+  }
+  if (res.status === 401 && auth) {
+    const refreshed = await tryRefresh();
+    if (refreshed) {
+      headers.Authorization = `Bearer ${accessToken}`;
+      res = await doFetch();
+    } else {
+      accessToken = null;
+      if (onSessionExpired) onSessionExpired();
+      throw new ApiError(401, 'UNAUTHENTICATED', 'Session expired. Please sign in again.');
+    }
+  }
+
+  if (res.status === 204) return null;
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : null;
+  if (!res.ok) {
+    throw new ApiError(res.status, data?.code, data?.message || data?.detail || `HTTP ${res.status}`, data);
+  }
+  if (ckey && data != null) writeCache(ckey, data);
+  return data;
+}
+
+export function newIdempotencyKey() {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}

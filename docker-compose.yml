@@ -1,0 +1,20 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: f2c-mysql-3308
+    ports:
+      - "127.0.0.1:3308:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: ${F2C_DB_ROOT_PASSWORD:-f2c-root-password}
+      MYSQL_DATABASE: ${F2C_DB_NAME:-f2c}
+      MYSQL_USER: ${F2C_DB_USERNAME:-f2c}
+      MYSQL_PASSWORD: ${F2C_DB_PASSWORD:-f2c-dev-password}
+    volumes:
+      - f2c-mysql-data:/var/lib/mysql
+  redis:
+    image: redis:7-alpine
+    container_name: f2capp-redis-1
+    ports:
+      - "127.0.0.1:6379:6379"
+volumes:
+  f2c-mysql-data:

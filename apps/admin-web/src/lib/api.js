@@ -1,0 +1,191 @@
+import { API_BASE_URL } from '../constants/config.js';
+
+let accessToken = null;
+let onSessionExpired = null;
+
+export function setAccessToken(token) {
+  accessToken = token;
+}
+
+export function getAccessToken() {
+  return accessToken;
+}
+
+export function setSessionExpiredHandler(fn) {
+  onSessionExpired = fn;
+}
+
+export class ApiError extends Error {
+  constructor(status, code, message, details) {
+    super(message || 'Request failed');
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+async function parseError(res) {
+  try {
+    const body = await res.json();
+    return new ApiError(res.status, body?.code, body?.message || body?.detail || `HTTP ${res.status}`, body);
+  } catch {
+    return new ApiError(res.status, 'HTTP_' + res.status, `HTTP ${res.status}`);
+  }
+}
+
+let refreshing = null;
+// Refresh lifecycle guards: /auth/refresh shares a tight per-IP rate-limit
+// bucket with /auth/logout, so a dead session must not keep retrying.
+let sessionDead = false;        // definitive failure (400/401/403) — latched until next login
+let refreshBlockedUntil = 0;    // 429 cooldown honoring Retry-After
+let expiredNotified = false;
+
+function notifySessionExpired() {
+  if (expiredNotified) return;
+  expiredNotified = true;
+  accessToken = null;
+  if (onSessionExpired) onSessionExpired();
+}
+
+// Called after a successful login/boot refresh so a previously dead session
+// can attempt refresh again.
+export function resetSessionGate() {
+  sessionDead = false;
+  refreshBlockedUntil = 0;
+  expiredNotified = false;
+}
+
+export function isRefreshRateLimited() {
+  return !sessionDead && Date.now() < refreshBlockedUntil;
+}
+
+async function tryRefresh() {
+  if (sessionDead || Date.now() < refreshBlockedUntil) return null;
+  if (!refreshing) {
+    refreshing = fetch(`${API_BASE_URL}/auth/refresh`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    })
+      .then(async (res) => {
+        if (res.status === 429) {
+          const retryAfter = Number(res.headers.get('Retry-After'));
+          refreshBlockedUntil = Date.now()
+            + (Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 60_000);
+          return null;
+        }
+        if (!res.ok) {
+          // 400 = no refresh credential presented; 401/403 = rejected. All
+          // definitive — latch so subsequent 401s don't hammer the limiter.
+          if (res.status === 400 || res.status === 401 || res.status === 403) sessionDead = true;
+          return null;
+        }
+        const data = await res.json();
+        accessToken = data.accessToken;
+        expiredNotified = false;
+        return data;
+      })
+      .catch(() => null)
+      .finally(() => { refreshing = null; });
+  }
+  return refreshing;
+}
+
+// Single-flight session refresh — auth boot and 401 retries share one rotation.
+export function refreshSession() {
+  return tryRefresh();
+}
+
+// Read-only offline cache for admin GETs (sessionStorage, 10 min TTL).
+// Mutations are NEVER cached or queued — they fail fast with OFFLINE so the
+// operator knows the action did not happen. Cached reads render under the
+// connectivity banner's stale-data warning.
+const CACHE_TTL_MS = 10 * 60 * 1000;
+
+function readCache(key) {
+  try {
+    const raw = sessionStorage.getItem(key);
+    if (!raw) return null;
+    const { data, ts } = JSON.parse(raw);
+    return Date.now() - ts <= CACHE_TTL_MS ? data : null;
+  } catch { return null; }
+}
+
+function writeCache(key, data) {
+  try {
+    const s = JSON.stringify({ data, ts: Date.now() });
+    if (s.length < 400_000) sessionStorage.setItem(key, s);
+  } catch { /* quota — skip */ }
+}
+
+/**
+ * api(path, opts) — JSON client.
+ * opts: method, body (object), params (object), auth (bool, default true), idemKey.
+ */
+export async function api(path, { method = 'GET', body, params, auth = true, idemKey } = {}) {
+  const url = new URL(`${API_BASE_URL}${path}`);
+  if (params) {
+    for (const [k, v] of Object.entries(params)) {
+      if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
+    }
+  }
+  const headers = { Accept: 'application/json' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (auth && accessToken) headers.Authorization = `Bearer ${accessToken}`;
+  if (idemKey) headers['Idempotency-Key'] = idemKey;
+
+  const cacheable = method === 'GET';
+  const ckey = cacheable ? `f2c.adminCache.${path}${url.search}` : null;
+
+  let res;
+  try {
+    res = await fetch(url, {
+      method,
+      headers,
+      credentials: 'include',
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch (e) {
+    if (ckey) {
+      const cached = readCache(ckey);
+      if (cached != null) {
+        if (cached && typeof cached === 'object') cached.__stale = true;
+        return cached;
+      }
+    }
+    throw new ApiError(0, 'OFFLINE', 'No connection to the server. Check your network and try again.');
+  }
+
+  if (res.status === 401 && auth) {
+    const refreshed = await tryRefresh();
+    if (refreshed) {
+      headers.Authorization = `Bearer ${accessToken}`;
+      res = await fetch(url, { method, headers, credentials: 'include', body: body !== undefined ? JSON.stringify(body) : undefined });
+      if (res.status === 401) {
+        // Fresh token still rejected — the session is unusable.
+        notifySessionExpired();
+        throw new ApiError(401, 'UNAUTHENTICATED', 'Session expired. Please sign in again.');
+      }
+    } else if (isRefreshRateLimited()) {
+      // Transient limiter response — keep the session, surface a retryable error.
+      throw new ApiError(429, 'RATE_LIMITED', 'Too many requests. Please wait a moment and try again.');
+    } else {
+      notifySessionExpired();
+      throw new ApiError(401, 'UNAUTHENTICATED', 'Session expired. Please sign in again.');
+    }
+  }
+
+  if (res.status === 204) return null;
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : null;
+  if (!res.ok) {
+    throw new ApiError(res.status, data?.code, data?.message || data?.detail || `HTTP ${res.status}`, data);
+  }
+  if (ckey && data != null) writeCache(ckey, data);
+  return data;
+}
+
+export function newIdempotencyKey() {
+  return crypto.randomUUID();
+}

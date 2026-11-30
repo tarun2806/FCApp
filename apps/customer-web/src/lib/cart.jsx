@@ -1,0 +1,161 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+
+import { api } from './api.js';
+import { useAuth } from './auth.jsx';
+import { useToast } from './toast.jsx';
+import {
+  applyOverlayOp, isNetworkError, loadOverlay, loadSnapshot, mergeOverlayForDisplay,
+  overlayCount, saveOverlay, saveSnapshot,
+} from './offlineCart.js';
+
+const CartContext = createContext(null);
+
+export function CartProvider({ children }) {
+  const { isAuthed, ready, addressId, setAddressId } = useAuth();
+  const [cart, setCart] = useState(null);
+  const [context, setContext] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [pendingSync, setPendingSync] = useState(0);
+  const [syncing, setSyncing] = useState(false);
+  const toast = useToast();
+  const overlayRef = useRef(loadOverlay());
+
+  const displayCart = useCallback((serverCart) => {
+    const merged = mergeOverlayForDisplay(serverCart, overlayRef.current);
+    setCart(merged);
+    setPendingSync(overlayCount(overlayRef.current));
+    return merged;
+  }, []);
+
+  /** Replay queued offline ops against the server. Idempotent set-quantity ops. */
+  const reconcile = useCallback(async () => {
+    const overlay = overlayRef.current;
+    const ops = Object.entries(overlay.items || {});
+    if (!ops.length || !isAuthed) return;
+    setSyncing(true);
+    let failed = 0;
+    for (const [key, op] of ops) {
+      try {
+        if (op.quantity > 0) {
+          await api(`/cart/items/${op.variantId}`, { method: 'PUT', body: { quantity: op.quantity } });
+        } else {
+          await api(`/cart/items/${op.variantId}`, { method: 'DELETE' });
+        }
+        delete overlay.items[key];
+        saveOverlay(overlay);
+        overlayRef.current = overlay;
+      } catch (e) {
+        if (isNetworkError(e)) break; // still offline — keep remaining ops queued
+        failed++;
+        delete overlay.items[key]; // server rejected (e.g. variant gone) — drop, don't loop forever
+        saveOverlay(overlay);
+        overlayRef.current = overlay;
+      }
+    }
+    setPendingSync(overlayCount(overlayRef.current));
+    setSyncing(false);
+    if (failed > 0) toast.error(`${failed} offline cart change(s) could not be applied — please review your cart.`);
+  }, [isAuthed, toast]);
+
+  const refresh = useCallback(async () => {
+    if (!isAuthed) { setCart(null); setContext(null); setPendingSync(0); return null; }
+    try {
+      // Replay queued offline ops first so the fetch below returns post-sync state.
+      await reconcile();
+      const data = await api('/cart');
+      saveSnapshot(data);
+      displayCart(data);
+      return data;
+    } catch (e) {
+      if (isNetworkError(e)) {
+        // Serve last-known cart + pending offline changes, clearly flagged.
+        const snap = loadSnapshot();
+        displayCart(snap?.cart || null);
+        return null;
+      }
+      if (e.status !== 404) toast.error(e.message);
+      return null;
+    }
+  }, [isAuthed, toast, reconcile, displayCart]);
+
+  const refreshContext = useCallback(async () => {
+    if (!isAuthed) return null;
+    const setCtx = (id) => api('/cart/context', { method: 'PUT', body: id ? { addressId: id } : {} });
+    try {
+      // Backend requires a delivery address to resolve the serving outlet.
+      // Fall back to the customer's default/first saved address when none is selected.
+      let id = addressId;
+      if (!id) {
+        const list = await api('/addresses').catch(() => null);
+        const rows = list?.content || list || [];
+        id = (rows.find((a) => a.isDefault) || rows[0])?.id || null;
+        if (id) setAddressId(id);
+      }
+      const data = await setCtx(id);
+      setContext(data);
+      if (data?.cart) { saveSnapshot(data.cart); displayCart(data.cart); }
+      return data;
+    } catch (e) {
+      if (isNetworkError(e)) return null;
+      return null;
+    }
+  }, [isAuthed, addressId, setAddressId, displayCart]);
+
+  useEffect(() => {
+    if (ready) refresh();
+    else { setCart(null); setContext(null); setPendingSync(0); }
+  }, [ready, isAuthed, refresh]);
+
+  // Auto-sync queued offline cart ops when the browser reports connectivity.
+  useEffect(() => {
+    if (!isAuthed) return;
+    const onOnline = () => refresh();
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [isAuthed, refresh]);
+
+  /**
+   * Offline-aware mutation. meta: {productId, name, unitPrice} used to render
+   * pending additions. Returns the cart view (server or merged-offline).
+   */
+  const mutate = useCallback(async (variantId, quantity, meta = {}) => {
+    try {
+      const updated = quantity <= 0
+        ? await api(`/cart/items/${variantId}`, { method: 'DELETE' })
+        : await api(`/cart/items/${variantId}`, { method: 'PUT', body: { quantity } });
+      setCart(displayCart(updated));
+      return updated;
+    } catch (e) {
+      if (!isNetworkError(e)) throw e;
+      // Queue the change locally — replayed idempotently on reconnect.
+      const op = { variantId, productId: meta.productId, quantity };
+      overlayRef.current = applyOverlayOp(overlayRef.current, {
+        ...op, name: meta.name, unitPrice: meta.unitPrice, storeId: cart?.storeId,
+      });
+      saveOverlay(overlayRef.current);
+      setPendingSync(overlayCount(overlayRef.current));
+      const snap = loadSnapshot();
+      displayCart(snap?.cart || cart);
+      toast.info('Saved offline — will sync when you\'re back online.');
+      return null;
+    }
+  }, [cart, displayCart, toast]);
+
+  const addItem = useCallback((variantId, quantity = 1, meta) => mutate(variantId, quantity, meta), [mutate]);
+  const setQuantity = useCallback((variantId, quantity, meta) => mutate(variantId, quantity, meta), [mutate]);
+  const removeItem = useCallback((variantId, meta) => mutate(variantId, 0, meta), [mutate]);
+
+  const value = useMemo(() => ({
+    cart, context, loading, refresh, refreshContext, addItem, setQuantity, removeItem,
+    pendingSync, syncing, reconcile,
+    itemCount: cart?.items?.reduce((s, i) => s + Number(i.quantity), 0) || 0,
+  }), [cart, context, loading, refresh, refreshContext, addItem, setQuantity, removeItem, pendingSync, syncing, reconcile]);
+
+  return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
+}
+
+export function useCart() {
+  const ctx = useContext(CartContext);
+  if (!ctx) throw new Error('useCart outside CartProvider');
+  return ctx;
+}

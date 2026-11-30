@@ -1,0 +1,119 @@
+package com.farmers2customers.store.entity;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+
+@Entity
+@Table(name = "stores")
+public class Store {
+
+    public enum Status { DRAFT, ACTIVE, PAUSED, CLOSED, INACTIVE }
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false, unique = true, length = 20)
+    private String code;
+
+    @Column(nullable = false, length = 150)
+    private String name;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private Status status = Status.DRAFT;
+
+    @Column(name = "address_line1", length = 255)
+    private String addressLine1;
+
+    @Column(name = "address_line2", length = 255)
+    private String addressLine2;
+
+    @Column(length = 150)
+    private String area;
+
+    @Column(nullable = false, length = 100)
+    private String city;
+
+    @Column(length = 100)
+    private String state;
+
+    @Column(length = 10)
+    private String pincode;
+
+    @Column(precision = 10, scale = 7)
+    private BigDecimal latitude;
+
+    @Column(precision = 10, scale = 7)
+    private BigDecimal longitude;
+
+    @Column(length = 20)
+    private String phone;
+
+    @Column(name = "accepts_orders", nullable = false)
+    private boolean acceptsOrders = false;
+
+    @CreationTimestamp
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+
+    @UpdateTimestamp
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+
+    @Version
+    private Long version;
+
+    protected Store() {}
+
+    public Long getId() { return id; }
+    public String getCode() { return code; }
+    public void setCode(String v) { code = v; }
+    public String getName() { return name; }
+    public void setName(String v) { name = v; }
+    public Status getStatus() { return status; }
+    public void setStatus(Status status) { this.status = status; }
+    public String getAddressLine1() { return addressLine1; }
+    public void setAddressLine1(String v) { addressLine1 = v; }
+    public String getAddressLine2() { return addressLine2; }
+    public void setAddressLine2(String v) { addressLine2 = v; }
+    public String getArea() { return area; }
+    public void setArea(String v) { area = v; }
+    public String getCity() { return city; }
+    public void setCity(String v) { city = v; }
+    public String getState() { return state; }
+    public void setState(String v) { state = v; }
+    public String getPincode() { return pincode; }
+    public void setPincode(String v) { pincode = v; }
+    public BigDecimal getLatitude() { return latitude; }
+    public void setLatitude(BigDecimal v) { latitude = v; }
+    public BigDecimal getLongitude() { return longitude; }
+    public void setLongitude(BigDecimal v) { longitude = v; }
+    public String getPhone() { return phone; }
+    public void setPhone(String v) { phone = v; }
+    public boolean isAcceptsOrders() { return acceptsOrders; }
+    public void setAcceptsOrders(boolean acceptsOrders) { this.acceptsOrders = acceptsOrders; }
+    public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
+
+    public static Store create(String code, String name, String city) {
+        Store s = new Store();
+        s.code = code;
+        s.name = name;
+        s.city = city;
+        return s;
+    }
+}

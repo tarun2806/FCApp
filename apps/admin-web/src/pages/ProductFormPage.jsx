@@ -1,0 +1,254 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+
+import { api, getAccessToken } from '../lib/api.js';
+import { API_BASE_URL } from '../constants/config.js';
+import { useToast } from '../lib/toast.jsx';
+import { Badge, Card, EmptyState, Field, inputCls, PageHeader, Skeleton, statusTone } from '../components/ui.jsx';
+import { money, qty } from '../lib/format.js';
+
+const BASE_UNITS = ['KG', 'G', 'PIECE', 'BUNCH', 'PACKET', 'CUSTOM'];
+const TRACKING = [
+  { value: 'PER_VARIANT', label: 'Per variant', hint: 'Each variant (e.g. 250g / 500g) has its own stock count.' },
+  { value: 'SHARED', label: 'Shared pool', hint: 'One stock pool in the base unit; variants draw from it (e.g. loose produce sold by weight).' },
+];
+
+const EMPTY = {
+  categoryId: '', sku: '', name: '', description: '', baseUnit: 'PIECE',
+  customUnitLabel: '', stockTracking: 'PER_VARIANT', active: true,
+};
+
+export default function ProductFormPage() {
+  const { id } = useParams();
+  const isNew = !id;
+  const navigate = useNavigate();
+  const { toast, error: toastError } = useToast();
+
+  const [categories, setCategories] = useState([]);
+  const [form, setForm] = useState(EMPTY);
+  const [variants, setVariants] = useState(null);
+  const [images, setImages] = useState([]);
+  const [loading, setLoading] = useState(!isNew);
+  const [busy, setBusy] = useState(false);
+  const [variantForm, setVariantForm] = useState({ sku: '', name: '', unit: '', unitQuantity: '1', baseUnitQuantity: '1', sortOrder: '' });
+  const fileRef = useRef(null);
+
+  useEffect(() => {
+    api('/admin/categories', { params: { all: 'true' } }).then(flatten).then(setCategories).catch(() => setCategories([]));
+    if (!isNew) {
+      api(`/admin/products/${id}`).then((d) => {
+        const p = d.product;
+        setForm({
+          categoryId: p.categoryId, sku: p.sku, name: p.name, description: p.description || '',
+          baseUnit: p.baseUnit, customUnitLabel: p.customUnitLabel || '',
+          stockTracking: p.trackByVariant ? 'PER_VARIANT' : 'SHARED', active: p.active,
+        });
+        setVariants(d.variants || []);
+        setImages(d.images || []);
+      }).catch((e) => toastError(e.message)).finally(() => setLoading(false));
+    }
+  }, [id, isNew]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function flatten(tree, depth = 0, out = []) {
+    (tree || []).forEach((c) => {
+      out.push({ ...c, depth });
+      flatten(c.children, depth + 1, out);
+    });
+    return out;
+  }
+
+  async function save(e) {
+    e.preventDefault();
+    setBusy(true);
+    const body = {
+      categoryId: Number(form.categoryId),
+      sku: form.sku.trim(),
+      name: form.name.trim(),
+      description: form.description || null,
+      baseUnit: form.baseUnit,
+      customUnitLabel: form.customUnitLabel || null,
+      stockTracking: form.stockTracking,
+      active: form.active,
+    };
+    try {
+      if (isNew) {
+        const created = await api('/admin/products', { method: 'POST', body });
+        toast('Product created');
+        navigate(`/products/${created.id}`, { replace: true });
+      } else {
+        await api(`/admin/products/${id}`, { method: 'PUT', body });
+        toast('Product saved');
+      }
+    } catch (err) { toastError(err.message); } finally { setBusy(false); }
+  }
+
+  async function addVariant(e) {
+    e.preventDefault();
+    try {
+      const v = await api(`/admin/products/${id}/variants`, {
+        method: 'POST',
+        body: {
+          sku: variantForm.sku.trim(), name: variantForm.name.trim(),
+          unit: variantForm.unit || null,
+          unitQuantity: Number(variantForm.unitQuantity),
+          baseUnitQuantity: Number(variantForm.baseUnitQuantity),
+          sortOrder: variantForm.sortOrder === '' ? null : Number(variantForm.sortOrder),
+        },
+      });
+      setVariants((vs) => [...(vs || []), v]);
+      setVariantForm({ sku: '', name: '', unit: '', unitQuantity: '1', baseUnitQuantity: '1', sortOrder: '' });
+      toast('Variant added');
+    } catch (err) { toastError(err.message); }
+  }
+
+  async function toggleVariant(v) {
+    try {
+      await api(`/admin/products/${id}/variants/${v.id}`, {
+        method: 'PUT',
+        body: {
+          sku: v.sku, name: v.name, unit: v.unit, unitQuantity: Number(v.unitQuantity),
+          baseUnitQuantity: Number(v.baseUnitQuantity), sortOrder: v.sortOrder, active: !v.active,
+        },
+      });
+      setVariants((vs) => vs.map((x) => x.id === v.id ? { ...x, active: !x.active } : x));
+    } catch (err) { toastError(err.message); }
+  }
+
+  async function uploadImage(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const fd = new FormData();
+    fd.append('file', file);
+    try {
+      const img = await apiUpload(`/admin/products/${id}/images`, fd);
+      setImages((imgs) => [...imgs, img]);
+      toast('Image uploaded');
+    } catch (err) { toastError(err.message); }
+    e.target.value = '';
+  }
+
+  async function removeImage(img) {
+    try {
+      await api(`/admin/products/${id}/images/${img.id}`, { method: 'DELETE' });
+      setImages((imgs) => imgs.filter((x) => x.id !== img.id));
+    } catch (err) { toastError(err.message); }
+  }
+
+  if (loading) return <Skeleton className="h-96" />;
+
+  return (
+    <div>
+      <PageHeader
+        title={isNew ? 'New product' : form.name || 'Product'}
+        subtitle={isNew ? 'Add a product to the central catalogue' : `SKU ${form.sku}`}
+        actions={<Link to="/products" className="btn-secondary">Back to products</Link>}
+      />
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Card className="p-5 lg:col-span-2">
+          <form onSubmit={save} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Name" className="col-span-full"><input required className={inputCls()} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+            <Field label="SKU"><input required className={inputCls()} value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value.toUpperCase() })} /></Field>
+            <Field label="Category">
+              <select required className={inputCls()} value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}>
+                <option value="">Select…</option>
+                {categories.map((c) => <option key={c.id} value={c.id}>{'— '.repeat(c.depth)}{c.name}</option>)}
+              </select>
+            </Field>
+            <Field label="Base unit">
+              <select className={inputCls()} value={form.baseUnit} onChange={(e) => setForm({ ...form, baseUnit: e.target.value })}>
+                {BASE_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+              </select>
+            </Field>
+            <Field label="Custom unit label" hint="e.g. 'bunch' when base unit is CUSTOM"><input className={inputCls()} value={form.customUnitLabel} onChange={(e) => setForm({ ...form, customUnitLabel: e.target.value })} /></Field>
+            <Field label="Stock tracking" className="col-span-full">
+              <div className="grid gap-2 sm:grid-cols-2">
+                {TRACKING.map((t) => (
+                  <label key={t.value} className={`cursor-pointer rounded-md border p-3 text-sm ${form.stockTracking === t.value ? 'border-brand bg-brand-soft' : 'border-line'}`}>
+                    <input type="radio" className="mr-2" checked={form.stockTracking === t.value} onChange={() => setForm({ ...form, stockTracking: t.value })} />
+                    <span className="font-medium">{t.label}</span>
+                    <span className="mt-1 block text-xs text-muted">{t.hint}</span>
+                  </label>
+                ))}
+              </div>
+            </Field>
+            <Field label="Description" className="col-span-full"><textarea rows={3} className={inputCls()} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
+            <label className="col-span-full flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />
+              Active (visible to outlets)
+            </label>
+            <div className="col-span-full flex justify-end">
+              <button type="submit" className="btn-primary" disabled={busy}>{busy ? 'Saving…' : isNew ? 'Create product' : 'Save changes'}</button>
+            </div>
+          </form>
+        </Card>
+
+        <div className="space-y-4">
+          <Card className="p-4">
+            <h2 className="mb-2 text-sm font-semibold">Images</h2>
+            {images.length > 0 && (
+              <div className="mb-3 grid grid-cols-3 gap-2">
+                {images.map((img) => (
+                  <div key={img.id} className="group relative aspect-square overflow-hidden rounded-md border border-line">
+                    <img src={img.imageUrl} alt={img.altText || ''} className="h-full w-full object-cover" />
+                    <button type="button" onClick={() => removeImage(img)} className="absolute right-1 top-1 hidden rounded bg-ink/70 px-1.5 text-xs text-white group-hover:block">✕</button>
+                  </div>
+                ))}
+              </div>
+            )}
+            {!isNew && (
+              <>
+                <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={uploadImage} />
+                <button type="button" className="btn-secondary w-full" onClick={() => fileRef.current?.click()}>Upload image</button>
+              </>
+            )}
+            {isNew && <p className="text-xs text-muted">Save the product first to add images.</p>}
+          </Card>
+
+          {!isNew && (
+            <Card className="p-4">
+              <h2 className="mb-2 text-sm font-semibold">Variants</h2>
+              {variants === null ? <Skeleton className="h-20" /> : variants.length === 0 ? (
+                <p className="text-xs text-muted">No variants — sold as a single unit ({form.customUnitLabel || form.baseUnit}).</p>
+              ) : (
+                <ul className="mb-3 space-y-1.5 text-sm">
+                  {variants.map((v) => (
+                    <li key={v.id} className="flex items-center justify-between rounded border border-line px-2.5 py-1.5">
+                      <span>
+                        <span className="font-medium">{v.name}</span>
+                        <span className="ml-1 text-xs text-muted">{v.sku} · {qty(v.unitQuantity)} {v.unit || ''} = {qty(v.baseUnitQuantity)} {form.baseUnit}</span>
+                      </span>
+                      <button type="button" className="text-xs text-muted hover:text-danger" onClick={() => toggleVariant(v)}>
+                        {v.active ? 'Deactivate' : 'Activate'}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <form onSubmit={addVariant} className="grid grid-cols-2 gap-2">
+                <input required placeholder="Name (500 g)" className={inputCls()} value={variantForm.name} onChange={(e) => setVariantForm({ ...variantForm, name: e.target.value })} />
+                <input required placeholder="SKU" className={inputCls()} value={variantForm.sku} onChange={(e) => setVariantForm({ ...variantForm, sku: e.target.value.toUpperCase() })} />
+                <input placeholder="Unit label" className={inputCls()} value={variantForm.unit} onChange={(e) => setVariantForm({ ...variantForm, unit: e.target.value })} />
+                <input type="number" step="any" min="0.001" required placeholder="Qty" title="Sale quantity" className={inputCls()} value={variantForm.unitQuantity} onChange={(e) => setVariantForm({ ...variantForm, unitQuantity: e.target.value })} />
+                <input type="number" step="any" min="0.001" required placeholder={`Base qty (${form.baseUnit})`} className={inputCls()} value={variantForm.baseUnitQuantity} onChange={(e) => setVariantForm({ ...variantForm, baseUnitQuantity: e.target.value })} />
+                <button className="btn-secondary col-span-2" type="submit">Add variant</button>
+              </form>
+            </Card>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// multipart upload (api() is JSON-only)
+async function apiUpload(path, formData) {
+  const res = await fetch(`${API_BASE_URL}${path}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${getAccessToken()}` },
+    credentials: 'include',
+    body: formData,
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(data?.message || `HTTP ${res.status}`);
+  return data;
+}

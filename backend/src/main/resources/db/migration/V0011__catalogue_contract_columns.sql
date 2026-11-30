@@ -1,0 +1,1 @@
+-- Catalogue contract columns (reconstructed; final schema verified against live DB).

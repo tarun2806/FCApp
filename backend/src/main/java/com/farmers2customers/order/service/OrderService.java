@@ -1,0 +1,242 @@
+package com.farmers2customers.order.service;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.farmers2customers.cart.entity.Cart;
+import com.farmers2customers.cart.entity.CartItem;
+import com.farmers2customers.cart.entity.StockReservation;
+import com.farmers2customers.cart.repository.CartItemRepository;
+import com.farmers2customers.cart.repository.CartRepository;
+import com.farmers2customers.cart.repository.StockReservationRepository;
+import com.farmers2customers.catalog.service.OutletCatalogService;
+import com.farmers2customers.common.error.ApiException;
+import com.farmers2customers.common.error.ErrorCode;
+import com.farmers2customers.inventory.service.InventoryService;
+import com.farmers2customers.notification.service.NotificationService;
+import com.farmers2customers.order.dto.OrderDetailDto;
+import com.farmers2customers.order.dto.OrderSummaryDto;
+import com.farmers2customers.order.entity.Order;
+import com.farmers2customers.order.entity.OrderItem;
+import com.farmers2customers.order.entity.OrderStatusHistory;
+import com.farmers2customers.order.entity.Payment;
+import com.farmers2customers.order.repository.OrderItemRepository;
+import com.farmers2customers.order.repository.OrderRepository;
+import com.farmers2customers.order.repository.OrderStatusHistoryRepository;
+import com.farmers2customers.order.repository.PaymentRepository;
+import com.farmers2customers.payment.service.PaymentService;
+import com.farmers2customers.store.repository.StoreRepository;
+
+import tools.jackson.databind.ObjectMapper;
+
+/** Customer-facing order reads, cancellation, reorder. */
+@Service
+@Transactional
+public class OrderService {
+
+    private final OrderRepository orderRepository;
+    private final OrderItemRepository itemRepository;
+    private final OrderStatusHistoryRepository historyRepository;
+    private final PaymentRepository paymentRepository;
+    private final StockReservationRepository reservationRepository;
+    private final CartRepository cartRepository;
+    private final CartItemRepository cartItemRepository;
+    private final OutletCatalogService outletCatalog;
+    private final StoreRepository storeRepository;
+    private final InventoryService inventoryService;
+    private final PaymentService paymentService;
+    private final NotificationService notificationService;
+    private final ObjectMapper objectMapper;
+
+    public OrderService(OrderRepository orderRepository, OrderItemRepository itemRepository,
+                        OrderStatusHistoryRepository historyRepository, PaymentRepository paymentRepository,
+                        StockReservationRepository reservationRepository, CartRepository cartRepository,
+                        CartItemRepository cartItemRepository, OutletCatalogService outletCatalog,
+                        StoreRepository storeRepository, InventoryService inventoryService,
+                        PaymentService paymentService, NotificationService notificationService,
+                        ObjectMapper objectMapper) {
+        this.orderRepository = orderRepository;
+        this.itemRepository = itemRepository;
+        this.historyRepository = historyRepository;
+        this.paymentRepository = paymentRepository;
+        this.reservationRepository = reservationRepository;
+        this.cartRepository = cartRepository;
+        this.cartItemRepository = cartItemRepository;
+        this.outletCatalog = outletCatalog;
+        this.storeRepository = storeRepository;
+        this.inventoryService = inventoryService;
+        this.paymentService = paymentService;
+        this.notificationService = notificationService;
+        this.objectMapper = objectMapper;
+    }
+
+    @Transactional(readOnly = true)
+    public Page<OrderSummaryDto> list(Long userId, String status, Pageable pageable) {
+        Page<Order> page = status == null || status.isBlank()
+                ? orderRepository.findByUserIdOrderByPlacedAtDesc(userId, pageable)
+                : orderRepository.findByUserIdAndStatusOrderByPlacedAtDesc(userId, status.toUpperCase(), pageable);
+        // REL-05: batch store names and item counts — summary() does 2 queries
+        // per order, which is an N+1 on every list page.
+        List<Order> orders = page.getContent();
+        Map<Long, String> storeNames = new java.util.HashMap<>();
+        storeRepository.findAllById(orders.stream().map(Order::getStoreId).distinct().toList())
+                .forEach(s -> storeNames.put(s.getId(), s.getName()));
+        Map<Long, Long> itemCounts = new java.util.HashMap<>();
+        List<Long> orderIds = orders.stream().map(Order::getId).toList();
+        if (!orderIds.isEmpty()) {
+            for (Object[] row : itemRepository.countByOrderIds(orderIds)) {
+                itemCounts.put((Long) row[0], (Long) row[1]);
+            }
+        }
+        return page.map(o -> new OrderSummaryDto(o.getId(), o.getOrderNumber(), o.getStatus(),
+                o.getStoreId(), storeNames.get(o.getStoreId()), o.getTotalAmount(), o.getCurrency(),
+                o.getPlacedAt(), itemCounts.getOrDefault(o.getId(), 0L).intValue()));
+    }
+
+    @Transactional(readOnly = true)
+    public OrderDetailDto detail(Long userId, String orderNumber) {
+        Order o = ownedOrder(userId, orderNumber);
+        return detailOf(o);
+    }
+
+    public OrderDetailDto cancel(Long userId, String orderNumber, String reason) {
+        Order o = ownedOrder(userId, orderNumber);
+        if (!Order.Status.PLACED.name().equals(o.getStatus())) {
+            throw ApiException.conflict(ErrorCode.CONFLICT,
+                    "Order can only be cancelled while status is PLACED (current: " + o.getStatus() + ")");
+        }
+        releaseForOrder(o, reason == null ? "customer cancellation" : reason);
+        o.setStatus(Order.Status.CANCELLED.name());
+        o.setCancelledAt(java.time.Instant.now());
+        o.setCancelReason(reason);
+        orderRepository.save(o);
+        historyRepository.save(OrderStatusHistory.of(o.getId(), Order.Status.PLACED.name(),
+                Order.Status.CANCELLED.name(), null, reason));
+        paymentService.flagRefundIfNeeded(o, "CANCELLED");
+        notificationService.orderStatusChanged(userId, o.getId(), o.getOrderNumber(), "CANCELLED", reason);
+        return detailOf(o);
+    }
+
+    /** Releases ACTIVE stock reservations and cancels an uncaptured payment. */
+    void releaseForOrder(Order o, String reason) {
+        for (StockReservation r : reservationRepository.findByReferenceTypeAndReferenceIdAndStatus(
+                InventoryService.REF_ORDER, o.getId(), StockReservation.Status.ACTIVE.name())) {
+            inventoryService.release(r, reason);
+        }
+        paymentRepository.findFirstByOrderIdOrderByIdDesc(o.getId()).ifPresent(p -> {
+            if (!"CAPTURED".equals(p.getStatus()) && !"REFUNDED".equals(p.getStatus())) {
+                p.setStatus("CANCELLED");
+                paymentRepository.save(p);
+            }
+        });
+    }
+
+    /** Delivered: convert stock reservations into sales and capture any COD payment. */
+    public void onDelivered(Order o) {
+        for (StockReservation r : reservationRepository.findByReferenceTypeAndReferenceIdAndStatus(
+                InventoryService.REF_ORDER, o.getId(), StockReservation.Status.ACTIVE.name())) {
+            inventoryService.consume(r);
+        }
+        paymentService.captureCodOnDelivery(o);
+    }
+
+    /** Adds available order items back into the user's cart (same outlet required). */
+    public Map<String, Object> reorder(Long userId, String orderNumber) {
+        Order o = ownedOrder(userId, orderNumber);
+        Cart cart = cartRepository.findByUserId(userId).orElse(null);
+        if (cart == null) {
+            cart = cartRepository.save(Cart.forUser(userId));
+        }
+        List<Map<String, Object>> unavailable = new ArrayList<>();
+        int added = 0;
+        if (cart.getStoreId() != null && !cart.getStoreId().equals(o.getStoreId())) {
+            for (OrderItem i : itemRepository.findByOrderId(o.getId())) {
+                unavailable.add(Map.of("productId", i.getProductId(), "reason", "cart is scoped to a different outlet"));
+            }
+            return Map.of("added", 0, "unavailable", unavailable);
+        }
+        if (cart.getStoreId() == null) {
+            cart.setStoreId(o.getStoreId());
+        }
+        if (!"ACTIVE".equals(cart.getStatus())) {
+            cart.setStatus("ACTIVE"); // reorder reactivates a checked-out cart
+        }
+        final Cart targetCart = cart;
+        for (OrderItem i : itemRepository.findByOrderId(o.getId())) {
+            OutletCatalogService.VariantView view =
+                    outletCatalog.viewFor(o.getStoreId(), i.getProductId(), i.getVariantId());
+            boolean ok = !"NOT_OFFERED".equals(view.status()) && !"INACTIVE".equals(view.status())
+                    && view.unitPrice() != null
+                    && (view.availableQty() == null || view.availableQty().compareTo(i.getQuantity()) >= 0);
+            if (!ok) {
+                unavailable.add(Map.of("productId", i.getProductId(), "reason", "not available at outlet"));
+                continue;
+            }
+            CartItem ci = cartItemRepository
+                    .findByCartIdAndProductIdAndVariantId(targetCart.getId(), i.getProductId(), i.getVariantId())
+                    .orElseGet(() -> CartItem.of(targetCart.getId(), i.getProductId(), i.getVariantId(),
+                            i.getQuantity()));
+            ci.setQuantity(i.getQuantity());
+            cartItemRepository.save(ci);
+            added++;
+        }
+        cartRepository.save(cart);
+        return Map.of("added", added, "unavailable", unavailable);
+    }
+
+    // ---------- shared DTO assembly ----------
+
+    Order ownedOrder(Long userId, String orderNumber) {
+        return orderRepository.findByOrderNumber(orderNumber)
+                .filter(o -> o.getUserId().equals(userId))
+                .orElseThrow(() -> ApiException.notFound(ErrorCode.NOT_FOUND, "Order not found"));
+    }
+
+    Order byIdAndStore(Long storeId, Long orderId) {
+        return orderRepository.findById(orderId)
+                .filter(o -> o.getStoreId().equals(storeId))
+                .orElseThrow(() -> ApiException.notFound(ErrorCode.NOT_FOUND, "Order not found"));
+    }
+
+    OrderSummaryDto summary(Order o) {
+        String storeName = storeRepository.findById(o.getStoreId()).map(s -> s.getName()).orElse(null);
+        return new OrderSummaryDto(o.getId(), o.getOrderNumber(), o.getStatus(), o.getStoreId(), storeName,
+                o.getTotalAmount(), o.getCurrency(), o.getPlacedAt(), itemRepository.findByOrderId(o.getId()).size());
+    }
+
+    OrderDetailDto detailOf(Order o) {
+        Payment p = paymentRepository.findFirstByOrderIdOrderByIdDesc(o.getId()).orElse(null);
+        String storeName = storeRepository.findById(o.getStoreId()).map(s -> s.getName()).orElse(null);
+        List<OrderDetailDto.Item> items = itemRepository.findByOrderId(o.getId()).stream()
+                .map(i -> new OrderDetailDto.Item(i.getId(), i.getVariantId(), i.getProductId(),
+                        i.getProductName(), i.getVariantName(), i.getSku(), i.getUnitPrice(),
+                        i.getQuantity(), i.getLineTotal(), i.getDiscountAmount(), i.getTaxAmount(),
+                        i.getPackedQuantity(), i.getFulfilmentStatus())).toList();
+        List<OrderDetailDto.HistoryEntry> history = historyRepository
+                .findByOrderIdOrderByCreatedAtAsc(o.getId()).stream()
+                .map(h -> new OrderDetailDto.HistoryEntry(h.getFromStatus(), h.getToStatus(),
+                        h.getChangedBy(), h.getNote(), h.getCreatedAt())).toList();
+        return new OrderDetailDto(o.getOrderNumber(), o.getStatus(),
+                p == null ? null : p.getMethod(), p == null ? null : p.getStatus(),
+                new OrderDetailDto.StoreRef(o.getStoreId(), storeName),
+                addressMap(o.getAddressSnapshot()), items,
+                new OrderDetailDto.Totals(o.getSubtotal(), o.getDiscountAmount(), o.getDeliveryFee(),
+                        o.getTaxAmount(), o.getTotalAmount(), o.getCurrency(), o.getCouponId(),
+                        o.getCustomerNote(), o.getPlacedAt(), o.getScheduledFor()),
+                history, null);
+    }
+
+    private Map<String, Object> addressMap(String json) {
+        try {
+            return objectMapper.readValue(json, Map.class);
+        } catch (Exception e) {
+            return Map.of();
+        }
+    }
+}

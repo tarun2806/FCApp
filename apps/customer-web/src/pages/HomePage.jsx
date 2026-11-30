@@ -1,0 +1,151 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+
+import { api } from '../lib/api.js';
+import { discoverStore, firstActiveStore } from '../lib/browseOutlet.js';
+import { useAuth } from '../lib/auth.jsx';
+import { useCart } from '../lib/cart.jsx';
+import { useToast } from '../lib/toast.jsx';
+import { ProductGrid, ProductGridSkeleton, EmptyState, ErrorCard } from '../components/ui.jsx';
+import { useBrand } from '../components/Layout.jsx';
+
+const CATEGORY_EMOJI = {
+  fruits: '🍎', vegetables: '🥦', flowers: '🌸', sprouts: '🌱',
+  'masala-items': '🧂', 'masala': '🧂',
+};
+
+export default function HomePage() {
+  const { isAuthed, location, setLocation } = useAuth();
+  const { addItem, refreshContext } = useCart();
+  const toast = useToast();
+  const brand = useBrand();
+  const [categories, setCategories] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [storeId, setStoreId] = useState(null);
+  const [storeName, setStoreName] = useState(null);
+  const [deliveryOutlet, setDeliveryOutlet] = useState(false);
+  const [state, setState] = useState('loading'); // loading | ready | error | empty
+  const [error, setError] = useState(null);
+  const [adding, setAdding] = useState(null);
+
+  // Resolve browsing outlet: saved location's store, else recommended discovery, else first active store.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        let sid = location?.storeId;
+        let sname = location?.outletName;
+        let isDelivery = !!sid;
+        if (!sid) {
+          // Coordinate-based discovery only — store-discovery rejects
+          // empty bodies (exactly-one-source rule).
+          const disc = await discoverStore(location);
+          sid = disc?.storeId || null;
+          sname = disc?.name || null;
+          if (sid) {
+            isDelivery = true;
+            if (!location) setLocation({ storeId: sid, outletName: sname, label: sname });
+          }
+        }
+        if (!sid) {
+          // No location at all: browse the first ACTIVE outlet's catalogue.
+          // Display-only — does NOT set the delivery location.
+          const pick = await firstActiveStore();
+          sid = pick?.storeId || null;
+          sname = pick?.name || null;
+        }
+        if (cancelled) return;
+        if (!sid) { setState('empty'); return; }
+        setStoreId(sid); setStoreName(sname); setDeliveryOutlet(isDelivery);
+        const [cats, prods] = await Promise.all([
+          api('/categories', { auth: false }).catch(() => ({ content: [] })),
+          api(`/stores/${sid}/products`, { auth: false, params: { size: 20, sort: 'name', availability: 'IN_STOCK' } }),
+        ]);
+        if (cancelled) return;
+        setCategories((cats.content || []).slice(0, 6));
+        const list = prods.content || [];
+        setProducts(list);
+        setState(list.length ? 'ready' : 'empty');
+      } catch (e) {
+        if (!cancelled) { setError(e); setState('error'); }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleAdd = async (variant) => {
+    if (!isAuthed) { toast.info('Please sign in to add items', { label: 'Sign in', onClick: () => {} }); return; }
+    setAdding(variant.variantId);
+    try {
+      await addItem(variant.variantId, 1, { productId: variant.productId, name: variant.productName || variant.name, unitPrice: variant.unitPrice });
+      await refreshContext();
+      toast.toast('Added to cart');
+    } catch (e) {
+      toast.error(e.message || 'Could not add item');
+    } finally { setAdding(null); }
+  };
+
+  return (
+    <div className="flex flex-col gap-8 sm:gap-10">
+      {/* Hero */}
+      <section className="overflow-hidden rounded-lg bg-brand px-5 py-8 text-white sm:px-10 sm:py-12">
+        <h1 className="max-w-xl text-[1.7rem] font-bold leading-snug sm:text-4xl">{brand?.tagline || 'Fresh from Farmers to Your Home'}</h1>
+        <p className="mt-2 max-w-md text-sm text-white/85">
+          {deliveryOutlet && storeName ? `Delivering to you from ${storeName} outlet.` : 'Real farm produce, delivered to your door.'}
+        </p>
+        <Link to="/location" className="mt-5 inline-flex h-11 items-center rounded-md bg-white px-5 text-sm font-semibold text-brand hover:bg-brand-soft">
+          {location?.label ? `Delivering to ${location.label}` : 'Set delivery location'}
+        </Link>
+      </section>
+
+      {/* Categories */}
+      {categories.length > 0 && (
+        <section>
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-lg font-semibold">Shop by category</h2>
+            <Link to="/products" className="inline-flex items-center py-2 text-sm font-medium text-brand hover:underline">View all</Link>
+          </div>
+          <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-2">
+            {categories.map((c) => (
+              <Link key={c.id} to={`/c/${c.slug}`}
+                className="flex min-w-[104px] flex-1 basis-[104px] flex-col items-center gap-2 rounded-md border border-line bg-white p-3 text-center shadow-card hover:border-brand sm:min-w-[120px] sm:basis-[120px]">
+                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-soft text-2xl" aria-hidden>{CATEGORY_EMOJI[c.slug] || '🥬'}</span>
+                <span className="line-clamp-2 text-xs font-medium leading-tight">{c.name}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Products */}
+      <section>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-lg font-semibold">{storeName ? `Fresh today at ${storeName}` : 'Fresh today'}</h2>
+          {storeId && <Link to={`/products?storeId=${storeId}`} className="inline-flex items-center py-2 text-sm font-medium text-brand hover:underline">See all</Link>}
+        </div>
+        {state === 'loading' && <ProductGridSkeleton />}
+        {state === 'error' && <ErrorCard error={error} onRetry={() => window.location.reload()} />}
+        {state === 'empty' && (
+          <EmptyState title="We're setting up your area"
+            body="We don't have an outlet serving your location yet. Check back soon or browse what's available."
+            action={<Link to="/products" className="rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white">Browse products</Link>} />
+        )}
+        {state === 'ready' && <ProductGrid products={products.map((p) => ({ ...p, storeId }))} onAdd={handleAdd} addingId={adding} />}
+      </section>
+
+      {/* Trust row */}
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {[
+          ['Picked fresh daily', 'Produce sourced and packed the same day.'],
+          ['Transparent outlet', 'You always know which outlet serves your order.'],
+          ['Easy refunds', 'Something wrong? Raise a ticket — we make it right.'],
+        ].map(([t, d]) => (
+          <div key={t} className="rounded-md border border-line bg-white p-4 shadow-card">
+            <p className="font-semibold">{t}</p>
+            <p className="mt-1 text-sm text-ink-soft">{d}</p>
+          </div>
+        ))}
+      </section>
+    </div>
+  );
+}

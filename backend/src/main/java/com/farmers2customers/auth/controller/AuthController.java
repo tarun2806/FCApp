@@ -1,0 +1,173 @@
+package com.farmers2customers.auth.controller;
+
+import java.util.Map;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.farmers2customers.auth.dto.OtpRequestDto;
+import com.farmers2customers.auth.dto.OtpVerifyDto;
+import com.farmers2customers.auth.dto.RefreshTokenDto;
+import com.farmers2customers.auth.dto.StaffLoginDto;
+import com.farmers2customers.auth.dto.TokenResponse;
+import com.farmers2customers.auth.service.OtpService;
+import com.farmers2customers.auth.service.ProfileAssembler;
+import com.farmers2customers.auth.service.StaffAuthService;
+import com.farmers2customers.auth.service.TokenService;
+import com.farmers2customers.common.security.SecurityProperties;
+import com.farmers2customers.user.service.UserAccountService;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+
+/**
+ * Public auth endpoints per docs/api/api-contract.md §Auth. All responses use
+ * the standard error envelope via GlobalExceptionHandler.
+ */
+@RestController
+@RequestMapping("/api/v1/auth")
+public class AuthController {
+
+    private final OtpService otpService;
+    private final StaffAuthService staffAuthService;
+    private final TokenService tokenService;
+    private final UserAccountService userAccountService;
+    private final ProfileAssembler profileAssembler;
+    private final SecurityProperties securityProperties;
+
+    /** Refresh cookie: path-scoped to auth endpoints only, never readable by JS. */
+    static final String REFRESH_COOKIE = "f2c_refresh";
+    private static final String REFRESH_COOKIE_PATH = "/api/v1/auth";
+
+    public AuthController(OtpService otpService, StaffAuthService staffAuthService,
+                          TokenService tokenService, UserAccountService userAccountService,
+                          ProfileAssembler profileAssembler, SecurityProperties securityProperties) {
+        this.otpService = otpService;
+        this.staffAuthService = staffAuthService;
+        this.tokenService = tokenService;
+        this.userAccountService = userAccountService;
+        this.profileAssembler = profileAssembler;
+        this.securityProperties = securityProperties;
+    }
+
+
+    @PostMapping("/otp/request")
+    public ResponseEntity<Map<String, Object>> requestOtp(@Valid @RequestBody OtpRequestDto dto,
+                                                          HttpServletRequest request) {
+        String channel = channel(dto.channel());
+        String destination = OtpService.CHANNEL_EMAIL.equals(channel) ? dto.email() : dto.phone();
+        int expiresIn = otpService.requestOtp(channel, destination, clientIp(request), userAgent(request));
+        // Always 200 — never reveal whether the destination is registered.
+        return ResponseEntity.ok(Map.of("expiresInSeconds", expiresIn));
+    }
+
+    @PostMapping("/otp/verify")
+    public ResponseEntity<TokenResponse> verifyOtp(@Valid @RequestBody OtpVerifyDto dto,
+                                                   HttpServletRequest request, HttpServletResponse response) {
+        String channel = channel(dto.channel());
+        String destination = OtpService.CHANNEL_EMAIL.equals(channel) ? dto.email() : dto.phone();
+        otpService.verifyOtp(channel, destination, dto.code(), clientIp(request), userAgent(request));
+        var user = OtpService.CHANNEL_EMAIL.equals(channel)
+                ? userAccountService.findOrCreateCustomerByEmail(destination)
+                : userAccountService.findOrCreateCustomerByPhone(destination);
+        TokenService.IssuedTokens tokens = tokenService.issuePair(user, userAgent(request), clientIp(request));
+        setRefreshCookie(response, tokens.refreshToken());
+        return ResponseEntity.ok(TokenResponse.of(tokens.accessToken(), tokens.refreshToken(),
+                tokens.expiresInSeconds(), profileAssembler.toProfile(user)));
+    }
+
+    @PostMapping("/staff/login")
+    public ResponseEntity<TokenResponse> staffLogin(@Valid @RequestBody StaffLoginDto dto,
+                                                    HttpServletRequest request, HttpServletResponse response) {
+        var result = staffAuthService.login(dto.email(), dto.password(), userAgent(request), clientIp(request));
+        setRefreshCookie(response, result.tokens().refreshToken());
+        return ResponseEntity.ok(TokenResponse.of(result.tokens().accessToken(), result.tokens().refreshToken(),
+                result.tokens().expiresInSeconds(), profileAssembler.toProfile(result.user())));
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<TokenResponse> refresh(@RequestBody(required = false) RefreshTokenDto dto,
+                                                 @CookieValue(value = REFRESH_COOKIE, required = false) String cookieToken,
+                                                 HttpServletRequest request, HttpServletResponse response) {
+        String presented = dto != null && dto.refreshToken() != null && !dto.refreshToken().isBlank()
+                ? dto.refreshToken() : cookieToken;
+        if (presented == null || presented.isBlank()) {
+            throw com.farmers2customers.common.error.ApiException
+                    .badRequest(com.farmers2customers.common.error.ErrorCode.VALIDATION_ERROR,
+                            "refreshToken is required");
+        }
+        var result = tokenService.refresh(presented, userAgent(request), clientIp(request));
+        // Rotate the cookie too — otherwise the stale cookie triggers reuse
+        // detection and revokes the whole session on the next refresh.
+        setRefreshCookie(response, result.tokens().refreshToken());
+        return ResponseEntity.ok(TokenResponse.of(result.tokens().accessToken(), result.tokens().refreshToken(),
+                result.tokens().expiresInSeconds(), profileAssembler.toProfile(result.user())));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(@RequestBody(required = false) RefreshTokenDto dto,
+                                       @CookieValue(value = REFRESH_COOKIE, required = false) String cookieToken,
+                                       HttpServletRequest request, HttpServletResponse response) {
+        String presented = dto != null && dto.refreshToken() != null && !dto.refreshToken().isBlank()
+                ? dto.refreshToken() : cookieToken;
+        if (presented != null && !presented.isBlank()) {
+            tokenService.logout(presented, clientIp(request), userAgent(request));
+        }
+        clearRefreshCookie(response);
+        return ResponseEntity.noContent().build();
+    }
+
+    private void setRefreshCookie(HttpServletResponse response, String token) {
+        long maxAge = securityProperties.getJwt().getRefreshTokenTtl().toSeconds();
+        response.addHeader("Set-Cookie", REFRESH_COOKIE + "=" + token
+                + "; Path=" + REFRESH_COOKIE_PATH
+                + "; HttpOnly; SameSite=Strict; Max-Age=" + maxAge
+                + (securityProperties.isCookieSecure() ? "; Secure" : ""));
+    }
+
+    private void clearRefreshCookie(HttpServletResponse response) {
+        response.addHeader("Set-Cookie", REFRESH_COOKIE + "="
+                + "; Path=" + REFRESH_COOKIE_PATH
+                + "; HttpOnly; SameSite=Strict; Max-Age=0"
+                + (securityProperties.isCookieSecure() ? "; Secure" : ""));
+    }
+
+    /** Defaults to SMS so existing {phone}-only clients keep working unchanged. */
+    private static String channel(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return OtpService.CHANNEL_SMS;
+        }
+        String c = raw.trim().toUpperCase();
+        if (!OtpService.CHANNEL_SMS.equals(c) && !OtpService.CHANNEL_EMAIL.equals(c)) {
+            throw com.farmers2customers.common.error.ApiException
+                    .badRequest(com.farmers2customers.common.error.ErrorCode.VALIDATION_ERROR,
+                            "channel must be SMS or EMAIL");
+        }
+        return c;
+    }
+
+    private String clientIp(HttpServletRequest request) {
+        // X-Forwarded-For is honored only from configured trusted proxies —
+        // same rule as RateLimitFilter, so audit/IP records cannot be spoofed.
+        String remote = request.getRemoteAddr();
+        if (com.farmers2customers.common.security.TrustedProxyMatcher
+                .isTrusted(remote, securityProperties.getTrustedProxies())) {
+            String forwarded = request.getHeader("X-Forwarded-For");
+            if (forwarded != null && !forwarded.isBlank()) {
+                return forwarded.split(",")[0].trim();
+            }
+        }
+        return remote;
+    }
+
+    private String userAgent(HttpServletRequest request) {
+        String ua = request.getHeader("User-Agent");
+        return ua == null ? null : ua.substring(0, Math.min(ua.length(), 255));
+    }
+}

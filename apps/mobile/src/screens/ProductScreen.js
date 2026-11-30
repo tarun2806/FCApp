@@ -1,0 +1,201 @@
+import React, { useEffect, useState } from 'react';
+import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useRoute } from '@react-navigation/native';
+
+import { api } from '../lib/api';
+import { useAuth } from '../lib/auth';
+import { useCart } from '../lib/cart';
+import { COLORS, money, qty } from '../lib/format';
+import { availBadge, Badge, ErrorState, Muted, PrimaryButton, SecondaryButton, Skeleton, Stepper } from '../components/ui';
+import { resolveStoreId, useAddToCart } from '../lib/products';
+
+export default function ProductScreen({ navigation }) {
+  const route = useRoute();
+  const { slug } = route.params || {};
+  const { location } = useAuth();
+  const { cart, setQuantity, refreshContext } = useCart();
+  const storeId = cart?.storeId || location?.storeId || null;
+
+  const [product, setProduct] = useState(null);
+  const [state, setState] = useState('loading');
+  const [error, setError] = useState(null);
+  const [variantId, setVariantId] = useState(null);
+  const [quantity, setQty] = useState(1);
+  const [related, setRelated] = useState([]);
+  const [wishlisted, setWishlisted] = useState(false);
+  const [inCartQty, setInCartQty] = useState(0);
+  const { add, adding } = useAddToCart();
+
+  const load = async () => {
+    setState('loading'); setError(null);
+    try {
+      const sid = await resolveStoreId(storeId);
+      if (!sid) { setState('error'); setError(new Error('No outlet serves your location. Set your location first.')); return; }
+      const p = await api(`/products/${slug}`, { auth: false, params: { storeId: sid } });
+      setProduct(p);
+      setVariantId(p.variants?.[0]?.variantId ?? null);
+      setState('ready');
+      if (p.category?.id) {
+        api(`/stores/${sid}/products`, { auth: false, params: { categoryId: p.category.id, size: 9 } })
+          .then((r) => setRelated((r.content || []).filter((x) => x.slug !== slug).slice(0, 8)))
+          .catch(() => {});
+      }
+    } catch (e) { setError(e); setState('error'); }
+  };
+
+  useEffect(() => { load(); }, [slug, storeId]);
+
+  // reflect existing cart qty for selected variant
+  useEffect(() => {
+    const item = cart?.items?.find((i) => i.variantId === variantId);
+    setInCartQty(item ? Number(item.quantity) : 0);
+  }, [cart, variantId]);
+
+  const variant = product?.variants?.find((v) => v.variantId === variantId) || product?.variants?.[0];
+  const addable = variant && ['IN_STOCK', 'LOW_STOCK'].includes(variant.availabilityStatus);
+  const maxQty = variant?.availableQty != null ? Number(variant.availableQty) : undefined;
+
+  const handleAdd = async () => {
+    if (!variant) return;
+    const ok = await add(variant, quantity);
+    if (ok) navigation.getParent()?.navigate('Cart');
+  };
+
+  const handleStep = async (q) => {
+    if (!variant) return;
+    try {
+      await setQuantity(variant.variantId, q, {
+        productId: product?.id, name: product?.name, unitPrice: variant.unitPrice ?? variant.price,
+      });
+      await refreshContext();
+    } catch (e) { Alert.alert('Error', e.message || 'Could not update cart'); }
+  };
+
+  const toggleWishlist = async () => {
+    try {
+      if (wishlisted) await api(`/wishlist/items/${product.id}`, { method: 'DELETE' });
+      else await api('/wishlist', { method: 'POST', body: { productId: product.id } });
+      setWishlisted(!wishlisted);
+    } catch (e) { Alert.alert('Error', e.message || 'Could not update wishlist'); }
+  };
+
+  if (state === 'loading') {
+    return <View style={{ padding: 16, gap: 12 }}><Skeleton height={280} /><Skeleton height={24} width="60%" /><Skeleton height={60} /></View>;
+  }
+  if (state === 'error' || !product) return <View style={{ flex: 1, justifyContent: 'center' }}><ErrorState message={error?.message} onRetry={load} /></View>;
+
+  const img = product.images?.[0]?.url || product.images?.[0]?.imageUrl;
+  const mrp = variant?.mrp ?? variant?.compareAtPrice;
+  const price = variant?.unitPrice ?? variant?.price;
+  const discount = mrp && price && Number(mrp) > Number(price) ? Math.round((1 - Number(price) / Number(mrp)) * 100) : null;
+
+  return (
+    <View style={{ flex: 1, backgroundColor: COLORS.canvas }}>
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }}>
+        {img ? <Image source={{ uri: img }} style={styles.img} resizeMode="cover" />
+          : <View style={[styles.img, styles.imgPlaceholder]}><Text style={{ fontSize: 64 }}>🥬</Text></View>}
+
+        <Text style={styles.name}>{product.name}</Text>
+        {!!product.description && <Muted style={{ marginTop: 4 }}>{product.description}</Muted>}
+
+        {product.variants?.length > 1 && (
+          <View style={{ marginTop: 14 }}>
+            <Text style={styles.label}>Choose variant</Text>
+            <View style={styles.variantRow}>
+              {product.variants.map((v) => (
+                <Pressable key={v.variantId} onPress={() => setVariantId(v.variantId)}
+                  style={[styles.variantPill, v.variantId === variant?.variantId && styles.variantPillActive]}>
+                  <Text style={[styles.variantText, v.variantId === variant?.variantId && { color: COLORS.brand }]}>
+                    {v.name}{v.unit ? ` · ${v.unit}` : ''}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        )}
+
+        {variant && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 }}>
+            {availBadge(variant.availabilityStatus)}
+            {variant.availabilityStatus === 'LOW_STOCK' && variant.availableQty != null && (
+              <Text style={{ color: COLORS.warning, fontSize: 12 }}>Only {qty(variant.availableQty)} left</Text>
+            )}
+          </View>
+        )}
+
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 10 }}>
+          <Text style={styles.price}>{price != null ? money(price) : '—'}</Text>
+          {mrp && Number(mrp) > Number(price || 0) && (
+            <>
+              <Text style={styles.mrp}>{money(mrp)}</Text>
+              {discount && <Badge tone="brand">{discount}% off</Badge>}
+            </>
+          )}
+          {variant?.unit && <Muted>per {variant.unit}</Muted>}
+        </View>
+
+        <Muted style={{ marginTop: 8 }}>Available at your selected outlet. Prices and stock are outlet-specific.</Muted>
+
+        <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+          {addable ? (
+            <>
+              {inCartQty > 0 ? (
+                <View style={{ flex: 1 }}>
+                  <Stepper value={inCartQty} min={0} max={maxQty} onChange={(q) => handleStep(q)} />
+                </View>
+              ) : (
+                <View style={{ flex: 1 }}>
+                  <Stepper value={quantity} min={1} max={maxQty} onChange={setQty} />
+                </View>
+              )}
+              <View style={{ flex: 2 }}>
+                <PrimaryButton title={adding ? 'Adding…' : 'Add to Cart'} onPress={handleAdd} loading={adding} />
+              </View>
+            </>
+          ) : (
+            <View style={{ flex: 1 }}>
+              <SecondaryButton title={variant?.availabilityStatus === 'OUT_OF_STOCK' ? 'Out of Stock' : 'Not available at this outlet'} disabled />
+            </View>
+          )}
+          <Pressable onPress={toggleWishlist} style={styles.wishBtn}>
+            <Text style={{ fontSize: 20 }}>{wishlisted ? '❤️' : '🤍'}</Text>
+          </Pressable>
+        </View>
+
+        {related.length > 0 && (
+          <View style={{ marginTop: 24 }}>
+            <Text style={styles.sectionTitle}>You may also like</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 10 }}>
+              {related.map((p) => (
+                <Pressable key={p.productId || p.id} style={styles.related} onPress={() => navigation.push('Product', { slug: p.slug, productId: p.productId || p.id })}>
+                  {p.imageUrl ? <Image source={{ uri: p.imageUrl }} style={styles.relatedImg} /> : <View style={[styles.relatedImg, { backgroundColor: COLORS.neutralSoft }]} />}
+                  <Text numberOfLines={2} style={styles.relatedName}>{p.name}</Text>
+                  <Text style={styles.relatedPrice}>{money(p.variants?.[0]?.unitPrice)}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        )}
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  img: { width: '100%', aspectRatio: 1, borderRadius: 14, backgroundColor: COLORS.neutralSoft },
+  imgPlaceholder: { alignItems: 'center', justifyContent: 'center' },
+  name: { fontSize: 22, fontWeight: '800', color: COLORS.ink, marginTop: 14 },
+  label: { fontSize: 13, fontWeight: '600', color: COLORS.inkSoft, marginBottom: 8 },
+  variantRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  variantPill: { borderWidth: 1, borderColor: COLORS.line, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: '#fff' },
+  variantPillActive: { borderColor: COLORS.brand, backgroundColor: COLORS.brandSoft },
+  variantText: { fontSize: 13, fontWeight: '600', color: COLORS.ink },
+  price: { fontSize: 24, fontWeight: '800', color: COLORS.ink },
+  mrp: { fontSize: 14, color: COLORS.muted, textDecorationLine: 'line-through' },
+  wishBtn: { width: 48, height: 48, borderWidth: 1, borderColor: COLORS.line, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },
+  sectionTitle: { fontSize: 16, fontWeight: '700', color: COLORS.ink },
+  related: { width: '48%', backgroundColor: '#fff', borderWidth: 1, borderColor: COLORS.line, borderRadius: 12, padding: 8 },
+  relatedImg: { width: '100%', aspectRatio: 1, borderRadius: 8, backgroundColor: COLORS.neutralSoft },
+  relatedName: { fontSize: 12, fontWeight: '600', color: COLORS.ink, marginTop: 6 },
+  relatedPrice: { fontSize: 13, fontWeight: '700', color: COLORS.ink, marginTop: 2 },
+});

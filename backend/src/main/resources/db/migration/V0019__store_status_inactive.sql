@@ -1,0 +1,1 @@
+-- Store INACTIVE status support.

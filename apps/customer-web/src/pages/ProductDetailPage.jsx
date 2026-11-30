@@ -1,0 +1,200 @@
+import { useEffect, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+
+import { api } from '../lib/api.js';
+import { useAuth } from '../lib/auth.jsx';
+import { useCart } from '../lib/cart.jsx';
+import { useToast } from '../lib/toast.jsx';
+import { AvailabilityBadge, canAdd, Skeleton, Stepper, ErrorCard } from '../components/ui.jsx';
+import { assetUrl, money, qty, variantLabel } from '../lib/format.js';
+import { useAddToCart } from '../lib/products.js';
+import { discoverStore, firstActiveStore } from '../lib/browseOutlet.js';
+
+export default function ProductDetailPage() {
+  const { slug } = useParams();
+  const [params] = useSearchParams();
+  const { location, isAuthed } = useAuth();
+  const { cart } = useCart();
+  const toast = useToast();
+  const storeId = Number(params.get('storeId')) || cart?.storeId || location?.storeId || null;
+
+  const [product, setProduct] = useState(null);
+  const [state, setState] = useState('loading');
+  const [error, setError] = useState(null);
+  const [variantId, setVariantId] = useState(null);
+  const [quantity, setQuantity] = useState(1);
+  const [related, setRelated] = useState([]);
+  const { add, adding } = useAddToCart();
+  const [wishlisted, setWishlisted] = useState(false);
+
+  const load = async () => {
+    setState('loading'); setError(null);
+    try {
+      let sid = storeId;
+      if (!sid) {
+        sid = (await discoverStore(location))?.storeId
+          || (await firstActiveStore())?.storeId || null;
+      }
+      if (!sid) { setState('error'); setError(new Error('No outlet is currently available. Set your location first.')); return; }
+      const p = await api(`/products/${slug}`, { auth: false, params: { storeId: sid } });
+      setProduct(p);
+      const first = p.variants?.[0];
+      setVariantId(first?.variantId ?? null);
+      setState('ready');
+      // related: same category products at this outlet
+      if (p.category?.id) {
+        api(`/stores/${sid}/products`, { auth: false, params: { categoryId: p.category.id, size: 9 } })
+          .then((r) => setRelated((r.content || []).filter((x) => x.slug !== slug).slice(0, 8)))
+          .catch(() => {});
+      }
+      // wishlist state for authed users
+      if (isAuthed) {
+        api('/wishlist').then((list) => {
+          const arr = Array.isArray(list) ? list : list?.content || [];
+          setWishlisted(arr.some((i) => i.productId === p.id));
+        }).catch(() => {});
+      }
+    } catch (e) { setError(e); setState('error'); }
+  };
+
+  useEffect(() => { load(); }, [slug, storeId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const variant = product?.variants?.find((v) => v.variantId === variantId) || product?.variants?.[0];
+  const addable = variant && canAdd(variant.availabilityStatus);
+
+  const handleAdd = async () => {
+    if (!variant) return;
+    const ok = await add(variant, quantity);
+    if (ok) toast.info('Added to cart', { label: 'View cart', onClick: () => {} });
+  };
+
+  const toggleWishlist = async () => {
+    if (!isAuthed) { toast.info('Sign in to save items to your wishlist', { label: 'Sign in' }); return; }
+    try {
+      if (wishlisted) {
+        await api(`/wishlist/items/${product.id}`, { method: 'DELETE' });
+        setWishlisted(false); toast.toast('Removed from wishlist');
+      } else {
+        await api('/wishlist', { method: 'POST', body: { productId: product.id } });
+        setWishlisted(true); toast.toast('Saved to wishlist');
+      }
+    } catch (e) { toast.error(e.message); }
+  };
+
+  if (state === 'loading') {
+    return (
+      <div className="grid gap-8 md:grid-cols-2">
+        <Skeleton className="aspect-square" />
+        <div className="space-y-4">
+          <Skeleton className="h-7 w-2/3" /><Skeleton className="h-4 w-1/3" /><Skeleton className="h-24 w-full" /><Skeleton className="h-11 w-40" />
+        </div>
+      </div>
+    );
+  }
+  if (state === 'error' || !product) return <ErrorCard error={error} onRetry={load} />;
+
+  const img = assetUrl(product.images?.[0]?.url || product.images?.[0]?.imageUrl);
+  const mrp = variant?.mrp;
+  const price = variant?.unitPrice;
+  const discount = mrp && price && Number(mrp) > Number(price) ? Math.round((1 - Number(price) / Number(mrp)) * 100) : null;
+
+  return (
+    <div>
+      <nav className="mb-4 text-xs text-muted">
+        <Link to="/" className="inline-block py-1 hover:text-brand">Home</Link>
+        {product.category && <> / <Link to={`/c/${product.category.slug}`} className="inline-block py-1 hover:text-brand">{product.category.name}</Link></>}
+        {' / '}<span>{product.name}</span>
+      </nav>
+
+      <div className="grid gap-8 md:grid-cols-2">
+        <div className="overflow-hidden rounded-lg border border-line bg-white">
+          {img ? <img src={img} alt={product.name} className="aspect-square w-full object-cover" />
+            : <div className="flex aspect-square items-center justify-center bg-gradient-to-br from-brand-soft via-canvas to-brand-soft/60 text-8xl" aria-hidden>🥬</div>}
+        </div>
+
+        <div className="flex flex-col gap-4">
+          <div>
+            <h1 className="text-2xl font-bold">{product.name}</h1>
+            {product.description && <p className="mt-2 text-sm text-ink-soft">{product.description}</p>}
+          </div>
+
+          {product.variants?.length > 1 && (
+            <div>
+              <p className="mb-2 text-sm font-medium">Choose variant</p>
+              <div className="flex flex-wrap gap-2">
+                {product.variants.map((v) => (
+                  <button key={v.variantId} onClick={() => setVariantId(v.variantId)}
+                    className={`rounded-full border px-4 py-2 text-sm font-medium ${v.variantId === variant?.variantId ? 'border-brand bg-brand-soft text-brand-dark' : 'border-line bg-white hover:border-brand'}`}>
+                    {variantLabel(v.name, v.unit)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {variant && (
+            <div className="flex items-center gap-3">
+              <AvailabilityBadge status={variant.availabilityStatus} availableQty={variant.availableQty} />
+              {variant.availabilityStatus === 'LOW_STOCK' && variant.availableQty != null && (
+                <span className="text-xs text-warning">Only {qty(variant.availableQty)} left</span>
+              )}
+            </div>
+          )}
+
+          <div className="flex items-baseline gap-2">
+            <span className="font-tabular text-2xl font-bold">{money(price)}</span>
+            {mrp && Number(mrp) > Number(price) && (
+              <>
+                <span className="font-tabular text-sm text-muted line-through">{money(mrp)}</span>
+                {discount && <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-bold text-accent">{discount}% off</span>}
+              </>
+            )}
+            {variant?.unit && <span className="text-xs text-muted">per {variant.unit}</span>}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            {addable ? (
+              <>
+                <Stepper value={quantity} onChange={setQuantity} min={1} />
+                <button onClick={handleAdd} disabled={adding}
+                  className="h-11 rounded-md bg-brand px-6 font-semibold text-white hover:bg-brand-dark disabled:opacity-50">
+                  {adding ? 'Adding…' : 'Add to Cart'}
+                </button>
+              </>
+            ) : (
+              <button disabled className="h-11 rounded-md bg-neutral-soft px-6 font-semibold text-neutral">
+                {variant?.availabilityStatus === 'OUT_OF_STOCK' ? 'Out of Stock' : 'Not available at this outlet'}
+              </button>
+            )}
+            <button onClick={toggleWishlist} className="h-11 rounded-md border border-line px-4 text-sm font-medium hover:border-brand" aria-label="Toggle wishlist">
+              {wishlisted ? '♥ Saved' : '♡ Wishlist'}
+            </button>
+          </div>
+
+          <p className="text-xs text-muted">Available at your selected outlet. Prices and stock are outlet-specific.</p>
+        </div>
+      </div>
+
+      {related.length > 0 && (
+        <section className="mt-12">
+          <h2 className="mb-3 text-lg font-semibold">You may also like</h2>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {related.map((p) => {
+              const v = p.variants?.[0];
+              return (
+                <Link key={p.productId} to={`/p/${p.slug}?storeId=${storeId}`}
+                  className="overflow-hidden rounded-md border border-line bg-white shadow-card hover:border-brand">
+                  <div className="flex aspect-square items-center justify-center bg-gradient-to-br from-brand-soft via-canvas to-brand-soft/60">{p.imageUrl ? <img src={assetUrl(p.imageUrl)} alt={p.name} className="h-full w-full object-cover" loading="lazy" decoding="async" /> : <span className="text-4xl" aria-hidden>🥬</span>}</div>
+                  <div className="p-2.5 sm:p-3">
+                    <p className="line-clamp-2 text-sm font-semibold">{p.name}</p>
+                    <p className="mt-1 font-tabular text-sm font-bold">{money(v?.unitPrice)}</p>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,133 @@
+spring:
+  application:
+    name: farmers2customers-backend
+  datasource:
+    url: ${F2C_DB_URL}
+    username: ${F2C_DB_USERNAME}
+    password: ${F2C_DB_PASSWORD}
+    hikari:
+      # REL-07: explicit pool sizing — keep (pool size × ECS task count) under
+      # RDS max_connections; tune via env per environment.
+      maximum-pool-size: ${F2C_DB_POOL_SIZE:10}
+      minimum-idle: ${F2C_DB_POOL_MIN_IDLE:2}
+      connection-timeout: ${F2C_DB_CONNECTION_TIMEOUT_MS:30000}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+  lifecycle:
+    # REL-06: bound graceful-shutdown drain (pairs with server.shutdown).
+    timeout-per-shutdown-phase: ${F2C_SHUTDOWN_TIMEOUT:30s}
+  data:
+    web:
+      pageable:
+        # Cap client-supplied page sizes (REL-01): prevents unbounded result sets.
+        max-page-size: ${F2C_MAX_PAGE_SIZE:100}
+    redis:
+      # Used only when f2c.security.rate-limit-backend=redis. Defaults match the
+      # dev compose service; set F2C_REDIS_HOST in deployed environments.
+      host: ${F2C_REDIS_HOST:localhost}
+      port: ${F2C_REDIS_PORT:6379}
+      password: ${F2C_REDIS_PASSWORD:#{null}}
+
+server:
+  port: ${PORT:8080}
+  # REL-06: drain in-flight requests on SIGTERM (ECS deploys) instead of
+  # cutting them mid-request. Keep ALB deregistration delay >= this value.
+  shutdown: graceful
+
+logging:
+  pattern:
+    # Surface the request correlation ID (set by RequestIdFilter) in log lines.
+    level: "%5p [requestId=%X{requestId:-}]"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # metrics: JVM/HTTP/DB-pool/Redis telemetry for CloudWatch/Prometheus
+        # scraping (Phase D). health stays public; metrics should sit behind
+        # the ALB/auth boundary in deployed environments.
+        include: health,metrics
+  health:
+    # Redis health is only relevant when the Redis rate limiter is enabled;
+    # keep it off by default so local/dev (no Redis) stays healthy.
+    redis:
+      enabled: ${F2C_REDIS_HEALTH_ENABLED:false}
+
+f2c:
+  security:
+    jwt:
+      issuer: f2c-api
+      audience: f2c-clients
+      access-token-ttl: 15m
+      refresh-token-ttl: 30d
+      key-id: f2c-key-1
+      # RSA keys via env in deployed envs (PEM, \n escaped). Dev/test: ephemeral.
+      private-key-pem: ${F2C_JWT_PRIVATE_KEY:}
+      public-key-pem: ${F2C_JWT_PUBLIC_KEY:}
+    otp:
+      ttl: 5m
+      max-attempts: 5
+      length: 6
+      request-limit-per-phone: 3
+      request-window: 10m
+    cors:
+      allowed-origins: ${F2C_CORS_ORIGINS:http://localhost:5173,http://localhost:5174}
+    rate-limit-enabled: ${F2C_RATE_LIMIT_ENABLED:true}
+    # Comma-separated trusted proxy IPs (e.g. the ALB). X-Forwarded-For is only
+    # honored when the direct peer is listed here. Empty = header never trusted.
+    trusted-proxies: ${F2C_TRUSTED_PROXIES:}
+    # Secure flag on the web refresh cookie; set false only for plain-HTTP local dev.
+    cookie-secure: ${F2C_COOKIE_SECURE:true}
+    # Grace window for retrying a just-rotated refresh token (covers clients
+    # that missed the rotation response). 0s disables — strict reuse revocation.
+    refresh-rotation-grace: ${F2C_REFRESH_ROTATION_GRACE:30s}
+    # Rate limiter backend: "local" (single instance) or "redis" (multi-instance).
+    rate-limit-backend: ${F2C_RATE_LIMIT_BACKEND:local}
+    # Per-account staff-login lockout (SEC-01): N failures within the window
+    # locks the account for the window duration. The per-IP RateLimitFilter
+    # remains the outer shell.
+    login-lockout-max-failures: ${F2C_LOGIN_LOCKOUT_MAX_FAILURES:5}
+    login-lockout-window: ${F2C_LOGIN_LOCKOUT_WINDOW:15m}
+  storage:
+    # Image storage backend: "local" (dev disk) or "s3" (production bucket).
+    backend: ${F2C_STORAGE_BACKEND:local}
+    s3:
+      bucket: ${F2C_S3_BUCKET:}
+      region: ${AWS_REGION:ap-south-1}
+      # Optional CDN/custom domain; defaults to the virtual-hosted bucket URL.
+      public-base-url: ${F2C_S3_PUBLIC_BASE_URL:}
+  email:
+    # Transactional email provider: "ses" in staging/prod (requires verified
+    # SES domain identity + DKIM), anything else falls back to the honest
+    # unavailable stub outside dev/test profiles.
+    provider: ${F2C_EMAIL_PROVIDER:unavailable}
+    from: ${F2C_EMAIL_FROM:no-reply@farmers2customers.com}
+    reply-to: ${F2C_EMAIL_REPLY_TO:}
+    region: ${AWS_REGION:ap-south-1}
+  sms:
+    # SMS provider contract for OTP delivery. No provider is activated until
+    # DLT registration + provider onboarding complete (PBD-INT-002); the
+    # staging/prod default fails honestly with 503.
+    provider: ${F2C_SMS_PROVIDER:unavailable}
+    sender-id: ${F2C_SMS_SENDER_ID:}
+    dlt-template-id: ${F2C_SMS_DLT_TEMPLATE_ID:}
+  jobs:
+    # Periodic jobs guarded by MySQL GET_LOCK so only one instance runs them.
+    reservation-expiry-delay-ms: ${F2C_JOB_EXPIRY_MS:60000}
+    notification-dispatch-delay-ms: ${F2C_JOB_NOTIFY_MS:30000}
+    initial-delay-ms: ${F2C_JOB_INITIAL_DELAY_MS:30000}
+  payments:
+    # ONLINE checkout stays disabled until real Razorpay credentials are set.
+    online-enabled: ${F2C_PAYMENTS_ONLINE_ENABLED:false}
+    razorpay:
+      key-id: ${F2C_RAZORPAY_KEY_ID:}
+      key-secret: ${F2C_RAZORPAY_KEY_SECRET:}
+      webhook-secret: ${F2C_RAZORPAY_WEBHOOK_SECRET:}

@@ -1,0 +1,223 @@
+import { useEffect, useMemo, useState } from 'react';
+
+import { api } from '../lib/api.js';
+import { useAuth } from '../lib/auth.jsx';
+import { useToast } from '../lib/toast.jsx';
+import { money, qty } from '../lib/format.js';
+import { Badge, Card, EmptyState, ErrorState, Field, inputCls, Modal, PageHeader, Skeleton, statusTone } from '../components/ui.jsx';
+
+const ADJ_TYPES = [
+  { value: 'RECEIPT', label: 'Stock receipt', hint: 'Adds stock (e.g. new delivery)' },
+  { value: 'WASTAGE', label: 'Wastage / spoilage', hint: 'Removes stock' },
+  { value: 'RETURN', label: 'Customer return', hint: 'Adds stock back' },
+  { value: 'ADJUSTMENT', label: 'Manual adjustment', hint: 'Signed correction (+/-)' },
+];
+
+export default function InventoryPage() {
+  const { storeId, stores } = useAuth();
+  const { toast, error: toastError } = useToast();
+  const [rows, setRows] = useState(null);
+  const [err, setErr] = useState(null);
+  const [lowOnly, setLowOnly] = useState(false);
+  const [q, setQ] = useState('');
+  const [adjusting, setAdjusting] = useState(null); // inventory row
+  const [adjForm, setAdjForm] = useState({ type: 'RECEIPT', quantityDelta: '', reason: '' });
+  const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState('stock');
+  const [movements, setMovements] = useState(null);
+
+  function load() {
+    if (!storeId) return;
+    setErr(null);
+    Promise.all([
+      api(`/admin/stores/${storeId}/inventory`, { params: { size: 200 } }),
+      api(`/admin/stores/${storeId}/products`, { params: { size: 200 } }),
+    ]).then(([inv, prods]) => {
+      // join inventory rows to product/variant names
+      const nameMap = new Map();
+      (prods.content || []).forEach((p) => {
+        (p.variants || []).forEach((v) => {
+          nameMap.set(`${p.productId}:${v.variantId ?? 'null'}`, {
+            productName: p.name, variantName: v.variantName, sku: v.variantSku || p.sku, unit: v.unit,
+          });
+        });
+      });
+      const invRows = (inv.content || []).map((i) => ({
+        ...i,
+        ...(nameMap.get(`${i.productId}:${i.variantId ?? 'null'}`) || { productName: `Product ${i.productId}`, variantName: null, sku: '', unit: '' }),
+      }));
+      setRows(invRows);
+    }).catch((e) => setErr(e.message));
+  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { setRows(null); load(); }, [storeId]);
+
+  useEffect(() => {
+    if (tab !== 'movements' || !storeId) return;
+    api(`/admin/stores/${storeId}/stock-movements`, { params: { size: 50 } })
+      .then((res) => setMovements(res.content || []))
+      .catch((e) => toastError(e.message));
+  }, [tab, storeId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const filtered = useMemo(() => {
+    if (!rows) return [];
+    const needle = q.trim().toLowerCase();
+    return rows.filter((r) => {
+      if (lowOnly && !(Number(r.availableQty) <= Number(r.lowStockThreshold) && Number(r.lowStockThreshold) > 0)) return false;
+      if (!needle) return true;
+      return (r.productName || '').toLowerCase().includes(needle)
+        || (r.variantName || '').toLowerCase().includes(needle)
+        || (r.sku || '').toLowerCase().includes(needle);
+    });
+  }, [rows, lowOnly, q]);
+
+  function openAdjust(r) {
+    setAdjusting(r);
+    setAdjForm({ type: 'RECEIPT', quantityDelta: '', reason: '' });
+  }
+
+  async function submitAdjust(e) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const delta = Number(adjForm.quantityDelta);
+      await api(`/admin/stores/${storeId}/inventory/${adjusting.id}/adjustments`, {
+        method: 'POST',
+        body: { type: adjForm.type, quantityDelta: delta, reason: adjForm.reason.trim() },
+      });
+      toast('Stock updated');
+      setAdjusting(null);
+      load();
+    } catch (err) { toastError(err.message); } finally { setBusy(false); }
+  }
+
+  if (!storeId) {
+    return <EmptyState title="Select an outlet" hint="Choose an outlet from the switcher above." />;
+  }
+
+  const storeName = stores.find((s) => s.id === storeId)?.name || `Outlet ${storeId}`;
+
+  return (
+    <div>
+      <PageHeader
+        title="Inventory"
+        subtitle={storeName}
+        actions={(
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <div className="flex rounded-md border border-line">
+              {['stock', 'movements'].map((t) => (
+                <button key={t} onClick={() => setTab(t)}
+                  className={`px-3 py-1.5 text-sm capitalize ${tab === t ? 'bg-brand-soft font-medium text-brand' : 'text-muted'}`}>
+                  {t === 'movements' ? 'Movement ledger' : 'Stock levels'}
+                </button>
+              ))}
+            </div>
+            {tab === 'stock' && (
+              <>
+                <input className={inputCls('!w-full sm:!w-52')} placeholder="Search product or SKU" value={q} onChange={(e) => setQ(e.target.value)} />
+                <label className="flex items-center gap-1.5 text-sm text-ink-soft">
+                  <input type="checkbox" checked={lowOnly} onChange={(e) => setLowOnly(e.target.checked)} className="h-4 w-4 accent-[#1b7a43]" />
+                  Low stock
+                </label>
+              </>
+            )}
+          </div>
+        )}
+      />
+
+      {tab === 'stock' && (
+        err ? <ErrorState message={err} onRetry={load} /> : !rows ? <Skeleton className="h-96" /> : filtered.length === 0 ? (
+          <EmptyState title="No stock rows" hint="Stock appears once products are offered at this outlet." />
+        ) : (
+          <Card className="overflow-x-auto">
+            <table className="w-full min-w-[720px] text-sm">
+              <thead>
+                <tr className="border-b border-line bg-neutral-soft/50 text-left text-xs text-muted">
+                  <th className="px-4 py-2.5 font-medium">Product</th>
+                  <th className="px-4 py-2.5 font-medium">Variant</th>
+                  <th className="px-4 py-2.5 font-medium text-right">On hand</th>
+                  <th className="px-4 py-2.5 font-medium text-right">Reserved</th>
+                  <th className="px-4 py-2.5 font-medium text-right">Available</th>
+                  <th className="px-4 py-2.5 font-medium text-right">Threshold</th>
+                  <th className="px-4 py-2.5 font-medium">Status</th>
+                  <th className="px-4 py-2.5" />
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((r) => {
+                  const low = Number(r.lowStockThreshold) > 0 && Number(r.availableQty) <= Number(r.lowStockThreshold);
+                  const out = Number(r.availableQty) <= 0;
+                  return (
+                    <tr key={r.id} className="border-b border-line last:border-0 hover:bg-neutral-soft/40">
+                      <td className="px-4 py-2.5 font-medium">{r.productName}</td>
+                      <td className="px-4 py-2.5 text-ink-soft">{r.variantName || '—'} <span className="text-xs text-muted">{r.unit}</span></td>
+                      <td className="px-4 py-2.5 text-right font-tabular">{qty(r.quantityOnHand)}</td>
+                      <td className="px-4 py-2.5 text-right font-tabular">{qty(r.quantityReserved)}</td>
+                      <td className={`px-4 py-2.5 text-right font-tabular font-semibold ${out ? 'text-danger' : low ? 'text-warning' : ''}`}>{qty(r.availableQty)}</td>
+                      <td className="px-4 py-2.5 text-right font-tabular text-muted">{qty(r.lowStockThreshold)}</td>
+                      <td className="px-4 py-2.5"><Badge tone={statusTone(out ? 'OUT_OF_STOCK' : low ? 'LOW_STOCK' : 'IN_STOCK')}>{out ? 'Out of stock' : low ? 'Low stock' : 'In stock'}</Badge></td>
+                      <td className="px-4 py-2.5 text-right"><button className="btn-secondary !px-2.5 !py-1 text-xs" onClick={() => openAdjust(r)}>Adjust</button></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </Card>
+        )
+      )}
+
+      {tab === 'movements' && (
+        !movements ? <Skeleton className="h-96" /> : movements.length === 0 ? (
+          <EmptyState title="No movements" />
+        ) : (
+          <Card className="overflow-x-auto">
+            <table className="w-full min-w-[720px] text-sm">
+              <thead>
+                <tr className="border-b border-line bg-neutral-soft/50 text-left text-xs text-muted">
+                  <th className="px-4 py-2.5 font-medium">When</th>
+                  <th className="px-4 py-2.5 font-medium">Type</th>
+                  <th className="px-4 py-2.5 font-medium text-right">Qty</th>
+                  <th className="px-4 py-2.5 font-medium text-right">On hand after</th>
+                  <th className="px-4 py-2.5 font-medium">Reason</th>
+                  <th className="px-4 py-2.5 font-medium">Ref</th>
+                </tr>
+              </thead>
+              <tbody>
+                {movements.map((m) => (
+                  <tr key={m.id} className="border-b border-line last:border-0">
+                    <td className="px-4 py-2.5 text-ink-soft">{m.createdAt ? new Date(m.createdAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—'}</td>
+                    <td className="px-4 py-2.5"><Badge tone={statusTone(m.movementType)}>{m.movementType}</Badge></td>
+                    <td className="px-4 py-2.5 text-right font-tabular">{qty(m.quantity)}</td>
+                    <td className="px-4 py-2.5 text-right font-tabular">{qty(m.quantityOnHandAfter)}</td>
+                    <td className="px-4 py-2.5 text-ink-soft">{m.reason || '—'}</td>
+                    <td className="px-4 py-2.5 text-xs text-muted">{m.referenceType ? `${m.referenceType} ${m.referenceId ?? ''}` : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Card>
+        )
+      )}
+
+      <Modal open={!!adjusting} onClose={() => setAdjusting(null)} title={`Adjust — ${adjusting?.productName || ''} ${adjusting?.variantName || ''}`}>
+        <form onSubmit={submitAdjust} className="space-y-3">
+          <Field label="Type">
+            <select className={inputCls()} value={adjForm.type} onChange={(e) => setAdjForm({ ...adjForm, type: e.target.value })}>
+              {ADJ_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+            </select>
+          </Field>
+          <p className="-mt-1 text-xs text-muted">{ADJ_TYPES.find((t) => t.value === adjForm.type)?.hint}</p>
+          <Field label={adjForm.type === 'ADJUSTMENT' ? 'Quantity delta (+/-)' : 'Quantity'}>
+            <input type="number" step="any" required className={inputCls()} value={adjForm.quantityDelta}
+              onChange={(e) => setAdjForm({ ...adjForm, quantityDelta: e.target.value })} />
+          </Field>
+          <Field label="Reason (required)"><input required className={inputCls()} value={adjForm.reason} onChange={(e) => setAdjForm({ ...adjForm, reason: e.target.value })} placeholder="e.g. weekly wastage, new stock" /></Field>
+          <div className="flex justify-end gap-2">
+            <button type="button" className="btn-secondary" onClick={() => setAdjusting(null)}>Cancel</button>
+            <button type="submit" className="btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Apply'}</button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}

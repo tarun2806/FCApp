@@ -1,0 +1,2199 @@
+openapi: 3.0.3
+info:
+  title: Farmers2Customers API
+  version: 2.0.0
+  description: >-
+    Multi-outlet grocery commerce API. Canonical contract: docs/api/api-contract.md.
+    IMPLEMENTED — may have drifted from controllers; verify against code.
+    All endpoints under /api/v1. JSON only. Times ISO-8601 UTC. Money INR decimal.
+servers:
+  - url: /api/v1
+tags:
+  - name: auth
+  - name: users
+  - name: addresses
+  - name: brand
+  - name: stores
+  - name: discovery
+  - name: catalog
+  - name: admin-catalog
+  - name: admin-outlet-catalog
+  - name: cart
+  - name: wishlist
+  - name: checkout
+  - name: orders
+  - name: admin-orders
+  - name: payments
+  - name: admin-payments
+  - name: coupons
+  - name: notifications
+  - name: support
+  - name: admin
+  - name: analytics
+  - name: webhooks
+
+security:
+  - bearerAuth: []
+
+paths:
+  # ---------- AUTH ----------
+  /auth/otp/request:
+    post:
+      tags: [auth]
+      summary: Request customer OTP
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OtpRequest' }
+      responses:
+        '200':
+          description: OTP dispatched (always 200 to prevent enumeration)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { expiresInSeconds: { type: integer, example: 300 } }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /auth/otp/verify:
+    post:
+      tags: [auth]
+      summary: Verify OTP, issue tokens (creates customer on first login)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, code]
+              properties:
+                phone: { type: string, example: "+919812345678" }
+                code: { type: string, example: "483920" }
+      responses:
+        '200':
+          description: Tokens issued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /auth/staff/login:
+    post:
+      tags: [auth]
+      summary: Staff email+password login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, format: password }
+      responses:
+        '200':
+          description: Tokens issued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /auth/refresh:
+    post:
+      tags: [auth]
+      summary: Rotate refresh token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties: { refreshToken: { type: string } }
+      responses:
+        '200':
+          description: New token pair
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+  /auth/logout:
+    post:
+      tags: [auth]
+      summary: Revoke refresh token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties: { refreshToken: { type: string } }
+      responses:
+        '204': { description: Revoked }
+
+  # ---------- USERS & ADDRESSES ----------
+  /users/me:
+    get:
+      tags: [users]
+      summary: Current profile
+      responses:
+        '200':
+          description: Profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserProfile' }
+    patch:
+      tags: [users]
+      summary: Update profile
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                fullName: { type: string }
+                email: { type: string, format: email }
+                marketingConsent: { type: boolean }
+      responses:
+        '200':
+          description: Updated profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserProfile' }
+        '400': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [users]
+      summary: Request account deletion (DPDP)
+      responses:
+        '202': { description: Deletion request accepted }
+  /addresses:
+    get:
+      tags: [addresses]
+      summary: List own addresses
+      responses:
+        '200':
+          description: Addresses
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  content: { type: array, items: { $ref: '#/components/schemas/Address' } }
+    post:
+      tags: [addresses]
+      summary: Create address
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AddressInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Address' }
+        '400': { $ref: '#/components/responses/Error' }
+  /addresses/{id}:
+    put:
+      tags: [addresses]
+      summary: Update own address
+      parameters: [{ $ref: '#/components/parameters/IdPath' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AddressInput' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Address' }
+        '404': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [addresses]
+      summary: Soft-delete address
+      parameters: [{ $ref: '#/components/parameters/IdPath' }]
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/Error' }
+  /addresses/{id}/default:
+    post:
+      tags: [addresses]
+      summary: Set default address
+      parameters: [{ $ref: '#/components/parameters/IdPath' }]
+      responses:
+        '200': { description: Default set }
+        '404': { $ref: '#/components/responses/Error' }
+
+  # ---------- BRAND / STORES / DISCOVERY ----------
+  /brand:
+    get:
+      tags: [brand]
+      summary: Public brand config
+      security: []
+      responses:
+        '200':
+          description: Brand config
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BrandConfig' }
+  /stores:
+    get:
+      tags: [stores]
+      summary: List active outlets (public fields)
+      security: []
+      parameters:
+        - { name: lat, in: query, schema: { type: number } }
+        - { name: lng, in: query, schema: { type: number } }
+      responses:
+        '200':
+          description: Stores
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  content: { type: array, items: { $ref: '#/components/schemas/StorePublic' } }
+  /stores/{id}:
+    get:
+      tags: [stores]
+      summary: Outlet detail (public fields)
+      security: []
+      parameters: [{ $ref: '#/components/parameters/IdPath' }]
+      responses:
+        '200':
+          description: Store
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StorePublic' }
+        '404': { $ref: '#/components/responses/Error' }
+  /store-discovery:
+    post:
+      tags: [discovery]
+      summary: Automatic outlet discovery and ranking
+      description: >-
+        Canonical discovery endpoint. Exactly one location source required.
+        Haversine radius check; outlets must be ACTIVE, accepting_orders,
+        within hours, and have coordinates. Ranked by deliveryFee, ETA,
+        distance, cart coverage.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StoreDiscoveryRequest' }
+      responses:
+        '200':
+          description: Discovery result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoreDiscoveryResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+  /serviceability:
+    get:
+      tags: [discovery]
+      summary: Compatibility alias for store-discovery (coordinate form)
+      security: []
+      parameters:
+        - { name: lat, in: query, required: true, schema: { type: number } }
+        - { name: lng, in: query, required: true, schema: { type: number } }
+      responses:
+        '200':
+          description: Same shape as store-discovery response
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoreDiscoveryResponse' }
+  /serviceability/address/{addressId}:
+    get:
+      tags: [discovery]
+      summary: Discovery for a saved address
+      parameters: [{ $ref: '#/components/parameters/IdPath' }]
+      responses:
+        '200':
+          description: Discovery result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoreDiscoveryResponse' }
+        '404': { $ref: '#/components/responses/Error' }
+  /stores/{storeId}/products:
+    get:
+      tags: [stores]
+      summary: Outlet-scoped product catalogue with availability status
+      description: Returns ALL products assigned to the outlet including unavailable ones (status field).
+      security: []
+      parameters:
+        - { name: storeId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: categoryId, in: query, schema: { type: integer, format: int64 } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: availability, in: query, schema: { type: string, enum: [IN_STOCK, LOW_STOCK, OUT_OF_STOCK, NOT_OFFERED, INACTIVE] } }
+        - { name: minPrice, in: query, schema: { type: number } }
+        - { name: maxPrice, in: query, schema: { type: number } }
+        - { name: sort, in: query, schema: { type: string, example: 'name,asc' } }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Size' }
+      responses:
+        '200':
+          description: Paginated outlet catalogue
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageEnvelope'
+                  - type: object
+                    properties:
+                      content: { type: array, items: { $ref: '#/components/schemas/OutletProduct' } }
+        '404': { $ref: '#/components/responses/Error' }
+  /stores/{storeId}/availability:
+    get:
+      tags: [stores]
+      summary: Bulk availability map for cart validation/preload
+      security: []
+      parameters:
+        - { name: storeId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: variantIds, in: query, schema: { type: string, description: 'Comma-separated variant ids' } }
+      responses:
+        '200':
+          description: Availability entries
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  storeId: { type: integer }
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/AvailabilityEntry' }
+  /products/{slug}:
+    get:
+      tags: [catalog]
+      summary: Product detail in an outlet context
+      security: []
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+        - { name: storeId, in: query, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: Product detail with outlet pricing/availability
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductDetail' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  # ---------- CATALOG (public reads + admin writes) ----------
+  /categories:
+    get:
+      tags: [catalog]
+      summary: Category tree
+      security: []
+      parameters:
+        - { name: all, in: query, schema: { type: boolean, description: 'staff only: include inactive' } }
+      responses:
+        '200':
+          description: Category tree
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  content: { type: array, items: { $ref: '#/components/schemas/Category' } }
+  /admin/categories:
+    get:
+      tags: [admin-catalog]
+      summary: List all categories (staff)
+      responses:
+        '200': { description: Paginated categories }
+    post:
+      tags: [admin-catalog]
+      summary: Create category
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CategoryInput' }
+      responses:
+        '201': { description: Created }
+        '400': { $ref: '#/components/responses/Error' }
+  /admin/categories/{id}:
+    put:
+      tags: [admin-catalog]
+      summary: Update category
+      parameters: [{ $ref: '#/components/parameters/IdPath' }]
+      responses:
+        '200': { description: Updated }
+    delete:
+      tags: [admin-catalog]
+      summary: Deactivate category (never hard-delete if referenced)
+      parameters: [{ $ref: '#/components/parameters/IdPath' }]
+      responses:
+        '204': { description: Deactivated }
+  /admin/products:
+    get:
+      tags: [admin-catalog]
+      summary: List products (staff, all outlets context)
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Size' }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: categoryId, in: query, schema: { type: integer } }
+      responses:
+        '200': { description: Paginated products }
+    post:
+      tags: [admin-catalog]
+      summary: Create product
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductInput' }
+      responses:
+        '201': { description: Created }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /admin/products/{id}:
+    get:
+      tags: [admin-catalog]
+      summary: Product detail (staff)
+      parameters: [{ $ref: '#/components/parameters/IdPath' }]
+      responses:
+        '200': { description: Product }
+        '404': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [admin-catalog]
+      summary: Update product
+      parameters: [{ $ref: '#/components/parameters/IdPath' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductInput' }
+      responses:
+        '200': { description: Updated }
+        '400': { $ref: '#/components/responses/Error' }
+  /admin/products/{id}/images:
+    post:
+      tags: [admin-catalog]
+      summary: Upload product image (multipart)
+      parameters: [{ $ref: '#/components/parameters/IdPath' }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                altText: { type: string }
+                sortOrder: { type: integer }
+      responses:
+        '201': { description: Image stored }
+        '400': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+  /admin/products/{id}/images/{imageId}:
+    delete:
+      tags: [admin-catalog]
+      summary: Remove product image
+      parameters:
+        - { $ref: '#/components/parameters/IdPath' }
+        - { name: imageId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '204': { description: Removed }
+  /admin/products/{id}/variants:
+    post:
+      tags: [admin-catalog]
+      summary: Create variant
+      parameters: [{ $ref: '#/components/parameters/IdPath' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VariantInput' }
+      responses:
+        '201': { description: Created }
+        '400': { $ref: '#/components/responses/Error' }
+  /admin/products/{id}/variants/{variantId}:
+    put:
+      tags: [admin-catalog]
+      summary: Update variant
+      parameters:
+        - { $ref: '#/components/parameters/IdPath' }
+        - { name: variantId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VariantInput' }
+      responses:
+        '200': { description: Updated }
+    delete:
+      tags: [admin-catalog]
+      summary: Deactivate variant
+      parameters:
+        - { $ref: '#/components/parameters/IdPath' }
+        - { name: variantId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '204': { description: Deactivated }
+
+  # ---------- BULK IMPORT ----------
+  /admin/imports/template:
+    get:
+      tags: [admin-catalog]
+      summary: Download import template
+      responses:
+        '200':
+          description: CSV/XLSX template
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+  /admin/imports:
+    get:
+      tags: [admin-catalog]
+      summary: Import history
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Size' }
+      responses:
+        '200': { description: Paginated imports }
+    post:
+      tags: [admin-catalog]
+      summary: Upload import file → validation preview
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, mode]
+              properties:
+                file: { type: string, format: binary }
+                mode: { type: string, enum: [CREATE_ONLY, UPDATE_EXISTING] }
+                storeId: { type: integer, format: int64, description: 'Optional outlet scope for availability/stock columns' }
+      responses:
+        '202': { description: Import created, validation preview available }
+        '400': { $ref: '#/components/responses/Error' }
+  /admin/imports/{id}:
+    get:
+      tags: [admin-catalog]
+      summary: "Import preview: rows, errors, duplicates"
+      parameters: [{ $ref: '#/components/parameters/IdPath' }]
+      responses:
+        '200': { description: Preview }
+        '404': { $ref: '#/components/responses/Error' }
+  /admin/imports/{id}/apply:
+    post:
+      tags: [admin-catalog]
+      summary: Apply validated import
+      description: UPDATE_EXISTING requires confirm=true; never silently overwrites prices/stock.
+      parameters: [{ $ref: '#/components/parameters/IdPath' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode, confirm]
+              properties:
+                mode: { type: string, enum: [CREATE_ONLY, UPDATE_EXISTING] }
+                confirm: { type: boolean }
+      responses:
+        '200': { description: Applied }
+        '409': { $ref: '#/components/responses/Error' }
+
+  # ---------- OUTLET CATALOG / PRICING / INVENTORY (admin) ----------
+  /admin/stores/{storeId}/products:
+    get:
+      tags: [admin-outlet-catalog]
+      summary: Outlet catalogue with price + stock
+      parameters:
+        - { name: storeId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Size' }
+      responses:
+        '200': { description: Outlet products }
+  /admin/stores/{storeId}/products/{productId}/availability:
+    put:
+      tags: [admin-outlet-catalog]
+      summary: Toggle outlet availability for a product
+      parameters:
+        - { name: storeId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: productId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [available]
+              properties: { available: { type: boolean } }
+      responses:
+        '200': { description: Updated }
+        '403': { $ref: '#/components/responses/Error' }
+  /admin/stores/{storeId}/variants/{variantId}/price:
+    put:
+      tags: [admin-outlet-catalog]
+      summary: Set outlet price (effective-dated history)
+      parameters:
+        - { name: storeId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: variantId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sellingPrice]
+              properties:
+                sellingPrice: { type: number, example: 42.00 }
+                mrp: { type: number, example: 50.00 }
+      responses:
+        '200': { description: Price updated }
+        '403': { $ref: '#/components/responses/Error' }
+  /admin/stores/{storeId}/inventory:
+    get:
+      tags: [admin-outlet-catalog]
+      summary: Stock levels for outlet
+      parameters:
+        - { name: storeId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: lowStock, in: query, schema: { type: boolean } }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Size' }
+      responses:
+        '200': { description: Inventory levels }
+  /admin/stores/{storeId}/inventory/{inventoryId}/adjustments:
+    post:
+      tags: [admin-outlet-catalog]
+      summary: Manual stock adjustment (reason mandatory)
+      parameters:
+        - { name: storeId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: inventoryId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, quantityDelta, reason]
+              properties:
+                type: { type: string, enum: [ADJUSTMENT, WASTAGE, RECEIPT, RETURN] }
+                quantityDelta: { type: number, example: -2.5 }
+                reason: { type: string, minLength: 3 }
+      responses:
+        '200': { description: Adjusted }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /admin/stores/{storeId}/stock-movements:
+    get:
+      tags: [admin-outlet-catalog]
+      summary: Stock movement ledger
+      parameters:
+        - { name: storeId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: type, in: query, schema: { type: string } }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Size' }
+      responses:
+        '200': { description: Movements }
+
+  # ---------- CART / MIGRATION / WISHLIST ----------
+  /cart:
+    get:
+      tags: [cart]
+      summary: Get cart priced for browsing outlet
+      responses:
+        '200':
+          description: Cart
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cart' }
+  /cart/context:
+    put:
+      tags: [cart]
+      summary: Set delivery context (address) → resolves browsing outlet
+      description: Runs discovery; returns migration preview when items are affected.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [addressId]
+              properties: { addressId: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: Updated context + optional migration preview
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  cart: { $ref: '#/components/schemas/Cart' }
+                  migrationRequired: { type: boolean }
+                  migrationPreview: { $ref: '#/components/schemas/MigrationPreview' }
+        '422': { $ref: '#/components/responses/Error' }
+  /cart/items/{variantId}:
+    put:
+      tags: [cart]
+      summary: Add/update cart item quantity (0 removes)
+      parameters:
+        - { name: variantId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quantity]
+              properties: { quantity: { type: number, minimum: 0, example: 2 } }
+      responses:
+        '200':
+          description: Updated cart
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cart' }
+        '422': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [cart]
+      summary: Remove cart item
+      parameters:
+        - { name: variantId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: Updated cart
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cart' }
+  /cart/validate:
+    post:
+      tags: [cart]
+      summary: Re-validate cart against outlet, prices, stock
+      responses:
+        '200':
+          description: Validation result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CartValidation' }
+  /cart/migration/preview:
+    post:
+      tags: [cart]
+      summary: Preview cart migration to a new outlet/address
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                addressId: { type: integer, format: int64 }
+                storeId: { type: integer, format: int64, description: 'Explicit outlet switch offer acceptance' }
+      responses:
+        '200':
+          description: Migration preview (PREVIEWED state, ~10min TTL)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MigrationPreview' }
+        '422': { $ref: '#/components/responses/Error' }
+  /cart/migration/confirm:
+    post:
+      tags: [cart]
+      summary: Confirm and apply migration (idempotent)
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [migrationId]
+              properties: { migrationId: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: Applied cart
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cart' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /cart/migration/cancel:
+    post:
+      tags: [cart]
+      summary: Cancel a preview; cart untouched
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [migrationId]
+              properties: { migrationId: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Cancelled }
+  /wishlist:
+    get:
+      tags: [wishlist]
+      summary: List wishlist
+      responses:
+        '200': { description: Wishlist items }
+    post:
+      tags: [wishlist]
+      summary: Add product to wishlist
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [productId]
+              properties: { productId: { type: integer, format: int64 } }
+      responses:
+        '201': { description: Added }
+  /wishlist/items/{productId}:
+    delete:
+      tags: [wishlist]
+      summary: Remove from wishlist
+      parameters:
+        - { name: productId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '204': { description: Removed }
+
+  # ---------- CHECKOUT / ORDERS (customer) ----------
+  /checkout/quote:
+    post:
+      tags: [checkout]
+      summary: Price cart + delivery quote + eligibility
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CheckoutRequest' }
+      responses:
+        '200':
+          description: Quote
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CheckoutQuote' }
+        '422': { $ref: '#/components/responses/Error' }
+  /checkout/place:
+    post:
+      tags: [checkout]
+      summary: Place order — reserves stock transactionally
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CheckoutRequest' }
+      responses:
+        '201':
+          description: Order created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderPlaced' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /orders:
+    get:
+      tags: [orders]
+      summary: Own orders
+      parameters:
+        - { name: status, in: query, schema: { type: string } }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Size' }
+      responses:
+        '200': { description: Orders }
+  /orders/{orderNumber}:
+    get:
+      tags: [orders]
+      summary: Order detail + history + tracking
+      parameters:
+        - { name: orderNumber, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Order detail
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderDetail' }
+        '404': { $ref: '#/components/responses/Error' }
+  /orders/{orderNumber}/cancel:
+    post:
+      tags: [orders]
+      summary: Customer cancellation (until configured status)
+      parameters:
+        - { name: orderNumber, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: { reason: { type: string } }
+      responses:
+        '202': { description: Cancellation accepted }
+        '409': { $ref: '#/components/responses/Error' }
+  /orders/{orderNumber}/reorder:
+    post:
+      tags: [orders]
+      summary: Reorder available items into cart
+      parameters:
+        - { name: orderNumber, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Reorder result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  added: { type: integer }
+                  unavailable: { type: array, items: { type: object } }
+
+  # ---------- ORDERS (outlet fulfilment) ----------
+  /admin/stores/{storeId}/orders:
+    get:
+      tags: [admin-orders]
+      summary: Outlet order queue
+      parameters:
+        - { name: storeId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: status, in: query, schema: { type: string } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Size' }
+      responses:
+        '200': { description: Orders }
+        '403': { $ref: '#/components/responses/Error' }
+  /admin/stores/{storeId}/orders/{orderId}:
+    get:
+      tags: [admin-orders]
+      summary: Outlet order detail
+      parameters:
+        - { name: storeId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: orderId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Order }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /admin/stores/{storeId}/orders/{orderId}/status:
+    post:
+      tags: [admin-orders]
+      summary: Transition order status (state machine validated)
+      parameters:
+        - { name: storeId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: orderId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [toStatus]
+              properties:
+                toStatus: { type: string, example: PREPARING }
+                note: { type: string }
+      responses:
+        '200': { description: Transitioned }
+        '409': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /admin/stores/{storeId}/orders/{orderId}/items/{itemId}:
+    put:
+      tags: [admin-orders]
+      summary: Update packed quantity / item fulfilment status
+      parameters:
+        - { name: storeId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: orderId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: itemId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                packedQuantity: { type: number, example: 1.9 }
+                fulfilmentStatus: { type: string, enum: [PENDING, PACKED, UNAVAILABLE, SUBSTITUTED] }
+      responses:
+        '200': { description: Updated }
+        '403': { $ref: '#/components/responses/Error' }
+  /admin/stores/{storeId}/orders/{orderId}/reject:
+    post:
+      tags: [admin-orders]
+      summary: Reject order (cannot fulfil) → refund path
+      parameters:
+        - { name: storeId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: orderId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties: { reason: { type: string } }
+      responses:
+        '200': { description: Rejected }
+        '403': { $ref: '#/components/responses/Error' }
+  /admin/stores/{storeId}/orders/{orderId}/delivery/quote:
+    post:
+      tags: [admin-orders]
+      summary: Delivery quotes from enabled providers
+      parameters:
+        - { name: storeId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: orderId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: Quotes
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  quotes:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        providerCode: { type: string }
+                        amount: { type: number }
+                        etaMinutes: { type: integer }
+  /admin/stores/{storeId}/orders/{orderId}/delivery/book:
+    post:
+      tags: [admin-orders]
+      summary: Book delivery via provider adapter
+      parameters:
+        - { name: storeId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: orderId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [providerCode]
+              properties:
+                providerCode: { type: string }
+                deliveryCharge: { type: number }
+      responses:
+        '200': { description: Booking created/updated }
+        '403': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+  /admin/stores/{storeId}/orders/{orderId}/delivery/cancel:
+    post:
+      tags: [admin-orders]
+      summary: Cancel delivery booking
+      parameters:
+        - { name: storeId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: orderId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Cancelled }
+        '403': { $ref: '#/components/responses/Error' }
+  /admin/delivery-providers:
+    get:
+      tags: [admin]
+      summary: List delivery providers
+      responses:
+        '200': { description: Providers }
+  /admin/delivery-providers/{code}:
+    put:
+      tags: [admin]
+      summary: Configure provider (enable, priority, non-secret config)
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled: { type: boolean }
+                priority: { type: integer }
+                config: { type: object, description: 'Non-secret config only; secrets via Secrets Manager' }
+      responses:
+        '200': { description: Updated }
+
+  # ---------- PAYMENTS / REFUNDS ----------
+  /payments/razorpay/verify:
+    post:
+      tags: [payments]
+      summary: Verify Razorpay payment signature → confirm order
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [razorpayOrderId, razorpayPaymentId, razorpaySignature]
+              properties:
+                razorpayOrderId: { type: string }
+                razorpayPaymentId: { type: string }
+                razorpaySignature: { type: string }
+      responses:
+        '200': { description: Payment verified, order confirmed }
+        '401': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /webhooks/razorpay:
+    post:
+      tags: [webhooks]
+      summary: Razorpay webhook (signature-verified, deduplicated)
+      security: []
+      parameters:
+        - { name: X-Razorpay-Signature, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '200': { description: Accepted (or duplicate) }
+        '401': { description: Bad signature }
+  /webhooks/delivery/{providerCode}:
+    post:
+      tags: [webhooks]
+      summary: Delivery provider webhook (per-adapter verification, deduplicated)
+      security: []
+      parameters:
+        - { name: providerCode, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '200': { description: Accepted (or duplicate) }
+        '401': { description: Verification failed }
+        '404': { description: Unknown provider }
+  /admin/payments:
+    get:
+      tags: [admin-payments]
+      summary: Payment list (finance scope)
+      parameters:
+        - { name: storeId, in: query, schema: { type: integer } }
+        - { name: status, in: query, schema: { type: string } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Size' }
+      responses:
+        '200': { description: Payments }
+        '403': { $ref: '#/components/responses/Error' }
+  /admin/payments/{id}/transactions:
+    get:
+      tags: [admin-payments]
+      summary: Payment transaction ledger
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Transactions }
+        '403': { $ref: '#/components/responses/Error' }
+  /admin/orders/{orderId}/refunds:
+    post:
+      tags: [admin-payments]
+      summary: Initiate refund (finance)
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount, reason, channel]
+              properties:
+                amount: { type: number }
+                reason: { type: string }
+                channel: { type: string, enum: [GATEWAY, UPI, BANK, STORE_CREDIT] }
+      responses:
+        '201': { description: Refund initiated }
+        '403': { $ref: '#/components/responses/Error' }
+  /admin/refunds:
+    get:
+      tags: [admin-payments]
+      summary: Refund queue (finance)
+      parameters:
+        - { name: status, in: query, schema: { type: string } }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Size' }
+      responses:
+        '200': { description: Refunds }
+        '403': { $ref: '#/components/responses/Error' }
+  /admin/reconciliation/cod:
+    get:
+      tags: [admin-payments]
+      summary: COD reconciliation report
+      parameters:
+        - { name: storeId, in: query, schema: { type: integer } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        '200': { description: Reconciliation }
+        '403': { $ref: '#/components/responses/Error' }
+
+  # ---------- COUPONS ----------
+  /admin/coupons:
+    get:
+      tags: [admin]
+      summary: List coupons
+      responses:
+        '200': { description: Coupons }
+    post:
+      tags: [admin]
+      summary: Create coupon
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CouponInput' }
+      responses:
+        '201': { description: Created }
+        '400': { $ref: '#/components/responses/Error' }
+  /admin/coupons/{id}:
+    put:
+      tags: [admin]
+      summary: Update coupon
+      parameters: [{ $ref: '#/components/parameters/IdPath' }]
+      responses:
+        '200': { description: Updated }
+  /coupons/validate:
+    post:
+      tags: [coupons]
+      summary: Validate coupon against cart context
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string }
+                storeId: { type: integer }
+                cartSubtotal: { type: number }
+      responses:
+        '200':
+          description: Validation + discount preview
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  valid: { type: boolean }
+                  discountAmount: { type: number }
+                  reason: { type: string }
+        '422': { $ref: '#/components/responses/Error' }
+
+  # ---------- NOTIFICATIONS ----------
+  /notifications:
+    get:
+      tags: [notifications]
+      summary: Own notifications
+      parameters:
+        - { name: unread, in: query, schema: { type: boolean } }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Size' }
+      responses:
+        '200': { description: Notifications }
+  /notifications/{id}/read:
+    post:
+      tags: [notifications]
+      summary: Mark notification read
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Marked }
+        '404': { $ref: '#/components/responses/Error' }
+  /notifications/devices:
+    post:
+      tags: [notifications]
+      summary: Register push device token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [platform, token]
+              properties:
+                platform: { type: string, enum: [ANDROID, IOS, WEB] }
+                token: { type: string }
+      responses:
+        '201': { description: Registered }
+  /notifications/devices/{token}:
+    delete:
+      tags: [notifications]
+      summary: Unregister device token
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Removed }
+
+  # ---------- SUPPORT ----------
+  /support/tickets:
+    get:
+      tags: [support]
+      summary: Own tickets
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Size' }
+      responses:
+        '200': { description: Tickets }
+    post:
+      tags: [support]
+      summary: Create ticket
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [category, subject, description]
+              properties:
+                category: { type: string, enum: [ORDER, PAYMENT, DELIVERY, REFUND, ACCOUNT, OTHER] }
+                subject: { type: string }
+                description: { type: string }
+                orderId: { type: integer }
+      responses:
+        '201': { description: Created }
+        '400': { $ref: '#/components/responses/Error' }
+  /support/tickets/{id}:
+    get:
+      tags: [support]
+      summary: Ticket detail + messages
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Ticket }
+        '404': { $ref: '#/components/responses/Error' }
+  /support/tickets/{id}/messages:
+    post:
+      tags: [support]
+      summary: Reply to ticket
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties: { body: { type: string } }
+      responses:
+        '201': { description: Message added }
+  /admin/support/tickets:
+    get:
+      tags: [support]
+      summary: Support queue (staff)
+      parameters:
+        - { name: status, in: query, schema: { type: string } }
+        - { name: assignedTo, in: query, schema: { type: integer } }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Size' }
+      responses:
+        '200': { description: Tickets }
+  /admin/support/tickets/{id}:
+    get:
+      tags: [support]
+      summary: Staff ticket detail
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Ticket }
+    put:
+      tags: [support]
+      summary: Update ticket (status, assignee)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string, enum: [OPEN, IN_PROGRESS, RESOLVED, CLOSED] }
+                assignedTo: { type: integer, format: int64 }
+      responses:
+        '200': { description: Updated }
+  /admin/support/tickets/{id}/messages:
+    post:
+      tags: [support]
+      summary: Staff reply
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties: { body: { type: string } }
+      responses:
+        '201': { description: Message added }
+
+  # ---------- ADMIN: stores / staff / settings ----------
+  /admin/stores:
+    get:
+      tags: [admin]
+      summary: Outlets visible to caller
+      responses:
+        '200': { description: Stores }
+    post:
+      tags: [admin]
+      summary: Create outlet (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StoreInput' }
+      responses:
+        '201': { description: Created }
+        '403': { $ref: '#/components/responses/Error' }
+  /admin/stores/{storeId}:
+    get:
+      tags: [admin]
+      summary: Outlet detail (staff)
+      parameters:
+        - { name: storeId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Store }
+        '403': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [admin]
+      summary: Update outlet profile/coords/radius
+      parameters:
+        - { name: storeId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StoreInput' }
+      responses:
+        '200': { description: Updated }
+        '403': { $ref: '#/components/responses/Error' }
+  /admin/stores/{storeId}/status:
+    put:
+      tags: [admin]
+      summary: Set outlet status / order acceptance
+      parameters:
+        - { name: storeId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string, enum: [DRAFT, ACTIVE, PAUSED, CLOSED, INACTIVE] }
+                acceptingOrders: { type: boolean }
+      responses:
+        '200': { description: Updated }
+        '403': { $ref: '#/components/responses/Error' }
+  /admin/stores/{storeId}/hours:
+    get:
+      tags: [admin]
+      summary: Outlet hours/holidays/slots
+      parameters:
+        - { name: storeId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Hours config }
+    put:
+      tags: [admin]
+      summary: Update outlet hours overrides/holidays
+      parameters:
+        - { name: storeId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Updated }
+        '403': { $ref: '#/components/responses/Error' }
+  /admin/stores/{storeId}/service-areas:
+    get:
+      tags: [admin]
+      summary: List service areas for an outlet (staff with outlet access)
+      parameters:
+        - { name: storeId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: active, in: query, required: false, schema: { type: boolean } }
+        - { name: pincode, in: query, required: false, schema: { type: string } }
+        - { name: q, in: query, required: false, schema: { type: string }, description: Name substring search }
+      responses:
+        '200': { description: Service areas }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [admin]
+      summary: Add a service area (SUPER_ADMIN / BUSINESS_OWNER / OUTLET_MANAGER)
+      parameters:
+        - { name: storeId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ServiceAreaInput' }
+      responses:
+        '201': { description: Created }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /admin/stores/{storeId}/service-areas/{areaId}:
+    put:
+      tags: [admin]
+      summary: Update a service area
+      parameters:
+        - { name: storeId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: areaId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ServiceAreaInput' }
+      responses:
+        '200': { description: Updated }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [admin]
+      summary: Remove a service area
+      parameters:
+        - { name: storeId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: areaId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '204': { description: Deleted }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /admin/stores/{storeId}/service-areas/{areaId}/status:
+    put:
+      tags: [admin]
+      summary: Activate or deactivate a service area
+      parameters:
+        - { name: storeId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: areaId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [active]
+              properties: { active: { type: boolean } }
+      responses:
+        '200': { description: Updated }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /admin/hours:
+    get:
+      tags: [admin]
+      summary: Shared operating hours + holidays
+      responses:
+        '200': { description: Shared hours }
+    put:
+      tags: [admin]
+      summary: Update shared hours/holidays/slots
+      responses:
+        '200': { description: Updated }
+        '403': { $ref: '#/components/responses/Error' }
+  /admin/staff:
+    get:
+      tags: [admin]
+      summary: List staff (admin only)
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Size' }
+      responses:
+        '200': { description: Staff }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [admin]
+      summary: Create staff account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StaffInput' }
+      responses:
+        '201': { description: Created }
+        '403': { $ref: '#/components/responses/Error' }
+  /admin/staff/{userId}:
+    put:
+      tags: [admin]
+      summary: Update staff roles/outlets/status
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StaffInput' }
+      responses:
+        '200': { description: Updated }
+        '403': { $ref: '#/components/responses/Error' }
+  /admin/brand:
+    get:
+      tags: [admin]
+      summary: Full brand/business identity
+      responses:
+        '200': { description: Brand config }
+        '403': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [admin]
+      summary: Update brand/business identity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BrandConfigInput' }
+      responses:
+        '200': { description: Updated }
+        '403': { $ref: '#/components/responses/Error' }
+  /admin/settings:
+    get:
+      tags: [admin]
+      summary: Business settings (global or per-outlet)
+      parameters:
+        - { name: storeId, in: query, schema: { type: integer } }
+      responses:
+        '200': { description: Settings }
+        '403': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [admin]
+      summary: Update settings keys
+      parameters:
+        - { name: storeId, in: query, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              example: { MIN_ORDER_VALUE: 99.00, COD_MAX_ORDER_VALUE: 2000.00, RESERVATION_TTL_MINUTES: 15 }
+      responses:
+        '200': { description: Updated }
+        '403': { $ref: '#/components/responses/Error' }
+  /admin/audit-logs:
+    get:
+      tags: [admin]
+      summary: Audit trail
+      parameters:
+        - { name: entityType, in: query, schema: { type: string } }
+        - { name: entityId, in: query, schema: { type: string } }
+        - { name: storeId, in: query, schema: { type: integer } }
+        - { name: actorId, in: query, schema: { type: integer } }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Size' }
+      responses:
+        '200': { description: Audit logs }
+        '403': { $ref: '#/components/responses/Error' }
+
+  # ---------- ANALYTICS ----------
+  /admin/analytics/sales:
+    get:
+      tags: [analytics]
+      summary: Sales report (combined or per outlet)
+      parameters:
+        - { name: storeId, in: query, schema: { type: integer } }
+        - { name: from, in: query, required: true, schema: { type: string, format: date } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200': { description: Sales aggregates }
+        '403': { $ref: '#/components/responses/Error' }
+  /admin/analytics/inventory:
+    get:
+      tags: [analytics]
+      summary: Inventory report
+      parameters:
+        - { name: storeId, in: query, schema: { type: integer } }
+      responses:
+        '200': { description: Inventory aggregates }
+        '403': { $ref: '#/components/responses/Error' }
+  /admin/analytics/orders:
+    get:
+      tags: [analytics]
+      summary: Order/fulfilment report
+      parameters:
+        - { name: storeId, in: query, schema: { type: integer } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        '200': { description: Order aggregates }
+        '403': { $ref: '#/components/responses/Error' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    IdPath:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 0, default: 0 }
+    Size:
+      name: size
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+  responses:
+    Error:
+      description: Error envelope
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: Rate limit exceeded
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      properties:
+        type: { type: string, example: 'about:blank' }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code: { type: string, example: 'VALIDATION_ERROR' }
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              field: { type: string }
+              message: { type: string }
+    OtpRequest:
+      type: object
+      required: [phone]
+      properties:
+        phone: { type: string, example: '+919812345678' }
+    TokenResponse:
+      type: object
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        tokenType: { type: string, example: Bearer }
+        expiresIn: { type: integer, example: 900 }
+        user: { $ref: '#/components/schemas/UserProfile' }
+    UserProfile:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        userType: { type: string, enum: [CUSTOMER, STAFF] }
+        fullName: { type: string, nullable: true }
+        phone: { type: string, nullable: true }
+        email: { type: string, nullable: true }
+        roles: { type: array, items: { type: string } }
+        storeIds: { type: array, items: { type: integer, format: int64 } }
+    AddressInput:
+      type: object
+      required: [contactName, contactPhone, line1, city, state, pincode]
+      properties:
+        label: { type: string }
+        contactName: { type: string }
+        contactPhone: { type: string }
+        line1: { type: string }
+        line2: { type: string, nullable: true }
+        landmark: { type: string, nullable: true }
+        area: { type: string, nullable: true }
+        city: { type: string }
+        state: { type: string }
+        pincode: { type: string, example: '560102' }
+        latitude: { type: number, nullable: true }
+        longitude: { type: number, nullable: true }
+    Address:
+      allOf:
+        - $ref: '#/components/schemas/AddressInput'
+        - type: object
+          properties:
+            id: { type: integer, format: int64 }
+            isDefault: { type: boolean }
+    BrandConfig:
+      type: object
+      properties:
+        brandName: { type: string }
+        tagline: { type: string, nullable: true }
+        logoUrl: { type: string, nullable: true }
+        appIconUrl: { type: string, nullable: true }
+        primaryColor: { type: string, nullable: true }
+        secondaryColor: { type: string, nullable: true }
+        supportPhone: { type: string, nullable: true }
+        supportEmail: { type: string, nullable: true }
+        websiteUrl: { type: string, nullable: true }
+        metaTitle: { type: string, nullable: true }
+        metaDescription: { type: string, nullable: true }
+    BrandConfigInput:
+      allOf:
+        - $ref: '#/components/schemas/BrandConfig'
+        - type: object
+          properties:
+            legalName: { type: string, nullable: true }
+            gstin: { type: string, nullable: true }
+            fssaiNumber: { type: string, nullable: true }
+            registeredAddress: { type: string, nullable: true }
+            invoicePrefix: { type: string, nullable: true }
+    StorePublic:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        code: { type: string, example: OUT-001 }
+        name: { type: string }
+        area: { type: string, nullable: true }
+        city: { type: string }
+        distanceKm: { type: number, nullable: true }
+        openNow: { type: boolean, nullable: true }
+    StoreDiscoveryRequest:
+      type: object
+      description: Exactly one location source required
+      properties:
+        latitude: { type: number }
+        longitude: { type: number }
+        addressId: { type: integer, format: int64 }
+        pincode: { type: string }
+        cartId: { type: integer, format: int64, description: 'Include cart coverage in ranking' }
+    StoreDiscoveryResponse:
+      type: object
+      properties:
+        serviceable: { type: boolean }
+        location:
+          type: object
+          properties:
+            latitude: { type: number, nullable: true }
+            longitude: { type: number, nullable: true }
+            resolvedAddress: { type: string, nullable: true }
+        outlets:
+          type: array
+          items:
+            type: object
+            properties:
+              storeId: { type: integer, format: int64 }
+              code: { type: string }
+              name: { type: string }
+              area: { type: string, nullable: true }
+              distanceKm: { type: number }
+              etaMinutes: { type: integer, nullable: true }
+              deliveryFee: { type: number, nullable: true }
+              openNow: { type: boolean }
+              rank: { type: integer }
+              recommended: { type: boolean }
+              reasons: { type: array, items: { type: string } }
+        recommendedStoreId: { type: integer, format: int64, nullable: true }
+    OutletProduct:
+      type: object
+      properties:
+        productId: { type: integer, format: int64 }
+        slug: { type: string }
+        name: { type: string }
+        categoryId: { type: integer }
+        imageUrl: { type: string, nullable: true }
+        variants:
+          type: array
+          items:
+            type: object
+            properties:
+              variantId: { type: integer, format: int64 }
+              name: { type: string }
+              unit: { type: string }
+              unitPrice: { type: number, nullable: true }
+              mrp: { type: number, nullable: true }
+              availabilityStatus: { type: string, enum: [IN_STOCK, LOW_STOCK, OUT_OF_STOCK, NOT_OFFERED, INACTIVE] }
+              availableQty: { type: number, nullable: true }
+    AvailabilityEntry:
+      type: object
+      properties:
+        variantId: { type: integer, format: int64 }
+        status: { type: string, enum: [IN_STOCK, LOW_STOCK, OUT_OF_STOCK, NOT_OFFERED, INACTIVE] }
+        availableQty: { type: number, nullable: true }
+        unitPrice: { type: number, nullable: true }
+    ProductDetail:
+      type: object
+      properties:
+        id: { type: integer }
+        slug: { type: string }
+        name: { type: string }
+        description: { type: string, nullable: true }
+        category: { $ref: '#/components/schemas/Category' }
+        images: { type: array, items: { type: object } }
+        variants:
+          type: array
+          items:
+            type: object
+            properties:
+              variantId: { type: integer }
+              name: { type: string }
+              unit: { type: string }
+              unitPrice: { type: number, nullable: true }
+              mrp: { type: number, nullable: true }
+              availabilityStatus: { type: string }
+              availableQty: { type: number, nullable: true }
+    Category:
+      type: object
+      properties:
+        id: { type: integer }
+        parentId: { type: integer, nullable: true }
+        name: { type: string }
+        slug: { type: string }
+        imageUrl: { type: string, nullable: true }
+        sortOrder: { type: integer }
+        children: { type: array, items: { type: object } }
+    CategoryInput:
+      type: object
+      required: [name]
+      properties:
+        parentId: { type: integer, nullable: true }
+        name: { type: string }
+        imageUrl: { type: string, nullable: true }
+        sortOrder: { type: integer }
+        active: { type: boolean }
+    ProductInput:
+      type: object
+      required: [categoryId, sku, name, baseUnit]
+      properties:
+        categoryId: { type: integer }
+        taxClassId: { type: integer, nullable: true }
+        sku: { type: string }
+        name: { type: string }
+        description: { type: string, nullable: true }
+        baseUnit: { type: string, enum: [KG, G, PIECE, BUNCH, PACKET, CUSTOM] }
+        customUnitLabel: { type: string, nullable: true }
+        stockTracking: { type: string, enum: [SHARED, PER_VARIANT] }
+        active: { type: boolean }
+    VariantInput:
+      type: object
+      required: [sku, name, unit, unitQuantity, baseUnitQuantity]
+      properties:
+        sku: { type: string }
+        name: { type: string }
+        unit: { type: string }
+        unitQuantity: { type: number }
+        baseUnitQuantity: { type: number }
+        sortOrder: { type: integer }
+        active: { type: boolean }
+    StoreInput:
+      type: object
+      required: [code, name, city, state, deliveryRadiusKm]
+      properties:
+        code: { type: string }
+        name: { type: string }
+        addressLine: { type: string, nullable: true }
+        area: { type: string, nullable: true }
+        city: { type: string }
+        state: { type: string }
+        pincode: { type: string, nullable: true }
+        latitude: { type: number, nullable: true }
+        longitude: { type: number, nullable: true }
+        deliveryRadiusKm: { type: number, example: 5.0 }
+        phone: { type: string, nullable: true }
+        email: { type: string, nullable: true }
+    ServiceAreaInput:
+      type: object
+      description: A service area requires a 6-digit pincode or a latitude+longitude pair.
+      properties:
+        name: { type: string, maxLength: 150, nullable: true }
+        pincode: { type: string, pattern: '^\d{6}$', nullable: true, example: '560102' }
+        latitude: { type: number, minimum: -90, maximum: 90, nullable: true }
+        longitude: { type: number, minimum: -180, maximum: 180, nullable: true }
+        radiusKm: { type: number, exclusiveMinimum: 0, nullable: true }
+        active: { type: boolean, nullable: true }
+    ServiceArea:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        storeId: { type: integer, format: int64 }
+        name: { type: string, nullable: true }
+        pincode: { type: string, nullable: true }
+        latitude: { type: number, nullable: true }
+        longitude: { type: number, nullable: true }
+        radiusKm: { type: number, nullable: true }
+        active: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    StaffInput:
+      type: object
+      required: [fullName, email, password, roles, storeIds]
+      properties:
+        fullName: { type: string }
+        email: { type: string, format: email }
+        password: { type: string, format: password, writeOnly: true }
+        roles: { type: array, items: { type: string } }
+        storeIds: { type: array, items: { type: integer, format: int64 } }
+        status: { type: string, enum: [ACTIVE, DISABLED] }
+    Cart:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        storeId: { type: integer, nullable: true }
+        storeName: { type: string, nullable: true }
+        addressId: { type: integer, nullable: true }
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              variantId: { type: integer }
+              productName: { type: string }
+              variantName: { type: string }
+              quantity: { type: number }
+              unit: { type: string }
+              unitPrice: { type: number }
+              lineTotal: { type: number }
+              availabilityStatus: { type: string }
+              availableQty: { type: number, nullable: true }
+        totals:
+          type: object
+          properties:
+            itemsSubtotal: { type: number }
+            grandTotal: { type: number }
+    CartValidation:
+      type: object
+      properties:
+        valid: { type: boolean }
+        migrationRequired: { type: boolean }
+        issues:
+          type: array
+          items:
+            type: object
+            properties:
+              variantId: { type: integer }
+              code: { type: string }
+              message: { type: string }
+    MigrationPreview:
+      type: object
+      properties:
+        migrationId: { type: integer, format: int64 }
+        fromStore: { type: object }
+        toStore: { type: object }
+        expiresAt: { type: string, format: date-time }
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              variantId: { type: integer }
+              productName: { type: string }
+              variantName: { type: string }
+              action: { type: string, enum: [RETAINED, UNAVAILABLE, QTY_REDUCED, REPRICED, REMOVED] }
+              oldQuantity: { type: number, nullable: true }
+              newQuantity: { type: number, nullable: true }
+              oldUnitPrice: { type: number, nullable: true }
+              newUnitPrice: { type: number, nullable: true }
+              oldLineTotal: { type: number, nullable: true }
+              newLineTotal: { type: number, nullable: true }
+              reason: { type: string, nullable: true }
+        totals:
+          type: object
+          properties:
+            oldGrandTotal: { type: number }
+            newGrandTotal: { type: number }
+            deliveryFee: { type: object }
+        requiresItemRemoval: { type: boolean }
+    CheckoutRequest:
+      type: object
+      required: [addressId, paymentMethod]
+      properties:
+        addressId: { type: integer, format: int64 }
+        couponCode: { type: string, nullable: true }
+        paymentMethod: { type: string, enum: [ONLINE, COD] }
+        deliveryMode: { type: string, enum: [ON_DEMAND, SCHEDULED], default: ON_DEMAND }
+        slotId: { type: integer, format: int64, nullable: true }
+        customerNote: { type: string, nullable: true }
+    CheckoutQuote:
+      type: object
+      properties:
+        storeId: { type: integer }
+        storeName: { type: string }
+        items: { type: array, items: { type: object } }
+        itemsSubtotal: { type: number }
+        discountTotal: { type: number }
+        deliveryCharge: { type: number }
+        taxTotal: { type: number }
+        grandTotal: { type: number }
+        coupon:
+          type: object
+          properties:
+            code: { type: string }
+            valid: { type: boolean }
+        delivery:
+          type: object
+          properties:
+            mode: { type: string }
+            etaMinutes: { type: integer, nullable: true }
+            slot: { type: object, nullable: true }
+        paymentMethods: { type: array, items: { type: string, enum: [ONLINE, COD] } }
+        minOrderValue: { type: number, nullable: true }
+        eligible: { type: boolean }
+    OrderPlaced:
+      type: object
+      properties:
+        orderNumber: { type: string, example: F2C-2026-000123 }
+        status: { type: string }
+        payment:
+          type: object
+          nullable: true
+          properties:
+            razorpayOrderId: { type: string }
+            amount: { type: number }
+            currency: { type: string, example: INR }
+            keyId: { type: string }
+    OrderDetail:
+      type: object
+      properties:
+        orderNumber: { type: string }
+        status: { type: string }
+        paymentMethod: { type: string }
+        paymentStatus: { type: string }
+        store: { type: object }
+        deliveryAddress: { type: object }
+        items: { type: array, items: { type: object } }
+        totals: { type: object }
+        statusHistory: { type: array, items: { type: object } }
+        delivery:
+          type: object
+          nullable: true
+          properties:
+            status: { type: string }
+            trackingUrl: { type: string, nullable: true }
+            riderName: { type: string, nullable: true }
+            etaAt: { type: string, format: date-time, nullable: true }
+    CouponInput:
+      type: object
+      required: [code, discountType, discountValue, startsAt]
+      properties:
+        code: { type: string }
+        description: { type: string }
+        discountType: { type: string, enum: [PERCENT, FLAT, FREE_DELIVERY] }
+        discountValue: { type: number }
+        maxDiscount: { type: number, nullable: true }
+        minOrderValue: { type: number, nullable: true }
+        storeId: { type: integer, nullable: true }
+        categoryId: { type: integer, nullable: true }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time, nullable: true }
+        totalUsageLimit: { type: integer, nullable: true }
+        perUserLimit: { type: integer, nullable: true }
+        active: { type: boolean }
+    PageEnvelope:
+      type: object
+      properties:
+        content: { type: array, items: {} }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer, format: int64 }
+        totalPages: { type: integer }
