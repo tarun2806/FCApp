@@ -15,6 +15,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
     Optional<Product> findBySlug(String slug);
 
+    Optional<Product> findBySku(String sku);
+
     boolean existsBySku(String sku);
 
     boolean existsBySlug(String slug);

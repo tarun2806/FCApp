@@ -4,15 +4,29 @@ import { useAddToCart, useOutletProducts } from '../lib/products.js';
 import { ProductGrid, ProductGridSkeleton, EmptyState, ErrorCard } from '../components/ui.jsx';
 import { Link } from 'react-router-dom';
 
+const SORTS = [
+  ['name', 'Name'],
+  ['price_asc', 'Price: low to high'],
+  ['price_desc', 'Price: high to low'],
+];
+
 export default function ProductsPage() {
   const [params, setParams] = useSearchParams();
   const q = params.get('q') || '';
   const page = Math.max(0, Number(params.get('page') || 0));
+  const sort = params.get('sort') || 'name';
+  const availability = params.get('availability') || '';
   const { products, state, error, storeId, retry, total } = useOutletProducts({
-    q: q || undefined, page, size: 24,
+    q: q || undefined, page, size: 24, sort, availability: availability || undefined,
   });
   const { add, adding } = useAddToCart();
   const totalPages = Math.ceil((total || 0) / 24);
+  const setParam = (key, value, fallback) => {
+    const next = new URLSearchParams(params);
+    if (value && value !== fallback) next.set(key, value); else next.delete(key);
+    next.delete('page');
+    setParams(next);
+  };
   const goPage = (p) => {
     const next = new URLSearchParams(params);
     if (p > 0) next.set('page', String(p)); else next.delete('page');
@@ -21,8 +35,24 @@ export default function ProductsPage() {
 
   return (
     <div>
-      <h1 className="text-xl font-bold">{q ? `Results for "${q}"` : 'All products'}</h1>
-      <p className="mb-4 text-xs text-muted">{total} items</p>
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold">{q ? `Results for "${q}"` : 'All products'}</h1>
+          <p className="text-xs text-muted">{total} items</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <select value={availability} onChange={(e) => setParam('availability', e.target.value, '')}
+            className="h-9 rounded-md border border-line bg-white px-2 text-sm" aria-label="Availability">
+            <option value="">All availability</option>
+            <option value="IN_STOCK">In stock</option>
+            <option value="LOW_STOCK">Low stock</option>
+          </select>
+          <select value={sort} onChange={(e) => setParam('sort', e.target.value, 'name')}
+            className="h-9 rounded-md border border-line bg-white px-2 text-sm" aria-label="Sort">
+            {SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        </div>
+      </div>
       {state === 'loading' && <ProductGridSkeleton count={12} />}
       {state === 'error' && <ErrorCard error={error} onRetry={retry} />}
       {state === 'ready' && products.length === 0 && (

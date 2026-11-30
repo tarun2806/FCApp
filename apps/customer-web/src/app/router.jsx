@@ -4,6 +4,7 @@ import AppProviders from './providers.jsx';
 import HomePage from '../pages/HomePage.jsx';
 import LocationPage from '../pages/LocationPage.jsx';
 import CategoryPage from '../pages/CategoryPage.jsx';
+import CategoriesPage from '../pages/CategoriesPage.jsx';
 import ProductsPage from '../pages/ProductsPage.jsx';
 import ProductDetailPage from '../pages/ProductDetailPage.jsx';
 import CartPage from '../pages/CartPage.jsx';
@@ -45,6 +46,7 @@ export const routes = [
     children: [
       { path: '/', element: <HomePage /> },
       { path: '/location', element: <LocationPage /> },
+      { path: '/categories', element: <CategoriesPage /> },
       { path: '/c/:slug', element: <CategoryPage /> },
       { path: '/products', element: <ProductsPage /> },
       { path: '/p/:slug', element: <ProductDetailPage /> },

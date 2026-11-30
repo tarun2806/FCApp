@@ -7,6 +7,8 @@ import { useAuth } from '../lib/auth.jsx';
 import { useCart } from '../lib/cart.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { ProductGrid, ProductGridSkeleton, EmptyState, ErrorCard } from '../components/ui.jsx';
+import BannerCarousel from '../components/BannerCarousel.jsx';
+import ProductRail from '../components/ProductRail.jsx';
 import { useBrand } from '../components/Layout.jsx';
 
 const CATEGORY_EMOJI = {
@@ -21,6 +23,7 @@ export default function HomePage() {
   const brand = useBrand();
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
+  const [rails, setRails] = useState([]);
   const [storeId, setStoreId] = useState(null);
   const [storeName, setStoreName] = useState(null);
   const [deliveryOutlet, setDeliveryOutlet] = useState(false);
@@ -66,6 +69,15 @@ export default function HomePage() {
         const list = prods.content || [];
         setProducts(list);
         setState(list.length ? 'ready' : 'empty');
+        // Category rails: top categories with their own product fetch.
+        const railCats = (cats.content || []).slice(0, 3);
+        const railData = await Promise.all(railCats.map(async (c) => {
+          try {
+            const r = await api(`/stores/${sid}/products`, { auth: false, params: { categoryId: c.id, size: 10, sort: 'name', availability: 'IN_STOCK' } });
+            return { ...c, items: r.content || [] };
+          } catch { return { ...c, items: [] }; }
+        }));
+        if (!cancelled) setRails(railData.filter((r) => r.items.length > 0));
       } catch (e) {
         if (!cancelled) { setError(e); setState('error'); }
       }
@@ -87,6 +99,8 @@ export default function HomePage() {
 
   return (
     <div className="flex flex-col gap-8 sm:gap-10">
+      <BannerCarousel />
+
       {/* Hero */}
       <section className="overflow-hidden rounded-lg bg-brand px-5 py-8 text-white sm:px-10 sm:py-12">
         <h1 className="max-w-xl text-[1.7rem] font-bold leading-snug sm:text-4xl">{brand?.tagline || 'Fresh from Farmers to Your Home'}</h1>
@@ -132,6 +146,11 @@ export default function HomePage() {
         )}
         {state === 'ready' && <ProductGrid products={products.map((p) => ({ ...p, storeId }))} onAdd={handleAdd} addingId={adding} />}
       </section>
+
+      {/* Category product rails */}
+      {rails.map((r) => (
+        <ProductRail key={r.id} title={r.name} seeAllTo={`/c/${r.slug}`} products={r.items} onAdd={handleAdd} addingId={adding} storeId={storeId} />
+      ))}
 
       {/* Trust row */}
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">

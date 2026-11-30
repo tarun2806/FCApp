@@ -7,6 +7,9 @@ export default defineConfig({
   server: { port: 5174 },
   test: {
     environment: 'jsdom',
+    // http origin so jsdom exposes localStorage/sessionStorage (opaque origins don't).
+    environmentOptions: { jsdom: { url: 'http://localhost/' } },
+    setupFiles: ['tests/setup.js'],
     include: ['tests/**/*.test.{js,jsx}'],
   },
 });

@@ -99,7 +99,7 @@ export default function ProductDetailPage() {
   const discount = mrp && price && Number(mrp) > Number(price) ? Math.round((1 - Number(price) / Number(mrp)) * 100) : null;
 
   return (
-    <div>
+    <div className="pb-24 md:pb-0">
       <nav className="mb-4 text-xs text-muted">
         <Link to="/" className="inline-block py-1 hover:text-brand">Home</Link>
         {product.category && <> / <Link to={`/c/${product.category.slug}`} className="inline-block py-1 hover:text-brand">{product.category.name}</Link></>}
@@ -194,6 +194,25 @@ export default function ProductDetailPage() {
             })}
           </div>
         </section>
+      )}
+
+      {/* Sticky mobile add-to-cart */}
+      {addable && variant && (
+        <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-40 border-t border-line bg-white px-4 py-2.5 shadow-pop md:hidden">
+          <div className="mx-auto flex max-w-md items-center gap-3">
+            <div className="min-w-0">
+              <p className="font-tabular text-base font-bold">{money(price)}</p>
+              {variant?.unit && <p className="text-[11px] text-muted">per {variant.unit}</p>}
+            </div>
+            <div className="ml-auto flex items-center gap-2">
+              <Stepper value={quantity} onChange={setQuantity} min={1} />
+              <button onClick={handleAdd} disabled={adding}
+                className="h-10 rounded-md bg-brand px-5 text-sm font-bold text-white hover:bg-brand-dark disabled:opacity-50">
+                {adding ? '…' : 'Add'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

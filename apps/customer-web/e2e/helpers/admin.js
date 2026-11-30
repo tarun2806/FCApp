@@ -60,7 +60,7 @@ async function ensureServiceArea(a, storeId, area) {
 }
 
 async function findOrCreateProduct(a, input) {
-  const list = await a.get('/products?size=100');
+  const list = await a.get(`/products?q=${encodeURIComponent(input.sku)}&size=20`);
   const found = (list.json?.content || []).find((p) => p.sku === input.sku);
   if (found) return found.id;
   const res = await a.post('/products', input);
@@ -85,11 +85,14 @@ async function setVariantPrice(a, storeId, variantId, price, mrp) {
 }
 
 async function inventoryIdFor(a, storeId, productId, variantId) {
-  const res = await a.get(`/stores/${storeId}/inventory?size=200`);
-  const rows = res.json?.content || [];
-  const row = rows.find((r) => r.productId === productId && (r.variantId ?? null) === (variantId ?? null));
-  if (!row) throw new Error(`no inventory row store=${storeId} product=${productId} variant=${variantId}`);
-  return row.id;
+  for (let page = 0; page < 20; page++) {
+    const res = await a.get(`/stores/${storeId}/inventory?size=500&page=${page}`);
+    const rows = res.json?.content || [];
+    const row = rows.find((r) => r.productId === productId && (r.variantId ?? null) === (variantId ?? null));
+    if (row) return row.id;
+    if (!res.json || res.json.last || rows.length === 0) break;
+  }
+  throw new Error(`no inventory row store=${storeId} product=${productId} variant=${variantId}`);
 }
 
 async function adjustStock(a, storeId, productId, variantId, qty) {

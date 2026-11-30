@@ -1,5 +1,7 @@
 import { Link } from 'react-router-dom';
 
+import { useCart } from '../lib/cart.jsx';
+
 import { assetUrl, money, qty, variantLabel } from '../lib/format.js';
 
 const STATUS_STYLES = {
@@ -35,6 +37,7 @@ export function canAdd(status) {
 }
 
 export function ProductCard({ product, onAdd, adding }) {
+  const { cart, setQuantity } = useCart();
   const first = product.variants?.[0];
   const status = first?.availabilityStatus || 'INACTIVE';
   const price = first?.unitPrice;
@@ -43,6 +46,7 @@ export function ProductCard({ product, onAdd, adding }) {
     ? Math.round((1 - Number(price) / Number(mrp)) * 100) : null;
   const out = !canAdd(status);
   const unitLabel = variantLabel(first?.name, first?.unit);
+  const cartQty = cart?.items?.find((i) => String(i.variantId) === String(first?.variantId))?.quantity || 0;
 
   return (
     <div className={`group flex flex-col overflow-hidden rounded-md border border-line bg-white shadow-card ${out ? 'opacity-80' : ''}`}>
@@ -68,6 +72,18 @@ export function ProductCard({ product, onAdd, adding }) {
           </div>
           {out ? (
             <AvailabilityBadge status={status} availableQty={first?.availableQty} />
+          ) : cartQty > 0 ? (
+            <div className="flex items-center gap-1" onClick={(e) => e.preventDefault()}>
+              <button
+                onClick={() => setQuantity(first.variantId, cartQty - 1, { productId: product.productId })}
+                className="flex h-8 w-8 items-center justify-center rounded-l-md border border-line bg-white text-base font-bold text-ink-soft hover:text-brand"
+                aria-label={`Decrease ${product.name} quantity`}>−</button>
+              <span className="flex h-8 w-8 items-center justify-center border-y border-line bg-white font-tabular text-xs font-bold">{cartQty}</span>
+              <button
+                onClick={() => setQuantity(first.variantId, cartQty + 1, { productId: product.productId })}
+                className="flex h-8 w-8 items-center justify-center rounded-r-md border border-line bg-white text-base font-bold text-ink-soft hover:text-brand"
+                aria-label={`Increase ${product.name} quantity`}>+</button>
+            </div>
           ) : (
             <button
               onClick={() => onAdd?.({ ...first, productId: product.productId, productName: product.name })}

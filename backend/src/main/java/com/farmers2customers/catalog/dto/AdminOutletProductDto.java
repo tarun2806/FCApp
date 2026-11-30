@@ -13,7 +13,7 @@ public record AdminOutletProductDto(
         Long categoryId,
         boolean productActive,
         boolean offered,
-        String status,
+        String availabilityStatus,
         List<VariantStock> variants) {
 
     public record VariantStock(

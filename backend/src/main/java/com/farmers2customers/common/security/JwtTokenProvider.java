@@ -29,6 +29,7 @@ import com.nimbusds.jose.crypto.RSASSASigner;
 import com.nimbusds.jose.crypto.RSASSAVerifier;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jose.JWSSigner;
 import com.nimbusds.jwt.SignedJWT;
 
 /**
@@ -69,11 +70,11 @@ public class JwtTokenProvider {
                     .claim("userType", userType)
                     .claim("roles", roles == null ? List.of() : List.copyOf(roles))
                     .build();
-            SignedJWT jwt = new SignedJWT(
+            SignedJWT signed = new SignedJWT(
                     new JWSHeader.Builder(ALG).keyID(jwt.getKeyId()).build(), claims);
             JWSSigner signer = new RSASSASigner(rsaKey);
-            jwt.sign(signer);
-            return jwt.serialize();
+            signed.sign(signer);
+            return signed.serialize();
         } catch (JOSEException e) {
             throw new IllegalStateException("Failed to sign access token", e);
         }

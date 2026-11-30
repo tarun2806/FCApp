@@ -29,7 +29,7 @@ public class PaymentController {
     @PostMapping("/razorpay/verify")
     public PaymentService.VerifyResult verifyRazorpay(
             @AuthenticationPrincipal AppUserPrincipal principal,
-            @org.springframework.web.bind.annotation.Valid @RequestBody VerifyRequest req) {
+            @jakarta.validation.Valid @RequestBody VerifyRequest req) {
         return paymentService.verifyRazorpay(principal.userId(), req.razorpayOrderId(),
                 req.razorpayPaymentId(), req.razorpaySignature());
     }

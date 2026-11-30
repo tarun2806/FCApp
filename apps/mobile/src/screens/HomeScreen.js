@@ -1,0 +1,171 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+
+import { api } from '../lib/api';
+import { useAuth } from '../lib/auth';
+import { COLORS } from '../lib/format';
+import { resolveStoreId } from '../lib/products';
+import { Card, EmptyState, ErrorState, H2, Muted, ProductCard, Skeleton } from '../components/ui';
+
+export default function HomeScreen() {
+  const navigation = useNavigation();
+  const { location } = useAuth();
+  const [categories, setCategories] = useState([]);
+  const [products, setProducts] = useState(null);
+  const [rails, setRails] = useState([]);
+  const [banners, setBanners] = useState([]);
+  const [storeId, setStoreId] = useState(null);
+  const [storeName, setStoreName] = useState(null);
+  const [error, setError] = useState(null);
+  const [q, setQ] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      const sid = await resolveStoreId(location?.storeId);
+      if (!sid) { setProducts([]); return; }
+      setStoreId(sid);
+      const [cats, prods] = await Promise.all([
+        api('/categories', { auth: false }).catch(() => ({ content: [] })),
+        api(`/stores/${sid}/products`, { auth: false, params: { size: 20, sort: 'name', availability: 'IN_STOCK' } }),
+      ]);
+      const catList = (cats.content || []).slice(0, 8);
+      setCategories(catList);
+      setProducts(prods.content || []);
+      api('/banners', { auth: false }).then((r) => setBanners(Array.isArray(r) ? r : (r?.content || []))).catch(() => {});
+      const railData = await Promise.all(catList.slice(0, 3).map(async (c) => {
+        try {
+          const r = await api(`/stores/${sid}/products`, { auth: false, params: { categoryId: c.id, size: 10, sort: 'name', availability: 'IN_STOCK' } });
+          return { ...c, items: r.content || [] };
+        } catch { return { ...c, items: [] }; }
+      }));
+      setRails(railData.filter((r) => r.items.length > 0));
+      if (location?.outletName) setStoreName(location.outletName);
+    } catch (e) { setError(e); setProducts([]); }
+  }, [location?.storeId, location?.outletName]);
+
+  useEffect(() => { load(); }, [load]);
+  const onRefresh = async () => { setRefreshing(true); await load(); setRefreshing(false); };
+
+  const submitSearch = () => {
+    const query = q.trim();
+    navigation.navigate('CategoryProducts', { title: query ? `Search: ${query}` : 'All products', q: query || undefined, categoryId: undefined });
+  };
+
+  return (
+    <FlatList
+      data={products || []}
+      keyExtractor={(p) => String(p.productId || p.id)}
+      numColumns={2}
+      columnWrapperStyle={{ gap: 10 }}
+      contentContainerStyle={{ padding: 14, paddingBottom: 32, gap: 10 }}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+      ListHeaderComponent={
+        <View style={{ gap: 12, marginBottom: 4 }}>
+          <View style={styles.hero}>
+            <Text style={styles.heroTitle}>Fresh from Farmers to Your Home</Text>
+            <Text style={styles.heroSub}>{storeName ? `Delivering from ${storeName} outlet` : 'Real farm produce, delivered to your door.'}</Text>
+            <Pressable style={styles.heroBtn} onPress={() => navigation.navigate('Location')}>
+              <Text style={styles.heroBtnText}>{location?.label ? `Delivering to ${location.label}` : 'Set delivery location'}</Text>
+            </Pressable>
+          </View>
+          <View style={styles.searchRow}>
+            <TextInput style={styles.searchInput} placeholder="Search vegetables, fruits…" placeholderTextColor={COLORS.muted}
+              value={q} onChangeText={setQ} onSubmitEditing={submitSearch} returnKeyType="search" />
+            <Pressable style={styles.searchBtn} onPress={submitSearch}><Text style={{ color: '#fff', fontWeight: '700' }}>Go</Text></Pressable>
+          </View>
+          {categories.length > 0 && (
+            <View>
+              <H2>Shop by category</H2>
+              <View style={styles.catRow}>
+                {categories.map((c) => (
+                  <Pressable key={c.id} style={styles.catChip} onPress={() => navigation.navigate('CategoryProducts', { categoryId: c.id, title: c.name, storeId })}>
+                    <Text style={{ fontSize: 18 }}>🥬</Text>
+                    <Text style={styles.catName} numberOfLines={1}>{c.name}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          )}
+          {banners.length > 0 && (
+            <FlatList
+              horizontal
+              data={banners.filter((b) => b && (b.title || b.imageUrl))}
+              keyExtractor={(b, i) => String(b.id || i)}
+              showsHorizontalScrollIndicator={false}
+              snapToInterval={280}
+              decelerationRate="fast"
+              contentContainerStyle={{ gap: 10, paddingRight: 14 }}
+              renderItem={({ item: b }) => (
+                <Pressable
+                  style={[styles.banner, b.imageUrl ? { overflow: 'hidden' } : null]}
+                  onPress={b.linkUrl ? () => navigation.navigate('CategoryProducts', { title: b.title || 'Offers', q: undefined }) : undefined}>
+                  {b.imageUrl ? <ProductImage url={b.imageUrl} style={{ width: '100%', height: '100%', borderRadius: 12 }} /> : null}
+                  <View style={{ position: 'absolute', left: 12, right: 12, top: 12 }}>
+                    {b.title ? <Text style={styles.bannerTitle}>{b.title}</Text> : null}
+                    {b.subtitle ? <Text style={styles.bannerSub} numberOfLines={2}>{b.subtitle}</Text> : null}
+                    {b.ctaText ? <View style={styles.bannerCta}><Text style={styles.bannerCtaText}>{b.ctaText}</Text></View> : null}
+                  </View>
+                </Pressable>
+              )}
+            />
+          )}
+          {rails.map((r) => (
+            <View key={r.id}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <H2>{r.name}</H2>
+                <Pressable onPress={() => navigation.navigate('CategoryProducts', { categoryId: r.id, title: r.name, storeId })}>
+                  <Text style={{ color: COLORS.brand, fontWeight: '700', fontSize: 13 }}>See all</Text>
+                </Pressable>
+              </View>
+              <FlatList
+                horizontal
+                data={r.items}
+                keyExtractor={(p) => String(p.productId || p.id)}
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: 10, paddingRight: 14 }}
+                renderItem={({ item }) => (
+                  <View style={{ width: 160 }}>
+                    <ProductCard product={{ ...item, storeId }} onPress={() => navigation.navigate('Product', { slug: item.slug, productId: item.productId || item.id })} />
+                  </View>
+                )}
+              />
+            </View>
+          ))}
+          <H2>{storeName ? `Fresh today at ${storeName}` : 'Fresh today'}</H2>
+        </View>
+      }
+      ListEmptyComponent={
+        error ? <ErrorState message={error?.message} onRetry={load} />
+          : products == null ? <View style={{ gap: 10 }}><Skeleton height={160} /><Skeleton height={160} /></View>
+          : <EmptyState title="We're setting up your area" body="No products are available right now." icon="🌱" />
+      }
+      renderItem={({ item }) => (
+        <View style={{ flex: 1 }}>
+          <ProductCard product={{ ...item, storeId }} onPress={() => navigation.navigate('Product', { slug: item.slug, productId: item.productId || item.id })} />
+        </View>
+      )}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  hero: { backgroundColor: COLORS.brand, borderRadius: 14, padding: 18, gap: 8 },
+  heroTitle: { color: '#fff', fontSize: 22, fontWeight: '800' },
+  heroSub: { color: 'rgba(255,255,255,0.85)', fontSize: 13 },
+  heroBtn: { marginTop: 6, alignSelf: 'flex-start', backgroundColor: '#fff', borderRadius: 8, paddingHorizontal: 14, paddingVertical: 10 },
+  heroBtnText: { color: COLORS.brand, fontWeight: '700', fontSize: 13 },
+  searchRow: { flexDirection: 'row', gap: 8 },
+  searchInput: { flex: 1, height: 44, borderRadius: 10, borderWidth: 1, borderColor: COLORS.line, backgroundColor: '#fff', paddingHorizontal: 12, fontSize: 14 },
+  searchBtn: { height: 44, paddingHorizontal: 16, borderRadius: 10, backgroundColor: COLORS.brand, alignItems: 'center', justifyContent: 'center' },
+  catRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+  catChip: { alignItems: 'center', backgroundColor: '#fff', borderWidth: 1, borderColor: COLORS.line, borderRadius: 12, padding: 10, minWidth: 84 },
+  banner: { width: 280, height: 96, borderRadius: 12, backgroundColor: COLORS.brand, justifyContent: 'flex-start' },
+  bannerTitle: { color: '#fff', fontSize: 15, fontWeight: '800' },
+  bannerSub: { color: 'rgba(255,255,255,0.85)', fontSize: 11, marginTop: 2 },
+  bannerCta: { marginTop: 6, alignSelf: 'flex-start', backgroundColor: '#fff', borderRadius: 6, paddingHorizontal: 10, paddingVertical: 4 },
+  bannerCtaText: { color: COLORS.brand, fontWeight: '700', fontSize: 11 },
+  catName: { fontSize: 11, fontWeight: '600', color: COLORS.ink, marginTop: 4, maxWidth: 72 },
+});

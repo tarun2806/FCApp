@@ -3,6 +3,7 @@ import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 
 import { useAuth } from '../lib/auth';
 import { COLORS } from '../lib/format';
@@ -36,13 +37,17 @@ const navTheme = {
 };
 
 const ICONS = {
-  Home: '⌂', Categories: '▦', Cart: '🛒', Orders: '🧾', Profile: '👤',
+  Home: ['home', 'home-outline'],
+  Categories: ['grid', 'grid-outline'],
+  Cart: ['cart', 'cart-outline'],
+  Orders: ['receipt', 'receipt-outline'],
+  Profile: ['person', 'person-outline'],
 };
 
 function TabIcon({ name, focused, badge }) {
   return (
     <View style={styles.tabIconWrap}>
-      <Text style={{ fontSize: 20, opacity: focused ? 1 : 0.45 }}>{ICONS[name] || '•'}</Text>
+      <Ionicons name={(ICONS[name] || ['ellipse'])[focused ? 0 : 1]} size={22} color={focused ? COLORS.brand : COLORS.muted} />
       {badge > 0 && <View style={styles.badge}><Text style={styles.badgeText}>{badge > 99 ? '99+' : badge}</Text></View>}
     </View>
   );

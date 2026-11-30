@@ -3,7 +3,7 @@ import { fixtures } from './helpers/fixtures.js';
 import { uiLogin, addrA } from './helpers/customer.js';
 import { post, put, expectOk } from './helpers/api.js';
 
-const fx = fixtures();
+const fx = fixtures;
 
 async function setLocation(page) {
   await page.goto('/');

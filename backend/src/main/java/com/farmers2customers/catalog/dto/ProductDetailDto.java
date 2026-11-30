@@ -18,6 +18,6 @@ public record ProductDetailDto(
             String unit,
             BigDecimal unitPrice,
             BigDecimal mrp,
-            String status,
+            String availabilityStatus,
             BigDecimal availableQty) {}
 }

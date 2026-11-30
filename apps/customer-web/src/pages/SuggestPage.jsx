@@ -46,22 +46,22 @@ export default function SuggestPage() {
 
       <form onSubmit={submit} className="mt-5 grid gap-4 rounded-md border border-line bg-white p-5 shadow-card">
         <Field label="Product name *">
-          <input required maxLength={200} className={inputCls()} value={form.productName}
+          <input required maxLength={200} className={inputCls} value={form.productName}
             onChange={(e) => setForm({ ...form, productName: e.target.value })} placeholder="e.g. Kiwi fruit" />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Category">
-            <select className={inputCls()} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
+            <select className={inputCls} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
               {CATEGORIES.map((c) => <option key={c} value={c}>{CAT_LABEL[c]}</option>)}
             </select>
           </Field>
           <Field label="Brand (optional)">
-            <input maxLength={100} className={inputCls()} value={form.brand}
+            <input maxLength={100} className={inputCls} value={form.brand}
               onChange={(e) => setForm({ ...form, brand: e.target.value })} />
           </Field>
         </div>
         <Field label="Comments (optional)">
-          <textarea rows={3} maxLength={1000} className={inputCls()} value={form.description}
+          <textarea rows={3} maxLength={1000} className={inputCls} value={form.description}
             onChange={(e) => setForm({ ...form, description: e.target.value })}
             placeholder="Preferred variety, quantity, anything else…" />
         </Field>

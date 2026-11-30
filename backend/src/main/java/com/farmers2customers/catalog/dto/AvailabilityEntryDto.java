@@ -5,7 +5,7 @@ import java.math.BigDecimal;
 /** One entry of the bulk availability map (contract §stores/{id}/availability). */
 public record AvailabilityEntryDto(
         Long variantId,
-        String status,
+        String availabilityStatus,
         BigDecimal availableQty,
         BigDecimal unitPrice) {
 }

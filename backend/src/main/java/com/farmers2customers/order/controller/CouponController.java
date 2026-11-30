@@ -29,7 +29,7 @@ public class CouponController {
     @PostMapping("/validate")
     public CouponService.CouponValidation validate(
             @AuthenticationPrincipal AppUserPrincipal principal,
-            @org.springframework.web.bind.annotation.Valid @RequestBody ValidateRequest req) {
+            @jakarta.validation.Valid @RequestBody ValidateRequest req) {
         return couponService.validate(req.code(), req.storeId(), req.cartSubtotal(),
                 principal == null ? null : principal.userId());
     }

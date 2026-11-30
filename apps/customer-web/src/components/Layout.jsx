@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 
 import { api } from '../lib/api.js';
 import { ConnectivityBanner } from './ConnectivityBanner.jsx';
+import { MobileHeader, MobileBottomNav, MobileNavSpacer } from './MobileChrome.jsx';
 import ProfileMenu from './ProfileMenu.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { useCart } from '../lib/cart.jsx';
@@ -161,10 +162,13 @@ export function Footer() {
 export function Layout({ children }) {
   return (
     <div className="flex min-h-screen flex-col">
-      <Header />
+      <div className="hidden md:block"><Header /></div>
+      <div className="md:hidden"><MobileHeader /></div>
       <ConnectivityBanner />
-      <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 py-6">{children}</main>
+      <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 py-6 md:px-4">{children}</main>
       <Footer />
+      <MobileBottomNav />
+      <MobileNavSpacer />
     </div>
   );
 }

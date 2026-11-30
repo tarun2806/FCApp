@@ -55,7 +55,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                     .requestMatchers("/error", "/actuator/health", "/actuator/health/**").permitAll()
                     .requestMatchers("/api/v1/auth/**").permitAll()
-                    .requestMatchers(HttpMethod.GET, "/api/v1/brand", "/api/v1/categories",
+                    .requestMatchers(HttpMethod.GET, "/api/v1/brand", "/api/v1/banners", "/api/v1/categories",
                             "/api/v1/products/**", "/api/v1/stores", "/api/v1/stores/*",
                             "/api/v1/stores/*/products", "/api/v1/stores/*/availability",
                             "/api/v1/serviceability").permitAll()
@@ -65,6 +65,11 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.GET, "/uploads/products/**").permitAll()
                     // provider webhooks: public path, signature-verified in the handler
                     .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/**").permitAll()
+                    // Admin namespace is staff-only at the filter level too —
+                    // rejects CUSTOMER tokens before controller validation runs.
+                    .requestMatchers("/api/v1/admin/**").hasAnyRole(
+                            "SUPER_ADMIN", "BUSINESS_OWNER", "OUTLET_MANAGER",
+                            "ORDER_STAFF", "INVENTORY_STAFF", "SUPPORT_STAFF", "FINANCE_STAFF")
                     .anyRequest().authenticated())
             .exceptionHandling(ex -> ex
                     .authenticationEntryPoint((req, res, e) -> writeError(res,

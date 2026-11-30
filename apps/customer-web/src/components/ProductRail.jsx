@@ -1,0 +1,25 @@
+import { Link } from 'react-router-dom';
+
+import { ProductCard } from './ui.jsx';
+
+/** Horizontal snap rail of compact product cards for home/catalogue sections. */
+export default function ProductRail({ title, seeAllTo, products, onAdd, addingId, storeId }) {
+  if (!products?.length) return null;
+  return (
+    <section>
+      <div className="mb-2.5 flex items-center justify-between">
+        <h2 className="text-base font-bold">{title}</h2>
+        {seeAllTo && (
+          <Link to={seeAllTo} className="inline-flex items-center py-1.5 text-sm font-medium text-brand hover:underline">See all</Link>
+        )}
+      </div>
+      <div className="-mx-4 flex snap-x snap-mandatory gap-2.5 overflow-x-auto scroll-smooth px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {products.map((p) => (
+          <div key={p.productId} className="w-[42%] shrink-0 snap-start sm:w-[30%] lg:w-[22%]">
+            <ProductCard product={{ ...p, storeId: p.storeId ?? storeId }} onAdd={onAdd} adding={addingId === p.variants?.[0]?.variantId} />
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
