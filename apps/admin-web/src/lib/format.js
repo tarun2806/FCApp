@@ -32,7 +32,6 @@ export const ORDER_STATUS_LABELS = {
   PLACED: 'Order placed',
   CONFIRMED: 'Confirmed',
   PICKING: 'Picking',
-  PREPARING: 'Preparing',
   PACKED: 'Packed',
   READY_FOR_DISPATCH: 'Ready for dispatch',
   OUT_FOR_DELIVERY: 'Out for delivery',
@@ -61,4 +60,4 @@ export const ACTION_LABELS = {
   FAILED: 'Mark failed',
 };
 
-export const STATUS_STEPS = ['PLACED', 'CONFIRMED', 'PREPARING', 'PACKED', 'OUT_FOR_DELIVERY', 'DELIVERED'];
+export const STATUS_STEPS = ['PLACED', 'CONFIRMED', 'PICKING', 'PACKED', 'READY_FOR_DISPATCH', 'OUT_FOR_DELIVERY', 'DELIVERED'];

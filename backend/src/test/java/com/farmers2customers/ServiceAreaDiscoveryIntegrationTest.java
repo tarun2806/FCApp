@@ -30,11 +30,11 @@ import com.farmers2customers.user.service.UserAccountServiceImpl;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** Phase T-R1: outlet service-area management + pincode discovery — disposable MySQL. */
+/** Outlet service-area management + pincode discovery — disposable MySQL. */
 @SpringBootTest(properties = "f2c.security.rate-limit-enabled=false")
 @AutoConfigureMockMvc
 @Testcontainers
-class PhaseTr1IntegrationTest {
+class ServiceAreaDiscoveryIntegrationTest {
 
     @Container
     @ServiceConnection

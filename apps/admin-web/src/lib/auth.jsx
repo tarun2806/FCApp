@@ -93,9 +93,3 @@ export function useAuth() {
   if (!ctx) throw new Error('useAuth outside AuthProvider');
   return ctx;
 }
-
-export const ALL_OUTLET_ROLES = new Set(['SUPER_ADMIN', 'BUSINESS_OWNER']);
-
-export function isAllOutlet(roles) {
-  return (roles || []).some((r) => ALL_OUTLET_ROLES.has(r));
-}

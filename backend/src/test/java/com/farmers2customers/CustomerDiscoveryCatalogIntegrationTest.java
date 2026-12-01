@@ -27,11 +27,11 @@ import com.farmers2customers.user.service.UserAccountServiceImpl;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** Phase 5C: users/addresses, outlets, discovery, catalogue — real MySQL. */
+/** Users/addresses, outlets, discovery, catalogue — real MySQL. */
 @SpringBootTest(properties = "f2c.security.rate-limit-enabled=false")
 @AutoConfigureMockMvc
 @Testcontainers
-class Phase5cIntegrationTest {
+class CustomerDiscoveryCatalogIntegrationTest {
 
     @Container
     @ServiceConnection

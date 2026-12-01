@@ -40,7 +40,7 @@ import jakarta.validation.constraints.NotNull;
 /** Outlet-scoped catalogue admin: availability, pricing, inventory reads. */
 @RestController
 @RequestMapping("/api/v1/admin/stores/{storeId}")
-@PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('BUSINESS_OWNER') "
+@PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') "
         + "or hasRole('OUTLET_MANAGER') or hasRole('INVENTORY_STAFF') "
         + "or hasRole('ORDER_STAFF')")
 public class AdminOutletCatalogController {
@@ -67,7 +67,7 @@ public class AdminOutletCatalogController {
     }
 
     @PutMapping("/products/{productId}/availability")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('BUSINESS_OWNER') "
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') "
             + "or hasRole('OUTLET_MANAGER') or hasRole('INVENTORY_STAFF')")
     public Map<String, Object> setAvailability(@AuthenticationPrincipal AppUserPrincipal principal,
                                                @PathVariable Long storeId, @PathVariable Long productId,
@@ -79,7 +79,7 @@ public class AdminOutletCatalogController {
     }
 
     @PutMapping("/variants/{variantId}/price")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('BUSINESS_OWNER') "
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') "
             + "or hasRole('OUTLET_MANAGER') or hasRole('INVENTORY_STAFF')")
     public Map<String, Object> setPrice(@AuthenticationPrincipal AppUserPrincipal principal,
                                         @PathVariable Long storeId, @PathVariable Long variantId,

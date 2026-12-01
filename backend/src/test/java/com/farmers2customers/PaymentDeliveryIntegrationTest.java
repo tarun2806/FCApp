@@ -57,7 +57,7 @@ import com.farmers2customers.user.service.UserAccountServiceImpl;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** Phase 5F: payments (Razorpay verify/webhook/refunds), COD capture, delivery providers. */
+/** Payments (Razorpay verify/webhook/refunds), COD capture, delivery providers. */
 @SpringBootTest(properties = {
         "f2c.security.rate-limit-enabled=false",
         "f2c.payments.razorpay.key-id=test_key_id",
@@ -65,7 +65,7 @@ import tools.jackson.databind.ObjectMapper;
         "f2c.payments.razorpay.webhook-secret=test_webhook_secret"})
 @AutoConfigureMockMvc
 @Testcontainers
-class Phase5fIntegrationTest {
+class PaymentDeliveryIntegrationTest {
 
     private static final String KEY_SECRET = "test_key_secret";
     private static final String WH_SECRET = "test_webhook_secret";

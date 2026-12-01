@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 
 import { api } from '../lib/api.js';
-import { useAuth, isAllOutlet } from '../lib/auth.jsx';
+import { useAuth } from '../lib/auth.jsx';
+import { isAllOutlet } from '../lib/roles.js';
 import { useToast } from '../lib/toast.jsx';
 import { Badge, Card, EmptyState, ErrorState, Field, inputCls, PageHeader, Skeleton, statusTone } from '../components/ui.jsx';
 import ServiceAreasPanel from '../components/ServiceAreasPanel.jsx';

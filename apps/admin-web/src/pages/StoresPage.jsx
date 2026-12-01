@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 
 import { api } from '../lib/api.js';
 import { useToast } from '../lib/toast.jsx';
-import { isAllOutlet, useAuth } from '../lib/auth.jsx';
+import { useAuth } from '../lib/auth.jsx';
+import { isAllOutlet } from '../lib/roles.js';
 import { Badge, Card, EmptyState, ErrorState, Field, inputCls, Modal, PageHeader, Skeleton, statusTone } from '../components/ui.jsx';
 
 const EMPTY = { code: '', name: '', addressLine: '', area: '', city: 'Bengaluru', state: 'Karnataka', pincode: '', latitude: '', longitude: '', deliveryRadiusKm: '5', phone: '', email: '' };

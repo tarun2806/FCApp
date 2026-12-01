@@ -7,7 +7,7 @@ import { useToast } from '../lib/toast.jsx';
 import { ErrorCard, Skeleton } from '../components/ui.jsx';
 import { formatDateTime, money, ORDER_STATUS_LABELS, STATUS_STEPS, qty } from '../lib/format.js';
 
-const CANCELABLE = new Set(['PLACED', 'CONFIRMED', 'PREPARING']);
+const CANCELABLE = new Set(['PLACED']);
 
 export default function OrderDetailPage() {
   const { orderNumber } = useParams();

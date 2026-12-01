@@ -22,7 +22,7 @@ export function formatDateTime(iso) {
 
 export const ORDER_STATUS_LABELS = {
   PLACED: 'Order placed', CONFIRMED: 'Confirmed', PICKING: 'Picking',
-  PREPARING: 'Preparing', PACKED: 'Packed', READY_FOR_DISPATCH: 'Ready for dispatch',
+  PACKED: 'Packed', READY_FOR_DISPATCH: 'Ready for dispatch',
   OUT_FOR_DELIVERY: 'Out for delivery', DELIVERED: 'Delivered',
   CANCELLED: 'Cancelled', FAILED: 'Failed',
 };

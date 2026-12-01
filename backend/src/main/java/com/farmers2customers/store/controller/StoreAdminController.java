@@ -72,7 +72,7 @@ public class StoreAdminController {
     }
 
     @PostMapping("/stores")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('BUSINESS_OWNER')")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER')")
     public ResponseEntity<StoreAdminDto> createStore(@AuthenticationPrincipal AppUserPrincipal principal,
                                                      @Valid @RequestBody StoreInput input) {
         StoreAdminDto created = storeService.create(input);
@@ -90,7 +90,7 @@ public class StoreAdminController {
     }
 
     @PutMapping("/stores/{storeId}")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
     public StoreAdminDto updateStore(@AuthenticationPrincipal AppUserPrincipal principal,
                                      @PathVariable Long storeId, @Valid @RequestBody StoreInput input) {
         requireAccess(principal, storeId);
@@ -100,7 +100,7 @@ public class StoreAdminController {
     }
 
     @PutMapping("/stores/{storeId}/status")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
     public StoreAdminDto setStatus(@AuthenticationPrincipal AppUserPrincipal principal,
                                    @PathVariable Long storeId,
                                    @RequestBody Map<String, Object> body) {
@@ -181,7 +181,7 @@ public class StoreAdminController {
     }
 
     @PutMapping("/stores/{storeId}/hours")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
     public HoursConfigDto updateHours(@AuthenticationPrincipal AppUserPrincipal principal,
                                       @PathVariable Long storeId,
                                       @Valid @RequestBody HoursUpdateRequest request) {
@@ -199,7 +199,7 @@ public class StoreAdminController {
     }
 
     @PutMapping("/hours")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('BUSINESS_OWNER')")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER')")
     public HoursConfigDto updateSharedHours(@Valid @RequestBody HoursUpdateRequest request) {
         // Shared hours have no store row; operating hours are per-outlet.
         throw com.farmers2customers.common.error.ApiException.badRequest(
@@ -208,7 +208,7 @@ public class StoreAdminController {
     }
 
     @GetMapping("/staff")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('BUSINESS_OWNER')")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER')")
     public org.springframework.data.web.PagedModel<StaffResponse> listStaff(
             @PageableDefault(size = 20) Pageable pageable) {
         Page<User> page = storeService.listStaff(pageable);
@@ -221,7 +221,7 @@ public class StoreAdminController {
     }
 
     @PostMapping("/staff")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('BUSINESS_OWNER')")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER')")
     public ResponseEntity<StaffResponse> createStaff(@AuthenticationPrincipal AppUserPrincipal principal,
                                                      @Valid @RequestBody StaffInput input) {
         User u = storeService.createStaff(input);
@@ -231,7 +231,7 @@ public class StoreAdminController {
     }
 
     @PutMapping("/staff/{userId}")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('BUSINESS_OWNER')")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER')")
     public StaffResponse updateStaff(@AuthenticationPrincipal AppUserPrincipal principal,
                                      @PathVariable Long userId, @Valid @RequestBody StaffInput input) {
         User u = storeService.updateStaff(userId, input);
@@ -256,7 +256,7 @@ public class StoreAdminController {
     }
 
     @PutMapping("/settings")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
     public Map<String, String> updateSettings(@AuthenticationPrincipal AppUserPrincipal principal,
                                               @RequestParam(required = false) Long storeId,
                                               @RequestBody Map<String, String> values) {

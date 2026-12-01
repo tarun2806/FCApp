@@ -8,6 +8,7 @@ import { useConnectivity } from '../lib/connectivity.js';
 import { useToast } from '../lib/toast.jsx';
 import { EmptyState, ErrorCard, Field, inputCls } from '../components/ui.jsx';
 import { money } from '../lib/format.js';
+import { savePendingPayment } from '../lib/pendingPayment.js';
 
 export default function CheckoutPage() {
   const { isAuthed, user } = useAuth();
@@ -87,10 +88,7 @@ export default function CheckoutPage() {
       });
       await refresh();
       if (placed.payment?.razorpayOrderId) {
-        sessionStorage.setItem('f2c.pendingPayment', JSON.stringify({
-          orderNumber: placed.orderNumber,
-          ...placed.payment,
-        }));
+        savePendingPayment(placed.orderNumber, placed.payment);
         navigate(`/order/${placed.orderNumber}/confirmed?payment=pending`);
       } else {
         navigate(`/order/${placed.orderNumber}/confirmed`);

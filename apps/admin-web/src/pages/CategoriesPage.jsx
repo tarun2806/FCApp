@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 
 import { api } from '../lib/api.js';
 import { useToast } from '../lib/toast.jsx';
-import { isAllOutlet, useAuth } from '../lib/auth.jsx';
+import { useAuth } from '../lib/auth.jsx';
+import { isAllOutlet } from '../lib/roles.js';
 import { Badge, Card, EmptyState, Field, inputCls, Modal, PageHeader, Skeleton, statusTone } from '../components/ui.jsx';
 
 const EMPTY = { parentId: '', name: '', imageUrl: '', sortOrder: '0', active: true };

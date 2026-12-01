@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { api } from '../lib/api.js';
-import { useAuth, isAllOutlet } from '../lib/auth.jsx';
+import { useAuth } from '../lib/auth.jsx';
+import { isAllOutlet } from '../lib/roles.js';
 import { formatDate, money, qty } from '../lib/format.js';
 import { Badge, Card, EmptyState, ErrorState, PageHeader, Skeleton, statusTone } from '../components/ui.jsx';
 

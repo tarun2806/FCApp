@@ -82,10 +82,17 @@ export const NAV = [
   },
 ];
 
-const STAFF_ROLES = new Set([
+export const ASSIGNABLE_ROLES = [
   'SUPER_ADMIN', 'BUSINESS_OWNER', 'OUTLET_MANAGER', 'INVENTORY_STAFF',
   'ORDER_STAFF', 'SUPPORT_STAFF', 'FINANCE_STAFF',
-]);
+];
+const STAFF_ROLES = new Set(ASSIGNABLE_ROLES);
+
+export const ALL_OUTLET_ROLES = new Set(ALL);
+
+export function isAllOutlet(roles) {
+  return (roles || []).some((r) => ALL_OUTLET_ROLES.has(r));
+}
 
 export function navFor(roles = []) {
   const rs = new Set(roles);

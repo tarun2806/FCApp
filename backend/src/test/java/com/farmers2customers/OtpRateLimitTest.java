@@ -15,11 +15,11 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mysql.MySQLContainer;
 
-/** Phase 6A: rate-limit 429 + standard headers on auth endpoints. */
+/** Rate-limit 429 + standard headers on auth endpoints. */
 @SpringBootTest(properties = {"f2c.security.rate-limit-enabled=true"})
 @AutoConfigureMockMvc
 @Testcontainers
-class Phase6aRateLimitTest {
+class OtpRateLimitTest {
 
     @Container
     @ServiceConnection

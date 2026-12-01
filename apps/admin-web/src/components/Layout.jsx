@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
-import { useAuth, isAllOutlet } from '../lib/auth.jsx';
-import { navFor, roleLabel } from '../lib/roles.js';
+import { useAuth } from '../lib/auth.jsx';
+import { isAllOutlet, navFor, roleLabel } from '../lib/roles.js';
 import { APP_NAME } from '../constants/config.js';
 import { ConnectivityBanner } from './ConnectivityBanner.jsx';
 

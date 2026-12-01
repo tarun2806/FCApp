@@ -55,12 +55,13 @@ export function etaLabel(minutes) {
 export const ORDER_STATUS_LABELS = {
   PLACED: 'Order placed',
   CONFIRMED: 'Confirmed',
-  PREPARING: 'Preparing',
+  PICKING: 'Picking',
   PACKED: 'Packed',
+  READY_FOR_DISPATCH: 'Ready for dispatch',
   OUT_FOR_DELIVERY: 'Out for delivery',
   DELIVERED: 'Delivered',
   CANCELLED: 'Cancelled',
   FAILED: 'Failed',
 };
 
-export const STATUS_STEPS = ['PLACED', 'CONFIRMED', 'PREPARING', 'PACKED', 'OUT_FOR_DELIVERY', 'DELIVERED'];
+export const STATUS_STEPS = ['PLACED', 'CONFIRMED', 'PICKING', 'PACKED', 'READY_FOR_DISPATCH', 'OUT_FOR_DELIVERY', 'DELIVERED'];

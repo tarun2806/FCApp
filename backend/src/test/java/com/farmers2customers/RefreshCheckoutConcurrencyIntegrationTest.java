@@ -53,14 +53,14 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Concurrency regression tests (Phase E): parallel requests must not violate
+ * Concurrency regression tests: parallel requests must not violate
  * invariants that single-threaded tests cannot see — refresh-token rotation
  * atomicity (SEC-02), inventory oversell, and coupon usage-limit overshoot.
  */
 @SpringBootTest(properties = {"f2c.security.rate-limit-enabled=false"})
 @AutoConfigureMockMvc
 @Testcontainers
-class PhaseConcurrencyIntegrationTest {
+class RefreshCheckoutConcurrencyIntegrationTest {
 
     @Container
     @ServiceConnection
@@ -84,7 +84,7 @@ class PhaseConcurrencyIntegrationTest {
     @Autowired private CouponRepository couponRepository;
     @Autowired private CouponRedemptionRepository redemptionRepository;
 
-    // ---------- helpers (same conventions as PhaseTr3IntegrationTest) ----------
+    // ---------- helpers ----------
 
     private String customerToken() throws Exception {
         String phone = "+9198" + String.format("%08d", 10000000 + (++counter * 41) % 100000000);

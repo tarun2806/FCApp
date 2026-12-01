@@ -6,7 +6,7 @@ import { useAuth } from '../lib/auth.jsx';
 import { EmptyState, ErrorCard, Skeleton } from '../components/ui.jsx';
 import { formatDate, money, ORDER_STATUS_LABELS } from '../lib/format.js';
 
-const STATUSES = ['', 'PLACED', 'CONFIRMED', 'PREPARING', 'PACKED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED', 'FAILED'];
+const STATUSES = ['', 'PLACED', 'CONFIRMED', 'PICKING', 'PACKED', 'READY_FOR_DISPATCH', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED', 'FAILED'];
 
 export default function OrdersPage() {
   const { isAuthed, ready } = useAuth();

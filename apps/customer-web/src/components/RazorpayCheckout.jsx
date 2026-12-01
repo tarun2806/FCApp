@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { api, newIdempotencyKey } from '../lib/api.js';
+import { clearPendingPayment, loadPendingPayment } from '../lib/pendingPayment.js';
 import { useToast } from '../lib/toast.jsx';
 
 const SCRIPT_ID = 'razorpay-checkout-js';
@@ -34,13 +35,7 @@ export default function RazorpayCheckout({ orderNumber, payment, autoOpen = true
   const [open, setOpen] = useState(false);
   const started = useRef(false);
 
-  const pending = payment || (() => {
-    try {
-      const stored = JSON.parse(sessionStorage.getItem('f2c.pendingPayment') || 'null');
-      if (orderNumber && stored?.orderNumber && stored.orderNumber !== orderNumber) return null;
-      return stored;
-    } catch { return null; }
-  })();
+  const pending = payment || loadPendingPayment(orderNumber);
 
   const verify = async (payment) => {
     try {
@@ -53,7 +48,7 @@ export default function RazorpayCheckout({ orderNumber, payment, autoOpen = true
         },
         idemKey: newIdempotencyKey(),
       });
-      sessionStorage.removeItem('f2c.pendingPayment');
+      clearPendingPayment();
       onVerified?.();
     } catch (e) {
       toast.error(e.message || 'Payment could not be verified. If money was deducted it will be reconciled automatically.');

@@ -3,13 +3,9 @@ import { useEffect, useState } from 'react';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useToast } from '../lib/toast.jsx';
-import { roleLabel } from '../lib/roles.js';
+import { ASSIGNABLE_ROLES, isAllOutlet, roleLabel } from '../lib/roles.js';
 import { Badge, Card, EmptyState, Field, inputCls, Modal, PageHeader, Pagination, Skeleton, statusTone } from '../components/ui.jsx';
 
-const ASSIGNABLE_ROLES = [
-  'SUPER_ADMIN', 'BUSINESS_OWNER', 'OUTLET_MANAGER', 'INVENTORY_STAFF',
-  'ORDER_STAFF', 'SUPPORT_STAFF', 'FINANCE_STAFF',
-];
 const EMPTY = { fullName: '', email: '', password: '', roles: [], storeIds: [], status: 'ACTIVE' };
 
 export default function StaffPage() {
@@ -94,7 +90,7 @@ export default function StaffPage() {
                     </div>
                   </td>
                   <td className="px-4 py-2.5 text-xs text-ink-soft">
-                    {isAllOutletRoles(s.roles) ? 'All outlets' : (s.storeIds || []).map((sid) => stores.find((x) => x.id === sid)?.name || `#${sid}`).join(', ') || '—'}
+                    {isAllOutlet(s.roles) ? 'All outlets' : (s.storeIds || []).map((sid) => stores.find((x) => x.id === sid)?.name || `#${sid}`).join(', ') || '—'}
                   </td>
                   <td className="px-4 py-2.5"><Badge tone={statusTone(s.status)}>{s.status}</Badge></td>
                   <td className="px-4 py-2.5 text-right"><button className="btn-ghost !px-2 !py-1 text-xs" onClick={() => openEdit(s)}>Edit</button></td>
@@ -127,7 +123,7 @@ export default function StaffPage() {
           </Field>
           <Field label="Outlet assignments">
             <div className="flex flex-wrap gap-1.5">
-              {isAllOutletRoles(form.roles) ? (
+              {isAllOutlet(form.roles) ? (
                 <span className="text-xs text-muted">Admin roles have access to all outlets.</span>
               ) : stores.length === 0 ? (
                 <span className="text-xs text-muted">No outlets available.</span>
@@ -153,8 +149,4 @@ export default function StaffPage() {
       </Modal>
     </div>
   );
-}
-
-function isAllOutletRoles(roles = []) {
-  return roles.includes('SUPER_ADMIN') || roles.includes('BUSINESS_OWNER');
 }

@@ -47,11 +47,11 @@ import com.farmers2customers.user.service.UserAccountServiceImpl;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** Phase 5D: cart, migration, wishlist, inventory adjustments — real MySQL. */
+/** Cart, migration, wishlist, inventory adjustments — real MySQL. */
 @SpringBootTest(properties = "f2c.security.rate-limit-enabled=false")
 @AutoConfigureMockMvc
 @Testcontainers
-class Phase5dIntegrationTest {
+class CartMigrationInventoryWishlistIntegrationTest {
 
     @Container
     @ServiceConnection

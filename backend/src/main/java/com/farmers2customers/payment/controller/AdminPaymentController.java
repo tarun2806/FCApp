@@ -18,8 +18,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.farmers2customers.common.error.ApiException;
-import com.farmers2customers.common.error.ErrorCode;
 import com.farmers2customers.common.security.AppUserPrincipal;
 import com.farmers2customers.payment.service.AdminPaymentService;
 import com.farmers2customers.payment.service.RefundService;
@@ -68,9 +66,6 @@ public class AdminPaymentController {
             @PathVariable Long orderId,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @RequestBody RefundRequest req) {
-        if (!principal.roles().contains("SUPER_ADMIN") && !principal.roles().contains("BUSINESS_OWNER")) {
-            throw ApiException.forbidden(ErrorCode.FORBIDDEN, "Refund execution requires SUPER_ADMIN or BUSINESS_OWNER");
-        }
         try {
             return ResponseEntity.status(201).body(refundService.initiate(orderId, req.amount(),
                     req.reason(), req.channel(), idempotencyKey, principal.userId()));

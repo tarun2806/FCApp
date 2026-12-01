@@ -46,11 +46,11 @@ import com.farmers2customers.user.service.UserAccountServiceImpl;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** Phase 5E: checkout quote/place, orders, admin fulfilment — real MySQL. */
+/** Checkout quote/place, orders, admin fulfilment — real MySQL. */
 @SpringBootTest(properties = "f2c.security.rate-limit-enabled=false")
 @AutoConfigureMockMvc
 @Testcontainers
-class Phase5eIntegrationTest {
+class OrderLifecycleIntegrationTest {
 
     @Container
     @ServiceConnection

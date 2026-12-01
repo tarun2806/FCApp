@@ -9,6 +9,7 @@ import { useCart } from '../lib/cart';
 import { fingerprintOf, getAttempt, isRetryablePlaceError,
   isTerminalPaymentState, putAttempt, deleteAttempt } from '../lib/checkoutKey';
 import { isRazorpayAvailable, openRazorpayCheckout } from '../lib/razorpay';
+import { verifyRazorpayPayment } from '../lib/payments';
 import { useConnectivity } from '../lib/connectivity';
 import { COLORS, money } from '../lib/format';
 import { Card, EmptyState, ErrorState, Field, H2, Input, Muted, PrimaryButton } from '../components/ui';
@@ -199,14 +200,7 @@ export default function CheckoutScreen() {
       });
       // SDK success is NOT proof of payment — backend verifies the signature.
       try {
-        const result = await api('/payments/razorpay/verify', {
-          method: 'POST',
-          body: {
-            razorpayOrderId: resp.razorpay_order_id || placed.payment.razorpayOrderId,
-            razorpayPaymentId: resp.razorpay_payment_id,
-            razorpaySignature: resp.razorpay_signature,
-          },
-        });
+        const result = await verifyRazorpayPayment(placed.payment, resp);
         navigation.replace('OrderConfirmed', {
           orderNumber: placed.orderNumber,
           payment: placed.payment,

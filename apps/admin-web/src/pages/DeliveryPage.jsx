@@ -4,7 +4,7 @@ import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { Badge, Card, EmptyState, ErrorState, PageHeader, Skeleton, statusTone, inputCls } from '../components/ui.jsx';
-import { isAllOutlet } from '../lib/auth.jsx';
+import { isAllOutlet } from '../lib/roles.js';
 
 export default function DeliveryPage() {
   const { user } = useAuth();

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 
 import { api } from '../lib/api.js';
-import { useAuth, isAllOutlet } from '../lib/auth.jsx';
+import { useAuth } from '../lib/auth.jsx';
+import { isAllOutlet } from '../lib/roles.js';
 import { useToast } from '../lib/toast.jsx';
 import { Card, Field, inputCls, PageHeader, Skeleton } from '../components/ui.jsx';
 

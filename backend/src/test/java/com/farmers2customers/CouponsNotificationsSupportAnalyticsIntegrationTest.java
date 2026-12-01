@@ -50,11 +50,11 @@ import com.farmers2customers.user.service.UserAccountServiceImpl;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** Phase 5G: coupons, notifications, support tickets, analytics. */
+/** Coupons, notifications, support tickets, analytics. */
 @SpringBootTest(properties = {"f2c.security.rate-limit-enabled=false"})
 @AutoConfigureMockMvc
 @Testcontainers
-class Phase5gIntegrationTest {
+class CouponsNotificationsSupportAnalyticsIntegrationTest {
 
     @Container
     @ServiceConnection

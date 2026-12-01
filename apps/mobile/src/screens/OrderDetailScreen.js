@@ -5,10 +5,11 @@ import { useRoute } from '@react-navigation/native';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { isRazorpayAvailable, openRazorpayCheckout } from '../lib/razorpay';
+import { verifyRazorpayPayment } from '../lib/payments';
 import { COLORS, formatDateTime, money, ORDER_STATUS_LABELS, STATUS_STEPS, qty } from '../lib/format';
 import { Badge, Card, ErrorState, ListSkeleton, Muted, PrimaryButton, SecondaryButton } from '../components/ui';
 
-const CANCELABLE = new Set(['PLACED', 'CONFIRMED', 'PREPARING']);
+const CANCELABLE = new Set(['PLACED']);
 
 export default function OrderDetailScreen() {
   const route = useRoute();
@@ -62,14 +63,7 @@ export default function OrderDetailScreen() {
         name: user?.fullName, email: user?.email, phone: user?.phone,
       });
       try {
-        await api('/payments/razorpay/verify', {
-          method: 'POST',
-          body: {
-            razorpayOrderId: resp.razorpay_order_id || resumePayment.razorpayOrderId,
-            razorpayPaymentId: resp.razorpay_payment_id,
-            razorpaySignature: resp.razorpay_signature,
-          },
-        });
+        await verifyRazorpayPayment(resumePayment, resp);
         Alert.alert('Payment received', 'Your payment was confirmed.');
       } catch (verifyErr) {
         Alert.alert('Payment pending', verifyErr.message || 'We could not confirm your payment yet — it may still be processing.');

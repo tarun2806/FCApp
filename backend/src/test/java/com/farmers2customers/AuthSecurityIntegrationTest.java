@@ -23,11 +23,11 @@ import com.farmers2customers.user.service.UserAccountServiceImpl;
 
 import tools.jackson.databind.ObjectMapper;
 
-/** Phase A security quick wins: login lockout, request IDs, pagination cap. */
+/** Security hardening: login lockout, request IDs, pagination cap. */
 @SpringBootTest(properties = "f2c.security.rate-limit-enabled=false")
 @AutoConfigureMockMvc
 @Testcontainers
-class PhaseSecAIntegrationTest {
+class AuthSecurityIntegrationTest {
 
     @Container
     @ServiceConnection

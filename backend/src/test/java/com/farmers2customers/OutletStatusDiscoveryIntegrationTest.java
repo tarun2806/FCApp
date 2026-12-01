@@ -24,11 +24,11 @@ import com.farmers2customers.user.service.UserAccountServiceImpl;
 
 import tools.jackson.databind.ObjectMapper;
 
-/** Phase T-R2: INACTIVE outlet status + coordinate/pincode discovery fallback. */
+/** INACTIVE outlet status + coordinate/pincode discovery fallback. */
 @SpringBootTest(properties = "f2c.security.rate-limit-enabled=false")
 @AutoConfigureMockMvc
 @Testcontainers
-class PhaseTr2IntegrationTest {
+class OutletStatusDiscoveryIntegrationTest {
 
     @Container
     @ServiceConnection

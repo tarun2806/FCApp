@@ -59,11 +59,11 @@ import com.farmers2customers.user.service.UserAccountServiceImpl;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** Phase 6A: audit trail, consent records, scheduled jobs, hardening. */
+/** Audit trail, consent records, scheduled jobs, hardening. */
 @SpringBootTest(properties = {"f2c.security.rate-limit-enabled=false"})
 @AutoConfigureMockMvc
 @Testcontainers
-class Phase6aIntegrationTest {
+class InventorySchedulerAuditIntegrationTest {
 
     @Container
     @ServiceConnection
