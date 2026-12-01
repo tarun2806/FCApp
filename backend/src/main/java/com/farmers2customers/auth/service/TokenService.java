@@ -46,17 +46,20 @@ public class TokenService {
     private final UserAccountService userAccountService;
     private final SecurityProperties properties;
     private final AuditService auditService;
+    private final RefreshRotationReplayStore replayStore;
     private final TransactionTemplate requiresNewTx;
     private final TransactionTemplate txTemplate;
 
     public TokenService(JwtTokenProvider jwtProvider, RefreshTokenRepository refreshRepository,
                         UserAccountService userAccountService, SecurityProperties properties,
-                        AuditService auditService, PlatformTransactionManager transactionManager) {
+                        AuditService auditService, RefreshRotationReplayStore replayStore,
+                        PlatformTransactionManager transactionManager) {
         this.jwtProvider = jwtProvider;
         this.refreshRepository = refreshRepository;
         this.userAccountService = userAccountService;
         this.properties = properties;
         this.auditService = auditService;
+        this.replayStore = replayStore;
         this.requiresNewTx = new TransactionTemplate(transactionManager);
         this.requiresNewTx.setPropagationBehavior(
                 org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -92,7 +95,8 @@ public class TokenService {
         }
     }
 
-    private record Rotation(UserAccount user, String successorRawToken, String familyId) {}
+    private record Rotation(UserAccount user, String successorRawToken, String familyId,
+                            String replayHash, Long replayUserId, java.time.Duration replayTtl) {}
 
     /**
      * Rotate a refresh token. Reuse of a revoked token revokes the entire
@@ -108,6 +112,7 @@ public class TokenService {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public RefreshResult refresh(String rawRefreshToken, String userAgent, String ipAddress) {
         String hash = sha256Hex(rawRefreshToken);
+        Instant requestedAt = Instant.now();
         Rotation rotation;
         try {
             rotation = txTemplate.execute(status -> {
@@ -115,8 +120,9 @@ public class TokenService {
                         .orElseThrow(() -> invalidToken(ipAddress, userAgent, "unknown"));
 
                 // A token revoked by rotation (replacedBy set) may be retried
-                // within the grace window — the previous response was likely
-                // aborted before the client stored the successor cookie.
+                // within the grace window — but only by a request that started
+                // after the rotation committed. Requests already in flight when
+                // the winner committed are concurrent losers, not retries.
                 boolean alreadyRotated = presented.getRevokedAt() != null;
                 if (alreadyRotated) {
                     boolean inGrace = presented.getReplacedBy() != null
@@ -125,7 +131,26 @@ public class TokenService {
                         // Reuse of a rotated/revoked token -> compromise assumed.
                         throw new ReuseDetected(presented.getFamilyId(), presented.getUserId());
                     }
-                } else if (!presented.getExpiresAt().isAfter(Instant.now())) {
+                    UserAccount replayUser = userAccountService.findById(presented.getUserId())
+                            .orElseThrow(() -> invalidToken(ipAddress, userAgent, "user_missing"));
+                    if (!replayUser.isActive()) {
+                        throw ApiException.forbidden(ErrorCode.ACCOUNT_DISABLED, "Account is disabled");
+                    }
+                    RefreshRotationReplayStore.Replay replay = replayStore.get(hash).orElse(null);
+                    if (replay == null || !replay.userId().equals(presented.getUserId())
+                            || replay.availableAt().isAfter(requestedAt)) {
+                        throw invalidToken(ipAddress, userAgent, "concurrent_rotation");
+                    }
+                    RefreshToken successor = refreshRepository
+                            .findByTokenHash(sha256Hex(replay.rawRefreshToken())).orElse(null);
+                    if (successor == null || !successor.isActive()
+                            || !successor.getFamilyId().equals(presented.getFamilyId())) {
+                        throw invalidToken(ipAddress, userAgent, "rotation_replay_invalid");
+                    }
+                    return new Rotation(replayUser, replay.rawRefreshToken(), presented.getFamilyId(),
+                            null, null, null);
+                }
+                if (!presented.getExpiresAt().isAfter(Instant.now())) {
                     throw invalidToken(ipAddress, userAgent, "expired");
                 }
 
@@ -138,36 +163,38 @@ public class TokenService {
                 // Rotate: revoke presented token, issue successor in the same
                 // family. Conditional UPDATE — two concurrent refreshes cannot
                 // both succeed; the loser sees 0 rows and is treated as reuse.
-                // (Skipped when the presented token was already rotated inside
-                // the grace window — it is revoked by definition.)
                 NewRefresh successor = newRefresh(user.id(), presented.getFamilyId(), userAgent);
                 successor = new NewRefresh(successor.rawToken(), refreshRepository.save(successor.entity()));
-                if (!alreadyRotated) {
-                    int revoked;
-                    try {
-                        revoked = refreshRepository.revokeIfActive(presented.getId(),
-                                successor.entity().getId(), Instant.now());
-                    } catch (Exception e) {
-                        // Lock-wait timeout under contention -> treat as reuse; the
-                        // TX rolls back (successor INSERT undone) and the family is
-                        // revoked below with no locks held.
-                        throw new ReuseDetected(presented.getFamilyId(), presented.getUserId());
-                    }
-                    if (revoked == 0) {
-                        throw new ReuseDetected(presented.getFamilyId(), presented.getUserId());
-                    }
+                int revoked;
+                try {
+                    revoked = refreshRepository.revokeIfActive(presented.getId(),
+                            successor.entity().getId(), Instant.now());
+                } catch (Exception e) {
+                    // Lock-wait timeout under contention -> treat as reuse; the
+                    // TX rolls back (successor INSERT undone) and the family is
+                    // revoked below with no locks held.
+                    throw new ReuseDetected(presented.getFamilyId(), presented.getUserId());
                 }
-                return new Rotation(user, successor.rawToken(), presented.getFamilyId());
+                if (revoked == 0) {
+                    throw new ReuseDetected(presented.getFamilyId(), presented.getUserId());
+                }
+                return new Rotation(user, successor.rawToken(), presented.getFamilyId(),
+                        hash, user.id(), rotationGrace());
             });
         } catch (ReuseDetected reuse) {
             // A concurrent rotation may have just succeeded (revoked==0 loser
-            // or a stale read). If the presented token was rotated within the
-            // grace window, retry once — the retry takes the alreadyRotated
-            // path above instead of revoking the family.
+            // or a stale read). Only a post-commit retry may replay the stored
+            // successor; in-flight losers are rejected without family revocation.
             RefreshToken fresh = refreshRepository.findByTokenHash(hash).orElse(null);
+            RefreshRotationReplayStore.Replay replay = replayStore.get(hash).orElse(null);
+            if (fresh != null && fresh.getRevokedAt() != null && fresh.getReplacedBy() != null
+                    && fresh.getRevokedAt().isAfter(Instant.now().minus(rotationGrace()))
+                    && replay != null && !replay.availableAt().isAfter(requestedAt)) {
+                return refresh(rawRefreshToken, userAgent, ipAddress);
+            }
             if (fresh != null && fresh.getRevokedAt() != null && fresh.getReplacedBy() != null
                     && fresh.getRevokedAt().isAfter(Instant.now().minus(rotationGrace()))) {
-                return refresh(rawRefreshToken, userAgent, ipAddress);
+                throw invalidToken(ipAddress, userAgent, "concurrent_rotation");
             }
             // Runs AFTER the rotation TX rolled back — no row locks held, so
             // the family-wide UPDATE cannot convoy behind other contenders.
@@ -176,6 +203,13 @@ public class TokenService {
                     "family=" + reuse.familyId);
             throw ApiException.unauthorized(ErrorCode.REFRESH_TOKEN_REUSE,
                     "Refresh token reuse detected; all sessions revoked");
+        }
+
+        if (rotation.replayHash() != null) {
+            // Store only after the rotation TX committed — availableAt marks
+            // the earliest instant a retry may legitimately replay.
+            replayStore.put(rotation.replayHash(), rotation.successorRawToken(),
+                    rotation.replayUserId(), rotation.replayTtl());
         }
 
         // Post-commit: JWT signing and audit no longer extend lock hold time.

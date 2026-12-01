@@ -83,6 +83,11 @@ public class AddressService {
         a.setArea(in.area());
         a.setCity(in.city());
         a.setState(in.state());
+        if (in.pincode() != null && !in.pincode().isBlank()
+                && !in.pincode().trim().matches("\\d{6}")) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
+                    "Pincode must be a 6-digit Indian PIN code");
+        }
         a.setPincode(in.pincode());
         a.setLatitude(in.latitude());
         a.setLongitude(in.longitude());

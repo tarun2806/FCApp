@@ -227,10 +227,10 @@ class Phase5eIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PLACED"))
                 .andExpect(jsonPath("$.paymentMethod").value("COD"))
-                .andExpect(jsonPath("$.store.storeId").value(storeId))
+                .andExpect(jsonPath("$.store.id").value(storeId))
                 .andExpect(jsonPath("$.items[0].quantity").value(2))
                 .andExpect(jsonPath("$.items[0].unitPrice").value(50.00))
-                .andExpect(jsonPath("$.totals.grandTotal").value(130.00))
+                .andExpect(jsonPath("$.totals.totalAmount").value(130.00))
                 .andExpect(jsonPath("$.statusHistory[0].toStatus").value("PLACED"));
 
         // orders list

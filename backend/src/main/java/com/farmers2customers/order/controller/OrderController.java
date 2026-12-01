@@ -53,9 +53,8 @@ public class OrderController {
     public ResponseEntity<OrderDetailDto> cancel(@AuthenticationPrincipal AppUserPrincipal principal,
                                                   @PathVariable String orderNumber,
                                                   @RequestBody(required = false) CancelRequest req) {
-        return ResponseEntity.status(HttpStatus.ACCEPTED)
-                .body(orderService.cancel(principal.userId(), orderNumber,
-                        req == null ? null : req.reason()));
+        return ResponseEntity.ok(orderService.cancel(principal.userId(), orderNumber,
+                req == null ? null : req.reason()));
     }
 
     @PostMapping("/{orderNumber}/reorder")

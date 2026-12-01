@@ -11,6 +11,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -44,7 +45,7 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,
-            MissingServletRequestParameterException.class})
+            MissingServletRequestParameterException.class, MissingRequestHeaderException.class})
     public ResponseEntity<ErrorResponse> handleBadRequest(Exception ex) {
         return ResponseEntity.badRequest().body(ErrorResponse.of(
                 400, "Bad Request", "Malformed or missing request data", ErrorCode.VALIDATION_ERROR.name()));
@@ -73,6 +74,21 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleAuth(AuthenticationException ex) {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ErrorResponse.of(
                 401, "Unauthorized", "Authentication required", ErrorCode.UNAUTHENTICATED.name()));
+    }
+
+    /**
+     * Lock-wait timeouts and deadlocks surface as Spring
+     * {@code ConcurrencyFailureException}s. They are contention, not server
+     * faults — map to 409 so racing checkout/inventory callers get a client
+     * error instead of an INTERNAL_ERROR 500.
+     */
+    @ExceptionHandler(org.springframework.dao.ConcurrencyFailureException.class)
+    public ResponseEntity<ErrorResponse> handleConcurrency(
+            org.springframework.dao.ConcurrencyFailureException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(ErrorResponse.of(
+                409, "Conflict",
+                "The request conflicted with concurrent activity; please retry",
+                ErrorCode.CONFLICT.name()));
     }
 
     @ExceptionHandler(Exception.class)

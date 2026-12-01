@@ -65,7 +65,7 @@ class PhaseTr2IntegrationTest {
 
     private long createStore(String adminToken, String code, String coords) throws Exception {
         String body = "{\"code\":\"" + code + "\",\"name\":\"" + code + " Outlet\",\"city\":\"Bengaluru\","
-                + "\"deliveryRadiusKm\":5.0" + (coords != null ? "," + coords : "") + "}";
+                + "\"state\":\"Karnataka\",\"deliveryRadiusKm\":5.0" + (coords != null ? "," + coords : "") + "}";
         MvcResult r = mvc.perform(post("/api/v1/admin/stores").header(H, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated()).andReturn();

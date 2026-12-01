@@ -3,6 +3,7 @@ package com.farmers2customers.support.controller;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -59,6 +60,7 @@ public class AdminSupportController {
     public ResponseEntity<SupportTicketMessage> reply(@AuthenticationPrincipal AppUserPrincipal principal,
                                                       @PathVariable Long id,
                                                       @Valid @RequestBody ReplyRequest req) {
-        return ResponseEntity.ok(ticketService.staffReply(principal.userId(), id, req.body()));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ticketService.staffReply(principal.userId(), id, req.body()));
     }
 }

@@ -88,7 +88,7 @@ public class CartController {
     }
 
     @PostMapping("/migration/cancel")
-    @ResponseStatus(HttpStatus.OK)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     public void cancel(@AuthenticationPrincipal AppUserPrincipal principal,
                        @Valid @RequestBody MigrationRequest req) {
         migrationService.cancel(principal.userId(), req.migrationId());

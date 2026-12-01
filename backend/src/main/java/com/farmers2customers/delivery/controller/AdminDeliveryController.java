@@ -17,8 +17,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.farmers2customers.common.audit.AuditService;
+import com.farmers2customers.common.error.ApiException;
+import com.farmers2customers.common.error.ErrorCode;
 import com.farmers2customers.common.security.AppUserPrincipal;
 import com.farmers2customers.delivery.service.DeliveryService;
+import com.farmers2customers.store.service.OutletScopeService;
 
 import jakarta.validation.constraints.NotBlank;
 
@@ -33,10 +36,19 @@ public class AdminDeliveryController {
 
     private final DeliveryService deliveryService;
     private final AuditService auditService;
+    private final OutletScopeService outletScope;
 
-    public AdminDeliveryController(DeliveryService deliveryService, AuditService auditService) {
+    public AdminDeliveryController(DeliveryService deliveryService, AuditService auditService,
+                                   OutletScopeService outletScope) {
         this.deliveryService = deliveryService;
         this.auditService = auditService;
+        this.outletScope = outletScope;
+    }
+
+    private void requireOutletAccess(AppUserPrincipal principal, Long storeId) {
+        if (!outletScope.hasAccess(principal.userId(), principal.roles(), storeId)) {
+            throw ApiException.forbidden(ErrorCode.FORBIDDEN, "No access to this outlet");
+        }
     }
 
     @GetMapping("/delivery-providers")
@@ -60,7 +72,9 @@ public class AdminDeliveryController {
     @PostMapping("/stores/{storeId}/orders/{orderId}/delivery/quote")
     @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER') "
             + "or hasRole('ORDER_STAFF')")
-    public Object quotes(@PathVariable Long storeId, @PathVariable Long orderId) {
+    public Object quotes(@AuthenticationPrincipal AppUserPrincipal principal,
+                         @PathVariable Long storeId, @PathVariable Long orderId) {
+        requireOutletAccess(principal, storeId);
         return Map.of("quotes", deliveryService.quotes(storeId, orderId));
     }
 
@@ -68,9 +82,11 @@ public class AdminDeliveryController {
     @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER') "
             + "or hasRole('ORDER_STAFF')")
     public ResponseEntity<DeliveryService.BookingDto> book(
+            @AuthenticationPrincipal AppUserPrincipal principal,
             @PathVariable Long storeId, @PathVariable Long orderId,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @RequestBody BookRequest req) {
+        requireOutletAccess(principal, storeId);
         return ResponseEntity.ok(deliveryService.book(storeId, orderId, req.providerCode(),
                 req.deliveryCharge(), idempotencyKey));
     }
@@ -78,7 +94,9 @@ public class AdminDeliveryController {
     @PostMapping("/stores/{storeId}/orders/{orderId}/delivery/cancel")
     @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER') "
             + "or hasRole('ORDER_STAFF')")
-    public DeliveryService.BookingDto cancel(@PathVariable Long storeId, @PathVariable Long orderId) {
+    public DeliveryService.BookingDto cancel(@AuthenticationPrincipal AppUserPrincipal principal,
+                                             @PathVariable Long storeId, @PathVariable Long orderId) {
+        requireOutletAccess(principal, storeId);
         return deliveryService.cancel(storeId, orderId);
     }
 }

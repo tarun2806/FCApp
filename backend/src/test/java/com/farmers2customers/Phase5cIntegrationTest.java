@@ -233,7 +233,7 @@ class Phase5cIntegrationTest {
     void categories_publicTree_returnsSeeded() throws Exception {
         mvc.perform(get("/api/v1/categories"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content.length()").value(org.hamcrest.Matchers.greaterThanOrEqualTo(5)));
+                .andExpect(jsonPath("$.length()").value(org.hamcrest.Matchers.greaterThanOrEqualTo(5)));
     }
 
     @Test
@@ -245,7 +245,7 @@ class Phase5cIntegrationTest {
         // find seeded category id
         MvcResult cats = mvc.perform(get("/api/v1/categories")).andReturn();
         JsonNode first = objectMapper.readTree(cats.getResponse().getContentAsString())
-                .get("content").get(0);
+                .get(0);
         long categoryId = first.get("id").asLong();
 
         MvcResult prod = mvc.perform(post("/api/v1/admin/products").header(h, b)
@@ -335,7 +335,7 @@ class Phase5cIntegrationTest {
                         .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"code\":\"" + code + "\",\"name\":\"S " + code + "\",\"city\":\"Bengaluru\","
-                                + "\"deliveryRadiusKm\":5.0}"))
+                                + "\"state\":\"Karnataka\",\"deliveryRadiusKm\":5.0}"))
                 .andExpect(status().isCreated()).andReturn();
         return objectMapper.readTree(r.getResponse().getContentAsString()).get("id").asLong();
     }

@@ -103,6 +103,10 @@ public class ServiceAreaService {
             throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
                     "latitude and longitude must be provided together");
         }
+        if (hasPincode && !normalizePincode(in.pincode()).matches("\\d{6}")) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
+                    "Pincode must be a 6-digit Indian PIN code");
+        }
     }
 
     private void checkDuplicate(Long storeId, String pincode, Long excludeId) {

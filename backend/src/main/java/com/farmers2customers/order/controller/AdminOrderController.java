@@ -18,10 +18,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.farmers2customers.common.error.ApiException;
+import com.farmers2customers.common.error.ErrorCode;
 import com.farmers2customers.common.security.AppUserPrincipal;
 import com.farmers2customers.order.dto.OrderDetailDto;
 import com.farmers2customers.order.dto.OrderSummaryDto;
 import com.farmers2customers.order.service.AdminOrderService;
+import com.farmers2customers.store.service.OutletScopeService;
 
 import jakarta.validation.constraints.NotBlank;
 
@@ -39,13 +42,23 @@ public class AdminOrderController {
     public record RejectRequest(@NotBlank String reason) {}
 
     private final AdminOrderService adminOrderService;
+    private final OutletScopeService outletScope;
 
-    public AdminOrderController(AdminOrderService adminOrderService) {
+    public AdminOrderController(AdminOrderService adminOrderService, OutletScopeService outletScope) {
         this.adminOrderService = adminOrderService;
+        this.outletScope = outletScope;
+    }
+
+    /** Outlet-scoped roles may only touch outlets they are assigned to (ROLE_PERMISSION_MATRIX §3). */
+    private void requireOutletAccess(AppUserPrincipal principal, Long storeId) {
+        if (!outletScope.hasAccess(principal.userId(), principal.roles(), storeId)) {
+            throw ApiException.forbidden(ErrorCode.FORBIDDEN, "No access to this outlet");
+        }
     }
 
     @GetMapping
-    public Page<OrderSummaryDto> queue(@PathVariable Long storeId,
+    public Page<OrderSummaryDto> queue(@AuthenticationPrincipal AppUserPrincipal principal,
+                                       @PathVariable Long storeId,
                                        @RequestParam(required = false) String status,
                                        @RequestParam(required = false)
                                        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
@@ -53,12 +66,15 @@ public class AdminOrderController {
                                        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
                                        @RequestParam(defaultValue = "0") int page,
                                        @RequestParam(defaultValue = "20") int size) {
+        requireOutletAccess(principal, storeId);
         Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100));
         return adminOrderService.queue(storeId, status, from, to, pageable);
     }
 
     @GetMapping("/{orderId}")
-    public OrderDetailDto detail(@PathVariable Long storeId, @PathVariable Long orderId) {
+    public OrderDetailDto detail(@AuthenticationPrincipal AppUserPrincipal principal,
+                                 @PathVariable Long storeId, @PathVariable Long orderId) {
+        requireOutletAccess(principal, storeId);
         return adminOrderService.detail(storeId, orderId);
     }
 
@@ -66,14 +82,17 @@ public class AdminOrderController {
     public OrderSummaryDto transition(@AuthenticationPrincipal AppUserPrincipal principal,
                                       @PathVariable Long storeId, @PathVariable Long orderId,
                                       @RequestBody StatusRequest req) {
+        requireOutletAccess(principal, storeId);
         return adminOrderService.transition(storeId, orderId, req.toStatus(), req.note(),
                 principal.userId());
     }
 
     @PutMapping("/{orderId}/items/{itemId}")
-    public OrderDetailDto.Item updateItem(@PathVariable Long storeId, @PathVariable Long orderId,
+    public OrderDetailDto.Item updateItem(@AuthenticationPrincipal AppUserPrincipal principal,
+                                          @PathVariable Long storeId, @PathVariable Long orderId,
                                           @PathVariable Long itemId,
                                           @RequestBody ItemUpdate req) {
+        requireOutletAccess(principal, storeId);
         return adminOrderService.updateItem(storeId, orderId, itemId,
                 req.packedQuantity(), req.fulfilmentStatus());
     }
@@ -82,6 +101,7 @@ public class AdminOrderController {
     public OrderSummaryDto reject(@AuthenticationPrincipal AppUserPrincipal principal,
                                   @PathVariable Long storeId, @PathVariable Long orderId,
                                   @RequestBody RejectRequest req) {
+        requireOutletAccess(principal, storeId);
         return adminOrderService.reject(storeId, orderId, req.reason(), principal.userId());
     }
 }

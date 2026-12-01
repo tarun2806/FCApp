@@ -49,7 +49,7 @@ class EmailOtpIntegrationTest {
     @Autowired private com.farmers2customers.user.repository.RoleRepository roleRepository;
 
     private String lastCode(String email) {
-        var msg = emailSender.lastMessageFor(email);
+        var msg = emailSender.lastMessageFor(email.toLowerCase());
         assertThat(msg).as("email OTP message for %s", email).isNotNull();
         Matcher m = CODE.matcher(msg.textBody());
         assertThat(m.find()).isTrue();

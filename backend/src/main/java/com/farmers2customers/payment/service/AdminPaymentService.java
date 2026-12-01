@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,9 +44,16 @@ public class AdminPaymentService {
                                  BigDecimal amount, String status, String providerRef,
                                  Instant createdAt) {}
 
+    public record CodReconciliationRow(Long orderId, String orderNumber, String orderStatus,
+                                       BigDecimal orderTotal, String paymentStatus,
+                                       BigDecimal paymentAmount) {}
+
     public record CodReconciliation(Long storeId, LocalDate from, LocalDate to,
-                                    int paymentCount, BigDecimal collected,
-                                    BigDecimal refunded, Map<String, BigDecimal> byStatus) {}
+                                    int orderCount, BigDecimal expectedAmount,
+                                    BigDecimal collectedAmount, BigDecimal pendingAmount,
+                                    BigDecimal collected, BigDecimal refunded,
+                                    Map<String, BigDecimal> byStatus,
+                                    java.util.List<CodReconciliationRow> rows) {}
 
     private final PaymentRepository paymentRepository;
     private final PaymentTransactionRepository transactionRepository;
@@ -115,8 +123,28 @@ public class AdminPaymentService {
                 refunded = refunded.add(amt);
             }
         }
-        return new CodReconciliation(storeId, from, to, payments.size(), collected, refunded,
-                byStatus);
+        Map<Long, Order> orders = ordersById(payments);
+        List<CodReconciliationRow> rows = new ArrayList<>();
+        java.util.Set<Long> orderIds = new java.util.HashSet<>();
+        BigDecimal expected = BigDecimal.ZERO;
+        for (Payment p : payments) {
+            Order o = orders.get(p.getOrderId());
+            orderIds.add(p.getOrderId());
+            BigDecimal orderTotal = o != null && o.getTotalAmount() != null
+                    ? o.getTotalAmount() : BigDecimal.ZERO;
+            // Cancelled/failed orders no longer expect collection.
+            if (o == null || (!"CANCELLED".equals(o.getStatus()) && !"FAILED".equals(o.getStatus()))) {
+                expected = expected.add(orderTotal);
+            }
+            rows.add(new CodReconciliationRow(p.getOrderId(),
+                    o != null ? o.getOrderNumber() : null,
+                    o != null ? o.getStatus() : null,
+                    orderTotal, p.getStatus(),
+                    p.getAmount() == null ? BigDecimal.ZERO : p.getAmount()));
+        }
+        BigDecimal pending = expected.subtract(collected).max(BigDecimal.ZERO);
+        return new CodReconciliation(storeId, from, to, orderIds.size(), expected, collected,
+                pending, collected, refunded, byStatus, rows);
     }
 
     private Map<Long, Order> ordersById(List<Payment> payments) {

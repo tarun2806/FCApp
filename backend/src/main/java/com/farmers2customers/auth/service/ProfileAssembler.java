@@ -7,7 +7,9 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 import com.farmers2customers.auth.dto.UserProfileDto;
+import com.farmers2customers.store.repository.StoreRepository;
 import com.farmers2customers.store.repository.StoreUserRepository;
+import com.farmers2customers.store.service.OutletScopeService;
 import com.farmers2customers.user.entity.User;
 import com.farmers2customers.user.repository.UserRepository;
 import com.farmers2customers.user.service.UserAccount;
@@ -23,17 +25,19 @@ public class ProfileAssembler {
     private final UserAccountService userAccountService;
     private final UserRepository userRepository;
     private final StoreUserRepository storeUserRepository;
+    private final StoreRepository storeRepository;
 
     public ProfileAssembler(UserAccountService userAccountService, UserRepository userRepository,
-                            StoreUserRepository storeUserRepository) {
+                            StoreUserRepository storeUserRepository, StoreRepository storeRepository) {
         this.userAccountService = userAccountService;
         this.userRepository = userRepository;
         this.storeUserRepository = storeUserRepository;
+        this.storeRepository = storeRepository;
     }
 
     public UserProfileDto toProfile(UserAccount account) {
         return new UserProfileDto(account.id(), account.userType(), account.fullName(),
-                account.phone(), account.email(), account.roles(), storeIds(account.id()));
+                account.phone(), account.email(), account.roles(), storeIds(account.id(), account.roles()));
     }
 
     public UserProfileDto toProfile(Long userId) {
@@ -52,12 +56,18 @@ public class ProfileAssembler {
                 .collect(Collectors.toSet());
         return new UserProfileDto(user.getId(),
                 user.getUserType() == null ? null : user.getUserType().name(),
-                user.getFullName(), user.getPhone(), user.getEmail(), roles, storeIds(user.getId()));
+                user.getFullName(), user.getPhone(), user.getEmail(), roles, storeIds(user.getId(), roles));
     }
 
-    private List<Long> storeIds(Long userId) {
+    private List<Long> storeIds(Long userId, Set<String> roles) {
         if (userId == null) {
             return List.of();
+        }
+        // All-outlet roles (SUPER_ADMIN, BUSINESS_OWNER) implicitly see every outlet.
+        if (OutletScopeService.isAllOutlet(roles)) {
+            return storeRepository.findAllByOrderByNameAsc().stream()
+                    .map(s -> s.getId())
+                    .toList();
         }
         return storeUserRepository.findByUserId(userId).stream()
                 .map(su -> su.getStoreId())

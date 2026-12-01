@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { useAuth } from '../lib/auth.jsx';
@@ -22,7 +22,13 @@ export default function LoginPage() {
 
   const redirect = params.get('next') || '/';
 
-  if (isAuthed) { navigate(redirect, { replace: true }); return null; }
+  // Already signed in — leave via effect, not during render (navigate()
+  // in render triggers a React "Cannot update while rendering" warning).
+  useEffect(() => {
+    if (isAuthed) navigate(redirect, { replace: true });
+  }, [isAuthed, navigate, redirect]);
+
+  if (isAuthed) return null;
 
   const sendOtp = async (e) => {
     e.preventDefault();
