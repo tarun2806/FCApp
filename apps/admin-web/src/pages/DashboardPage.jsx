@@ -59,7 +59,7 @@ export default function DashboardPage() {
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <Card className="p-4">
+            <Card className="min-w-0 p-4">
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="text-sm font-semibold">Outlets</h2>
                 <Link to="/stores" className="text-xs text-brand hover:underline">Manage</Link>
@@ -120,7 +120,7 @@ export default function DashboardPage() {
               )}
             </Card>
 
-            <Card className="p-4">
+            <Card className="min-w-0 p-4">
               <h2 className="mb-3 text-sm font-semibold">Sales by outlet (7d)</h2>
               {!sales ? <Skeleton className="h-32" /> : (sales.byStore || []).length === 0 ? (
                 <EmptyState title="No sales in range" hint="Orders placed in the last 7 days will appear here." />
@@ -150,7 +150,7 @@ export default function DashboardPage() {
           </div>
 
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
-            <Card className="p-4">
+            <Card className="min-w-0 p-4">
               <h2 className="mb-3 text-sm font-semibold">Order status (7d)</h2>
               {!orders ? <Skeleton className="h-24" /> : (
                 <div className="flex flex-wrap gap-2">
@@ -161,7 +161,7 @@ export default function DashboardPage() {
                 </div>
               )}
             </Card>
-            <Card className="p-4">
+            <Card className="min-w-0 p-4">
               <h2 className="mb-3 text-sm font-semibold">Inventory snapshot</h2>
               {!inventory ? <Skeleton className="h-24" /> : (
                 <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">

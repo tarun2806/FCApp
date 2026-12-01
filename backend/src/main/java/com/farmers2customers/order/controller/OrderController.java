@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.farmers2customers.common.security.AppUserPrincipal;
 import com.farmers2customers.order.dto.OrderDetailDto;
+import com.farmers2customers.order.dto.OrderPlacedDto;
 import com.farmers2customers.order.dto.OrderSummaryDto;
 import com.farmers2customers.order.service.OrderService;
 
@@ -47,6 +48,12 @@ public class OrderController {
     public OrderDetailDto detail(@AuthenticationPrincipal AppUserPrincipal principal,
                                  @PathVariable String orderNumber) {
         return orderService.detail(principal.userId(), orderNumber);
+    }
+
+    @GetMapping("/{orderNumber}/payment")
+    public OrderPlacedDto.PaymentInfo payment(@AuthenticationPrincipal AppUserPrincipal principal,
+                                              @PathVariable String orderNumber) {
+        return orderService.paymentResume(principal.userId(), orderNumber);
     }
 
     @PostMapping("/{orderNumber}/cancel")

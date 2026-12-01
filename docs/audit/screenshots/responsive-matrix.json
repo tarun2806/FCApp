@@ -1,0 +1,195 @@
+{
+  "generatedAt": "2026-12-01T16:19:55.027Z",
+  "results": [
+    {
+      "app": "customer-web",
+      "page": "home",
+      "viewport": "320x640",
+      "file": "customer-home-320x640.png",
+      "clientWidth": 320,
+      "scrollWidth": 320,
+      "overflow": 0
+    },
+    {
+      "app": "customer-web",
+      "page": "home",
+      "viewport": "360x800",
+      "file": "customer-home-360x800.png",
+      "clientWidth": 360,
+      "scrollWidth": 360,
+      "overflow": 0
+    },
+    {
+      "app": "customer-web",
+      "page": "home",
+      "viewport": "375x812",
+      "file": "customer-home-375x812.png",
+      "clientWidth": 375,
+      "scrollWidth": 375,
+      "overflow": 0
+    },
+    {
+      "app": "customer-web",
+      "page": "home",
+      "viewport": "390x844",
+      "file": "customer-home-390x844.png",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "overflow": 0
+    },
+    {
+      "app": "customer-web",
+      "page": "home",
+      "viewport": "430x932",
+      "file": "customer-home-430x932.png",
+      "clientWidth": 430,
+      "scrollWidth": 430,
+      "overflow": 0
+    },
+    {
+      "app": "customer-web",
+      "page": "home",
+      "viewport": "768x1024",
+      "file": "customer-home-768x1024.png",
+      "clientWidth": 768,
+      "scrollWidth": 768,
+      "overflow": 0
+    },
+    {
+      "app": "customer-web",
+      "page": "home",
+      "viewport": "1024x768",
+      "file": "customer-home-1024x768.png",
+      "clientWidth": 1024,
+      "scrollWidth": 1024,
+      "overflow": 0
+    },
+    {
+      "app": "customer-web",
+      "page": "home",
+      "viewport": "1366x768",
+      "file": "customer-home-1366x768.png",
+      "clientWidth": 1366,
+      "scrollWidth": 1366,
+      "overflow": 0
+    },
+    {
+      "app": "customer-web",
+      "page": "home",
+      "viewport": "1440x900",
+      "file": "customer-home-1440x900.png",
+      "clientWidth": 1440,
+      "scrollWidth": 1440,
+      "overflow": 0
+    },
+    {
+      "app": "admin-web",
+      "page": "dashboard",
+      "viewport": "320x640",
+      "file": "admin-dashboard-320x640.png",
+      "clientWidth": 320,
+      "scrollWidth": 320,
+      "overflow": 0
+    },
+    {
+      "app": "admin-web",
+      "page": "dashboard",
+      "viewport": "360x800",
+      "file": "admin-dashboard-360x800.png",
+      "clientWidth": 360,
+      "scrollWidth": 360,
+      "overflow": 0
+    },
+    {
+      "app": "admin-web",
+      "page": "dashboard",
+      "viewport": "375x812",
+      "file": "admin-dashboard-375x812.png",
+      "clientWidth": 375,
+      "scrollWidth": 375,
+      "overflow": 0
+    },
+    {
+      "app": "admin-web",
+      "page": "dashboard",
+      "viewport": "390x844",
+      "file": "admin-dashboard-390x844.png",
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "overflow": 0
+    },
+    {
+      "app": "admin-web",
+      "page": "dashboard",
+      "viewport": "430x932",
+      "file": "admin-dashboard-430x932.png",
+      "clientWidth": 430,
+      "scrollWidth": 430,
+      "overflow": 0
+    },
+    {
+      "app": "admin-web",
+      "page": "dashboard",
+      "viewport": "768x1024",
+      "file": "admin-dashboard-768x1024.png",
+      "clientWidth": 768,
+      "scrollWidth": 768,
+      "overflow": 0
+    },
+    {
+      "app": "admin-web",
+      "page": "dashboard",
+      "viewport": "1024x768",
+      "file": "admin-dashboard-1024x768.png",
+      "clientWidth": 1024,
+      "scrollWidth": 1024,
+      "overflow": 0
+    },
+    {
+      "app": "admin-web",
+      "page": "dashboard",
+      "viewport": "1366x768",
+      "file": "admin-dashboard-1366x768.png",
+      "clientWidth": 1366,
+      "scrollWidth": 1366,
+      "overflow": 0
+    },
+    {
+      "app": "admin-web",
+      "page": "dashboard",
+      "viewport": "1440x900",
+      "file": "admin-dashboard-1440x900.png",
+      "clientWidth": 1440,
+      "scrollWidth": 1440,
+      "overflow": 0
+    },
+    {
+      "app": "admin-web",
+      "page": "products",
+      "viewport": "320x640",
+      "file": "admin-products-320x640.png",
+      "clientWidth": 320,
+      "scrollWidth": 320,
+      "overflow": 0
+    },
+    {
+      "app": "admin-web",
+      "page": "products",
+      "viewport": "768x1024",
+      "file": "admin-products-768x1024.png",
+      "clientWidth": 768,
+      "scrollWidth": 768,
+      "overflow": 0
+    },
+    {
+      "app": "admin-web",
+      "page": "products",
+      "viewport": "1440x900",
+      "file": "admin-products-1440x900.png",
+      "clientWidth": 1440,
+      "scrollWidth": 1440,
+      "overflow": 0
+    }
+  ],
+  "defects": []
+}

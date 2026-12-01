@@ -55,11 +55,12 @@ test.describe('authentication — API', () => {
     expect(ref.json.refreshToken).toBeTruthy();
 
     // Reusing the just-rotated token inside the grace window is a benign
-    // retry (aborted-response recovery) — it rotates again, no family revoke.
+    // retry (aborted-response recovery): the backend replays the committed
+    // successor instead of minting another token, and does not revoke the family.
     const stale = await post('/auth/refresh', { refreshToken: cust.refreshToken });
     expect(stale.status).toBe(200);
     expect(stale.json.refreshToken).toBeTruthy();
-    expect(stale.json.refreshToken).not.toBe(ref.json.refreshToken);
+    expect(stale.json.refreshToken).toBe(ref.json.refreshToken);
 
     // Logout the newest session — family revocation kills every token in it.
     const out = await post('/auth/logout', { refreshToken: stale.json.refreshToken }, { token: stale.json.accessToken });

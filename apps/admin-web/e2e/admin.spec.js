@@ -77,7 +77,7 @@ test.describe('authenticated shell', () => {
       if (vp.width < 1024) {
         await expect(menuBtn, `hamburger missing at ${vp.name}`).toBeVisible();
         await expect(sidebar, `sidebar visible at ${vp.name}`).toBeHidden();
-        await expect(page.getByText('Gross sales')).toBeVisible();
+        await expect(page.getByText('Gross sales').first()).toBeVisible();
         await expect(page.getByText('Stock alerts')).toBeVisible();
         // Outlet cards/tables render outlet names without horizontal overflow.
         await expect(page.getByRole('heading', { name: 'Outlets' })).toBeVisible();

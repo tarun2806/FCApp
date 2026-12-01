@@ -390,8 +390,8 @@ class PhaseTr1IntegrationTest {
 
     @Test
     void pincodeDiscovery_viaSavedAddress_andEmptyFreshState() throws Exception {
-        // fresh state: seeded outlets are DRAFT -> nothing serviceable by pincode
-        discover("{\"pincode\":\"560102\"}")
+        // seeded launch outlets are active but service other pincodes -> nothing for this one
+        discover("{\"pincode\":\"560777\"}")
                 .andExpect(jsonPath("$.serviceable").value(false));
 
         String admin = staffToken("SUPER_ADMIN");

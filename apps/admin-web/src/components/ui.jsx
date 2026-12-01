@@ -11,7 +11,7 @@ export function PageHeader({ title, subtitle, actions, children }) {
         {subtitle && <p className="mt-0.5 text-sm text-muted">{subtitle}</p>}
         {children}
       </div>
-      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+      {actions && <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 sm:shrink-0">{actions}</div>}
     </div>
   );
 }

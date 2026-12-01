@@ -7,7 +7,7 @@ import { useToast } from '../lib/toast.jsx';
 import { formatDateTime } from '../lib/format.js';
 import { Badge, Card, EmptyState, ErrorState, Field, inputCls, PageHeader, Pagination, Skeleton, statusTone } from '../components/ui.jsx';
 
-const STATUSES = ['', 'OPEN', 'IN_PROGRESS', 'WAITING_ON_CUSTOMER', 'RESOLVED', 'CLOSED'];
+const STATUSES = ['', 'OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'];
 
 export default function SupportPage() {
   const { id } = useParams();

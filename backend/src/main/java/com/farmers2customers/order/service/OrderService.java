@@ -21,6 +21,7 @@ import com.farmers2customers.common.error.ErrorCode;
 import com.farmers2customers.inventory.service.InventoryService;
 import com.farmers2customers.notification.service.NotificationService;
 import com.farmers2customers.order.dto.OrderDetailDto;
+import com.farmers2customers.order.dto.OrderPlacedDto;
 import com.farmers2customers.order.dto.OrderSummaryDto;
 import com.farmers2customers.order.entity.Order;
 import com.farmers2customers.order.entity.OrderItem;
@@ -103,6 +104,32 @@ public class OrderService {
     public OrderDetailDto detail(Long userId, String orderNumber) {
         Order o = ownedOrder(userId, orderNumber);
         return detailOf(o);
+    }
+
+    /** Resumable Razorpay checkout payload for the order owner; 404 when not payable online. */
+    public OrderPlacedDto.PaymentInfo paymentResume(Long userId, String orderNumber) {
+        Order o = ownedOrder(userId, orderNumber);
+        Payment p = paymentRepository.findFirstByOrderIdOrderByIdDesc(o.getId())
+                .orElseThrow(() -> ApiException.notFound(ErrorCode.NOT_FOUND, "No payment to resume"));
+        boolean resumable = "ONLINE".equals(p.getMethod()) && "RAZORPAY".equals(p.getProvider())
+                && ("INITIATED".equals(p.getStatus()) || "AUTHORIZED".equals(p.getStatus())
+                        || "FAILED".equals(p.getStatus()));
+        if (!resumable) {
+            throw ApiException.notFound(ErrorCode.NOT_FOUND, "No online payment to resume");
+        }
+        if (p.getProviderOrderId() == null) {
+            if (!"INITIATED".equals(p.getStatus()) && !"AUTHORIZED".equals(p.getStatus())) {
+                throw ApiException.notFound(ErrorCode.NOT_FOUND, "No online payment to resume");
+            }
+            paymentService.initializeGatewayOrder(p.getId());
+            p = paymentRepository.findById(p.getId()).orElseThrow();
+            if (p.getProviderOrderId() == null) {
+                throw ApiException.unavailable(ErrorCode.SERVICE_UNAVAILABLE,
+                        "Online payment is still being prepared. Try again shortly.");
+            }
+        }
+        return new OrderPlacedDto.PaymentInfo(p.getProviderOrderId(), p.getAmount(), p.getCurrency(),
+                paymentService.razorpayKeyId());
     }
 
     public OrderDetailDto cancel(Long userId, String orderNumber, String reason) {

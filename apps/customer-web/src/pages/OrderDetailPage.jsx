@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
 import { api } from '../lib/api.js';
+import RazorpayCheckout from '../components/RazorpayCheckout.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { ErrorCard, Skeleton } from '../components/ui.jsx';
 import { formatDateTime, money, ORDER_STATUS_LABELS, STATUS_STEPS, qty } from '../lib/format.js';
@@ -12,14 +13,22 @@ export default function OrderDetailPage() {
   const { orderNumber } = useParams();
   const toast = useToast();
   const [order, setOrder] = useState(null);
+  const [resumePayment, setResumePayment] = useState(null);
   const [state, setState] = useState('loading');
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
 
   const load = () => {
-    setState('loading'); setError(null);
+    setState('loading'); setError(null); setResumePayment(null);
     api(`/orders/${orderNumber}`)
-      .then((o) => { setOrder(o); setState('ready'); })
+      .then(async (o) => {
+        setOrder(o);
+        if (o.paymentMethod === 'ONLINE') {
+          try { setResumePayment(await api(`/orders/${orderNumber}/payment`)); }
+          catch { setResumePayment(null); }
+        }
+        setState('ready');
+      })
       .catch((e) => { setError(e); setState('error'); });
   };
   useEffect(load, [orderNumber]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -114,6 +123,10 @@ export default function OrderDetailPage() {
         <div className="rounded-md border border-line bg-white p-5 text-sm">
           <h2 className="font-semibold">Payment</h2>
           <p className="mt-2 text-ink-soft">{o.paymentMethod === 'COD' ? 'Cash on delivery' : o.paymentMethod}{o.paymentStatus ? ` · ${o.paymentStatus}` : ''}</p>
+          {resumePayment?.razorpayOrderId && (
+            <RazorpayCheckout orderNumber={orderNumber} payment={resumePayment} autoOpen={false}
+              onVerified={load} onCancel={() => {}} />
+          )}
         </div>
       </section>
 

@@ -236,6 +236,29 @@ class PhaseConcurrencyIntegrationTest {
     }
 
     @Test
+    void sequentialRefresh_oldTokenWithinGrace_replaysSameSuccessor() throws Exception {
+        String oldRefresh = loginTokens();
+
+        MvcResult first = mvc.perform(post("/api/v1/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + oldRefresh + "\"}"))
+                .andExpect(status().isOk()).andReturn();
+        String firstSuccessor = objectMapper.readTree(first.getResponse().getContentAsString())
+                .get("refreshToken").asText();
+
+        MvcResult replay = mvc.perform(post("/api/v1/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + oldRefresh + "\"}"))
+                .andExpect(status().isOk()).andReturn();
+        String replayedSuccessor = objectMapper.readTree(replay.getResponse().getContentAsString())
+                .get("refreshToken").asText();
+
+        assertThat(replayedSuccessor)
+                .as("grace replay must return the committed successor, not mint another token")
+                .isEqualTo(firstSuccessor);
+    }
+
+    @Test
     void parallelCheckout_singleUnit_stock_neverOversells() throws Exception {
         Store s = activeStore("CC-S" + (++counter));
         long variantId = offerVariant(s, new BigDecimal("40"), BigDecimal.ONE);

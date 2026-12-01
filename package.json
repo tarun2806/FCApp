@@ -2,6 +2,14 @@
   "name": "farmers2customers",
   "private": true,
   "workspaces": ["apps/*"],
+  "overrides": {
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "dependencies": {
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
   "scripts": {
     "dev": "npm run dev --workspace apps/customer-web",
     "build": "npm run build --workspaces --if-present"

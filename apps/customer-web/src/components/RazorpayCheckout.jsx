@@ -28,14 +28,18 @@ function loadScript() {
  * Opens the Razorpay checkout for a pending online payment.
  * The pending payment payload is stashed in sessionStorage by CheckoutPage.
  */
-export default function RazorpayCheckout({ orderNumber, onVerified, onCancel }) {
+export default function RazorpayCheckout({ orderNumber, payment, autoOpen = true, onVerified, onCancel }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
   const started = useRef(false);
 
-  const pending = (() => {
-    try { return JSON.parse(sessionStorage.getItem('f2c.pendingPayment') || 'null'); } catch { return null; }
+  const pending = payment || (() => {
+    try {
+      const stored = JSON.parse(sessionStorage.getItem('f2c.pendingPayment') || 'null');
+      if (orderNumber && stored?.orderNumber && stored.orderNumber !== orderNumber) return null;
+      return stored;
+    } catch { return null; }
   })();
 
   const verify = async (payment) => {
@@ -84,7 +88,7 @@ export default function RazorpayCheckout({ orderNumber, onVerified, onCancel }) 
   };
 
   useEffect(() => {
-    if (started.current || !pending?.razorpayOrderId) return;
+    if (!autoOpen || started.current || !pending?.razorpayOrderId) return;
     started.current = true;
     setOpen(true);
     openCheckout();

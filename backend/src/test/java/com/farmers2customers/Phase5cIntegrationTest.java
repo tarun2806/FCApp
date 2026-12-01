@@ -193,7 +193,7 @@ class Phase5cIntegrationTest {
         String b = "Bearer " + admin;
 
         String storeBody = "{\"code\":\"TST-" + counter + "\",\"name\":\"Test Outlet\",\"city\":\"Bengaluru\","
-                + "\"state\":\"Karnataka\",\"latitude\":12.9352,\"longitude\":77.6245,"
+                + "\"state\":\"Karnataka\",\"latitude\":13.1000,\"longitude\":78.1000,"
                 + "\"deliveryRadiusKm\":10.0}";
         MvcResult created = mvc.perform(post("/api/v1/admin/stores").header(h, b)
                         .contentType(MediaType.APPLICATION_JSON).content(storeBody))
@@ -202,7 +202,7 @@ class Phase5cIntegrationTest {
 
         // still DRAFT + not accepting orders -> not discoverable
         mvc.perform(post("/api/v1/store-discovery").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"latitude\":12.9352,\"longitude\":77.6245}"))
+                        .content("{\"latitude\":13.1000,\"longitude\":78.1000}"))
                 .andExpect(jsonPath("$.serviceable").value(false));
 
         mvc.perform(put("/api/v1/admin/stores/" + storeId + "/status").header(h, b)
@@ -211,7 +211,7 @@ class Phase5cIntegrationTest {
                 .andExpect(status().isOk());
 
         mvc.perform(post("/api/v1/store-discovery").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"latitude\":12.9352,\"longitude\":77.6245}"))
+                        .content("{\"latitude\":13.1000,\"longitude\":78.1000}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.serviceable").value(true))
                 .andExpect(jsonPath("$.recommendedStoreId").value(storeId))
@@ -268,7 +268,7 @@ class Phase5cIntegrationTest {
         MvcResult store = mvc.perform(post("/api/v1/admin/stores").header(h, b)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"code\":\"CAT-" + counter + "\",\"name\":\"Cat Outlet\",\"city\":\"Bengaluru\","
-                                + "\"deliveryRadiusKm\":5.0}"))
+                                + "\"state\":\"Karnataka\",\"deliveryRadiusKm\":5.0}"))
                 .andExpect(status().isCreated()).andReturn();
         long storeId = objectMapper.readTree(store.getResponse().getContentAsString()).get("id").asLong();
         mvc.perform(put("/api/v1/admin/stores/" + storeId + "/status").header(h, b)

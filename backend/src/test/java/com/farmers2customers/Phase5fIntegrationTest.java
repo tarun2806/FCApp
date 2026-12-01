@@ -48,8 +48,10 @@ import com.farmers2customers.payment.repository.RefundRepository;
 import com.farmers2customers.payment.repository.WebhookEventRepository;
 import com.farmers2customers.store.entity.Store;
 import com.farmers2customers.store.entity.StoreSetting;
+import com.farmers2customers.store.entity.StoreUser;
 import com.farmers2customers.store.repository.StoreRepository;
 import com.farmers2customers.store.repository.StoreSettingRepository;
+import com.farmers2customers.store.repository.StoreUserRepository;
 import com.farmers2customers.user.service.UserAccountServiceImpl;
 
 import tools.jackson.databind.JsonNode;
@@ -82,6 +84,7 @@ class Phase5fIntegrationTest {
     @Autowired private ProductVariantRepository variantRepository;
     @Autowired private StoreRepository storeRepository;
     @Autowired private StoreSettingRepository settingRepository;
+    @Autowired private StoreUserRepository storeUserRepository;
     @Autowired private StoreProductRepository storeProductRepository;
     @Autowired private StoreProductPriceRepository priceRepository;
     @Autowired private StoreInventoryRepository inventoryRepository;
@@ -260,7 +263,8 @@ class Phase5fIntegrationTest {
     void razorpayVerify_badSignature_rejected_goodSignature_captures() throws Exception {
         JsonNode ctx = readyCart("+919700000102", new BigDecimal("50.00"), new BigDecimal("10"), 1);
         String token = ctx.get("token").asText();
-        placeCod(ctx, 1);
+        JsonNode placed = placeCod(ctx, 1);
+        String orderNumber = placed.get("orderNumber").asText();
         long orderId = orderIdOf(token);
 
         // simulate an ONLINE payment row for this order (checkout ONLINE needs live gateway)
@@ -269,6 +273,15 @@ class Phase5fIntegrationTest {
         payment.setProvider("RAZORPAY");
         payment.setProviderOrderId("order_test_" + orderId);
         paymentRepository.save(payment);
+
+        // owner can resume the pending online payment; another customer cannot
+        mvc.perform(get("/api/v1/orders/" + orderNumber + "/payment").header(H, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.razorpayOrderId").value("order_test_" + orderId))
+                .andExpect(jsonPath("$.keyId").value("test_key_id"));
+        mvc.perform(get("/api/v1/orders/" + orderNumber + "/payment")
+                        .header(H, "Bearer " + customerToken("+919700000103")))
+                .andExpect(status().isNotFound());
 
         String badSig = "tampered-signature-value";
         mvc.perform(post("/api/v1/payments/razorpay/verify").header(H, "Bearer " + token)
@@ -295,6 +308,10 @@ class Phase5fIntegrationTest {
                                 + "\",\"razorpayPaymentId\":\"pay_good_1\",\"razorpaySignature\":\"" + goodSig + "\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CAPTURED"));
+
+        // captured payments are no longer resumable
+        mvc.perform(get("/api/v1/orders/" + orderNumber + "/payment").header(H, "Bearer " + token))
+                .andExpect(status().isNotFound());
 
         // another customer's token cannot verify this payment (404)
         String other = customerToken("+919700000103");
@@ -358,10 +375,19 @@ class Phase5fIntegrationTest {
         paymentRepository.save(payment);
 
         String finance = staffToken("FINANCE_STAFF");
-        String idem = java.util.UUID.randomUUID().toString();
+        String owner = staffToken("BUSINESS_OWNER");
         String refundBody = "{\"amount\":40.00,\"reason\":\"partial refund\",\"channel\":\"UPI\"}";
-        MvcResult r = mvc.perform(post("/api/v1/admin/orders/" + orderId + "/refunds")
+
+        // finance can inspect payments but cannot execute refunds
+        mvc.perform(post("/api/v1/admin/orders/" + orderId + "/refunds")
                         .header(H, "Bearer " + finance)
+                        .header("Idempotency-Key", java.util.UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON).content(refundBody))
+                .andExpect(status().isForbidden());
+
+        String idem = java.util.UUID.randomUUID().toString();
+        MvcResult r = mvc.perform(post("/api/v1/admin/orders/" + orderId + "/refunds")
+                        .header(H, "Bearer " + owner)
                         .header("Idempotency-Key", idem)
                         .contentType(MediaType.APPLICATION_JSON).content(refundBody))
                 .andExpect(status().isCreated())
@@ -372,7 +398,7 @@ class Phase5fIntegrationTest {
 
         // idempotent replay → same refund
         mvc.perform(post("/api/v1/admin/orders/" + orderId + "/refunds")
-                        .header(H, "Bearer " + finance)
+                        .header(H, "Bearer " + owner)
                         .header("Idempotency-Key", idem)
                         .contentType(MediaType.APPLICATION_JSON).content(refundBody))
                 .andExpect(status().isCreated())
@@ -380,7 +406,7 @@ class Phase5fIntegrationTest {
 
         // over-refund rejected (order total 100+30 fee=130; 40 committed, try 200)
         mvc.perform(post("/api/v1/admin/orders/" + orderId + "/refunds")
-                        .header(H, "Bearer " + finance)
+                        .header(H, "Bearer " + owner)
                         .header("Idempotency-Key", java.util.UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"amount\":200.00,\"reason\":\"too much\",\"channel\":\"BANK\"}"))
@@ -489,6 +515,23 @@ class Phase5fIntegrationTest {
         // customer cannot book delivery
         mvc.perform(post("/api/v1/admin/stores/" + storeId + "/orders/" + orderId + "/delivery/quote")
                         .header(H, "Bearer " + token))
+                .andExpect(status().isForbidden());
+
+        // outlet-scoped staff assigned to a different store -> 403
+        String scopedEmail = "f6mgr" + (++counter) + "@test.local";
+        Store other = activeStore("DLV-" + counter);
+        userAccountService.createStaffUser(scopedEmail, passwordEncoder.encode("Passw0rd!"),
+                "Scoped", "ORDER_STAFF");
+        var scopedUser = userAccountService.findByEmail(scopedEmail).orElseThrow();
+        storeUserRepository.save(new StoreUser(other.getId(), scopedUser.id(), true));
+        MvcResult scopedLogin = mvc.perform(post("/api/v1/auth/staff/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + scopedEmail + "\",\"password\":\"Passw0rd!\"}"))
+                .andExpect(status().isOk()).andReturn();
+        String scoped = objectMapper.readTree(scopedLogin.getResponse().getContentAsString())
+                .get("accessToken").asText();
+        mvc.perform(post("/api/v1/admin/stores/" + storeId + "/orders/" + orderId + "/delivery/quote")
+                        .header(H, "Bearer " + scoped))
                 .andExpect(status().isForbidden());
     }
 

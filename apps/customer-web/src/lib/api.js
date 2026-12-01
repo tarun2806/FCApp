@@ -44,8 +44,9 @@ async function tryRefresh() {
       body: '{}',
     })
       .then(async (res) => {
-        if (!res.ok) return null;
-        const data = await res.json();
+        const text = await res.text().catch(() => '');
+        if (!res.ok || !text) return null;
+        const data = JSON.parse(text);
         accessToken = data.accessToken;
         return data;
       })

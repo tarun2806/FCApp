@@ -18,7 +18,7 @@ export default function PaymentsPage() {
   const [transactions, setTransactions] = useState(null);
   const [txPayment, setTxPayment] = useState(null);
   const [refundFor, setRefundFor] = useState(null);
-  const [refundForm, setRefundForm] = useState({ amount: '', reason: '', channel: 'ORIGINAL' });
+  const [refundForm, setRefundForm] = useState({ amount: '', reason: '', channel: 'GATEWAY' });
   const [busy, setBusy] = useState(false);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -61,7 +61,7 @@ export default function PaymentsPage() {
       });
       toast('Refund initiated');
       setRefundFor(null);
-      setRefundForm({ amount: '', reason: '', channel: 'ORIGINAL' });
+      setRefundForm({ amount: '', reason: '', channel: 'GATEWAY' });
       loadRefunds();
     } catch (err) { toastError(err.message); } finally { setBusy(false); }
   }
@@ -217,9 +217,10 @@ export default function PaymentsPage() {
           <Field label="Reason"><input required className={inputCls()} value={refundForm.reason} onChange={(e) => setRefundForm({ ...refundForm, reason: e.target.value })} /></Field>
           <Field label="Channel">
             <select className={inputCls()} value={refundForm.channel} onChange={(e) => setRefundForm({ ...refundForm, channel: e.target.value })}>
-              <option value="ORIGINAL">Original method</option>
-              <option value="WALLET">Wallet</option>
+              <option value="GATEWAY">Original payment method</option>
+              <option value="UPI">UPI</option>
               <option value="BANK">Bank transfer</option>
+              <option value="STORE_CREDIT">Store credit</option>
             </select>
           </Field>
           <div className="flex justify-end gap-2">

@@ -69,6 +69,7 @@ async function tryRefresh() {
       body: '{}',
     })
       .then(async (res) => {
+        const text = await res.text().catch(() => '');
         if (res.status === 429) {
           const retryAfter = Number(res.headers.get('Retry-After'));
           refreshBlockedUntil = Date.now()
@@ -81,8 +82,8 @@ async function tryRefresh() {
           if (res.status === 400 || res.status === 401 || res.status === 403) sessionDead = true;
           return null;
         }
-        const data = await res.json();
-        accessToken = data.accessToken;
+        const data = text ? JSON.parse(text) : null;
+        accessToken = data?.accessToken || null;
         expiredNotified = false;
         return data;
       })

@@ -4,6 +4,7 @@ import { useRoute } from '@react-navigation/native';
 
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { isRazorpayAvailable, openRazorpayCheckout } from '../lib/razorpay';
 import { COLORS, formatDateTime, money, ORDER_STATUS_LABELS, STATUS_STEPS, qty } from '../lib/format';
 import { Badge, Card, ErrorState, ListSkeleton, Muted, PrimaryButton, SecondaryButton } from '../components/ui';
 
@@ -12,14 +13,24 @@ const CANCELABLE = new Set(['PLACED', 'CONFIRMED', 'PREPARING']);
 export default function OrderDetailScreen() {
   const route = useRoute();
   const { orderNumber } = route.params || {};
-  const { isAuthed, ready } = useAuth();
+  const { isAuthed, ready, user } = useAuth();
   const [order, setOrder] = useState(null);
+  const [resumePayment, setResumePayment] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [paying, setPaying] = useState(false);
 
   const load = useCallback(() => {
-    setError(null);
-    api(`/orders/${orderNumber}`).then(setOrder).catch((e) => setError(e));
+    setError(null); setResumePayment(null);
+    api(`/orders/${orderNumber}`)
+      .then(async (o) => {
+        setOrder(o);
+        if (o.paymentMethod === 'ONLINE') {
+          try { setResumePayment(await api(`/orders/${orderNumber}/payment`)); }
+          catch { setResumePayment(null); }
+        }
+      })
+      .catch((e) => setError(e));
   }, [orderNumber]);
   useEffect(() => { if (ready && isAuthed) load(); }, [ready, isAuthed, load]);
 
@@ -38,6 +49,38 @@ export default function OrderDetailScreen() {
     { text: 'Keep order', style: 'cancel' },
     { text: 'Cancel order', style: 'destructive', onPress: () => act(`/orders/${orderNumber}/cancel`, {}, 'Cancellation requested') },
   ]);
+
+  const payNow = async () => {
+    if (!resumePayment?.razorpayOrderId) return;
+    if (!isRazorpayAvailable()) {
+      Alert.alert('Online payment unavailable', 'Razorpay needs a development/production build of the app (not Expo Go). Your order remains pending.');
+      return;
+    }
+    setPaying(true);
+    try {
+      const resp = await openRazorpayCheckout(resumePayment, {
+        name: user?.fullName, email: user?.email, phone: user?.phone,
+      });
+      try {
+        await api('/payments/razorpay/verify', {
+          method: 'POST',
+          body: {
+            razorpayOrderId: resp.razorpay_order_id || resumePayment.razorpayOrderId,
+            razorpayPaymentId: resp.razorpay_payment_id,
+            razorpaySignature: resp.razorpay_signature,
+          },
+        });
+        Alert.alert('Payment received', 'Your payment was confirmed.');
+      } catch (verifyErr) {
+        Alert.alert('Payment pending', verifyErr.message || 'We could not confirm your payment yet — it may still be processing.');
+      }
+      load();
+    } catch (e) {
+      if (e.code !== 'PAYMENT_CANCELLED') Alert.alert('Payment failed', e.message || 'Please try again.');
+    } finally {
+      setPaying(false);
+    }
+  };
 
   if (error) return <ErrorState message={error?.message} onRetry={load} />;
   if (!order) return <View style={{ padding: 16 }}><ListSkeleton height={80} /></View>;
@@ -103,6 +146,11 @@ export default function OrderDetailScreen() {
       <Card>
         <Text style={{ fontWeight: '700', color: COLORS.ink, marginBottom: 4 }}>Payment</Text>
         <Muted>{o.paymentMethod === 'COD' ? 'Cash on delivery' : o.paymentMethod}{o.paymentStatus ? ` · ${o.paymentStatus}` : ''}</Muted>
+        {resumePayment?.razorpayOrderId ? (
+          <View style={{ marginTop: 10 }}>
+            <PrimaryButton title={paying ? 'Opening payment…' : 'Complete payment'} onPress={payNow} loading={paying} />
+          </View>
+        ) : null}
       </Card>
 
       {(o.statusHistory || []).length > 0 && (

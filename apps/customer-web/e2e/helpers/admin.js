@@ -22,6 +22,18 @@ export async function adminApi() {
   return admin;
 }
 
+let categoryCache = null;
+async function categoryIdFor(a, slug) {
+  if (!categoryCache) {
+    const res = await a.get('/categories?all=true');
+    const list = res.json || [];
+    categoryCache = new Map(list.map((c) => [c.slug, c.id]));
+  }
+  const id = categoryCache.get(slug);
+  if (!id) throw new Error(`E2E category not found: ${slug}`);
+  return id;
+}
+
 // ---------- fixture seed ----------
 
 const STORES = {
@@ -127,7 +139,7 @@ export async function seedFixtures() {
 
   // P1: SHARED multi-variant, offered at both outlets, different prices.
   const tomato = await findOrCreateProduct(a, {
-    categoryId: 2, sku: 'E2E-TOMATO', name: 'E2E Tomato', description: 'E2E fixture',
+    categoryId: await categoryIdFor(a, 'vegetables'), sku: 'E2E-TOMATO', name: 'E2E Tomato', description: 'E2E fixture',
     baseUnit: 'KG', stockTracking: 'SHARED', active: true,
   });
   const tomatoV1 = await findOrCreateVariant(a, tomato, {
@@ -146,7 +158,7 @@ export async function seedFixtures() {
 
   // P2: PER_VARIANT product, both outlets.
   const rice = await findOrCreateProduct(a, {
-    categoryId: 4, sku: 'E2E-RICE', name: 'E2E Rice', description: 'E2E fixture',
+    categoryId: await categoryIdFor(a, 'masala-items'), sku: 'E2E-RICE', name: 'E2E Rice', description: 'E2E fixture',
     baseUnit: 'KG', stockTracking: 'PER_VARIANT', active: true,
   });
   const riceV1 = await findOrCreateVariant(a, rice, {
@@ -166,7 +178,7 @@ export async function seedFixtures() {
 
   // P3: low stock (SHARED pool of 2 kg -> 8x 250g units).
   const spinach = await findOrCreateProduct(a, {
-    categoryId: 2, sku: 'E2E-SPINACH', name: 'E2E Spinach', description: 'E2E fixture',
+    categoryId: await categoryIdFor(a, 'vegetables'), sku: 'E2E-SPINACH', name: 'E2E Spinach', description: 'E2E fixture',
     baseUnit: 'KG', stockTracking: 'SHARED', active: true,
   });
   const spinachV1 = await findOrCreateVariant(a, spinach, {
@@ -179,7 +191,7 @@ export async function seedFixtures() {
 
   // P4: out of stock but offered -> must remain visible as OUT_OF_STOCK.
   const broccoli = await findOrCreateProduct(a, {
-    categoryId: 2, sku: 'E2E-BROCCOLI', name: 'E2E Broccoli', description: 'E2E fixture',
+    categoryId: await categoryIdFor(a, 'vegetables'), sku: 'E2E-BROCCOLI', name: 'E2E Broccoli', description: 'E2E fixture',
     baseUnit: 'PIECE', stockTracking: 'SHARED', active: true,
   });
   const broccoliV1 = await findOrCreateVariant(a, broccoli, {
@@ -192,7 +204,7 @@ export async function seedFixtures() {
 
   // P5: offered only at outlet A (not B) -> appears in B's "unavailable" migration list.
   const mango = await findOrCreateProduct(a, {
-    categoryId: 1, sku: 'E2E-MANGO', name: 'E2E Mango', description: 'E2E fixture',
+    categoryId: await categoryIdFor(a, 'fruits'), sku: 'E2E-MANGO', name: 'E2E Mango', description: 'E2E fixture',
     baseUnit: 'KG', stockTracking: 'SHARED', active: true,
   });
   const mangoV1 = await findOrCreateVariant(a, mango, {
@@ -205,7 +217,7 @@ export async function seedFixtures() {
 
   // P6: inactive product -> must be excluded everywhere.
   const disabled = await findOrCreateProduct(a, {
-    categoryId: 2, sku: 'E2E-DISABLED', name: 'E2E Disabled', description: 'E2E fixture',
+    categoryId: await categoryIdFor(a, 'vegetables'), sku: 'E2E-DISABLED', name: 'E2E Disabled', description: 'E2E fixture',
     baseUnit: 'KG', stockTracking: 'SHARED', active: false,
   });
   manifest.products.disabled = { id: disabled };
