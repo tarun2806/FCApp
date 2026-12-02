@@ -65,16 +65,21 @@ export function refreshSession() {
 // Short-lived read cache for public catalogue GETs — lets browsing continue
 // offline. Cached data may be stale; checkout always revalidates server-side.
 const CACHEABLE_GET = /^\/(categories|stores\/\d+|products\/|store-discovery|brand)/;
-const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+// Mutable catalogue data (products, prices, stock, categories, outlets) gets a
+// short TTL so admin changes propagate quickly; truly static reads keep 24h.
+const MUTABLE_GET = /^\/(categories|stores\/\d+|products\/|store-discovery)/;
+const MUTABLE_TTL_MS = 15 * 60 * 1000;
+const STATIC_TTL_MS = 24 * 60 * 60 * 1000;
+function cacheTtl(path) { return MUTABLE_GET.test(path) ? MUTABLE_TTL_MS : STATIC_TTL_MS; }
 
 function cacheKey(url) { return 'f2c.catCache.' + url.pathname + url.search; }
 
-function readCache(key) {
+function readCache(key, ttlMs) {
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return null;
     const { data, ts } = JSON.parse(raw);
-    if (Date.now() - ts > CACHE_TTL_MS) return null;
+    if (Date.now() - ts > (ttlMs ?? STATIC_TTL_MS)) return null;
     return data;
   } catch { return null; }
 }
@@ -104,6 +109,7 @@ export async function api(path, { method = 'GET', body, params, auth = true, ide
 
   const cacheable = method === 'GET' && auth === false && !noCache && CACHEABLE_GET.test(path);
   const ckey = cacheable ? cacheKey(url) : null;
+  const cttl = cacheable ? cacheTtl(path) : null;
 
   let res;
   try {
@@ -115,7 +121,7 @@ export async function api(path, { method = 'GET', body, params, auth = true, ide
     });
   } catch (e) {
     if (ckey) {
-      const cached = readCache(ckey);
+      const cached = readCache(ckey, cttl);
       if (cached != null) {
         if (typeof cached === 'object') cached.__cachedAt = JSON.parse(localStorage.getItem(ckey)).ts;
         return cached;

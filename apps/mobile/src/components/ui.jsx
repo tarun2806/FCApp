@@ -96,6 +96,7 @@ export function ProductCard({ product, onPress, style }) {
       </View>
       <View style={styles.productCardBody}>
         <Text numberOfLines={2} style={styles.productCardName}>{product.name}</Text>
+        {product.nameKn ? <Text numberOfLines={1} style={styles.productCardUnit}>{product.nameKn}</Text> : null}
         <Text style={styles.productCardUnit}>{[first?.name, first?.unit].filter(Boolean).join(' · ')}</Text>
         <View style={styles.productCardRow}>
           <Text style={styles.productCardPrice}>{money(price)}</Text>

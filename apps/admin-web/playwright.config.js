@@ -2,8 +2,9 @@ import { defineConfig, devices } from '@playwright/test';
 
 /**
  * Admin-web e2e — covered primarily by the customer-web suite; this config
- * exists for standalone admin smoke runs. Requires backend on :18081 and
- * the admin dev/preview server (default :5174, preview :4174).
+ * is for standalone admin smoke runs. `npm run test:e2e` (scripts/e2e.sh)
+ * starts a disposable backend on :18082 and admin-web vite on :5298 and sets
+ * E2E_BASE_URL accordingly.
  */
 export default defineConfig({
   testDir: './e2e',

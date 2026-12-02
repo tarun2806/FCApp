@@ -26,6 +26,7 @@ export default function ProductDetailPage() {
   const [related, setRelated] = useState([]);
   const { add, adding } = useAddToCart();
   const [wishlisted, setWishlisted] = useState(false);
+  const [imgFailed, setImgFailed] = useState(false);
 
   const load = async () => {
     setState('loading'); setError(null);
@@ -93,7 +94,7 @@ export default function ProductDetailPage() {
   }
   if (state === 'error' || !product) return <ErrorCard error={error} onRetry={load} />;
 
-  const img = assetUrl(product.images?.[0]?.url || product.images?.[0]?.imageUrl);
+  const img = imgFailed ? null : assetUrl(product.images?.[0]?.url || product.images?.[0]?.imageUrl);
   const mrp = variant?.mrp;
   const price = variant?.unitPrice;
   const discount = mrp && price && Number(mrp) > Number(price) ? Math.round((1 - Number(price) / Number(mrp)) * 100) : null;
@@ -108,13 +109,14 @@ export default function ProductDetailPage() {
 
       <div className="grid gap-8 md:grid-cols-2">
         <div className="overflow-hidden rounded-lg border border-line bg-white">
-          {img ? <img src={img} alt={product.name} className="aspect-square w-full object-cover" />
+          {img ? <img src={img} alt={product.name} className="aspect-square w-full object-cover" onError={() => setImgFailed(true)} />
             : <div className="flex aspect-square items-center justify-center bg-gradient-to-br from-brand-soft via-canvas to-brand-soft/60 text-8xl" aria-hidden>🥬</div>}
         </div>
 
         <div className="flex flex-col gap-4">
           <div>
             <h1 className="text-2xl font-bold">{product.name}</h1>
+            {product.nameKn && <p className="mt-1 text-lg text-ink-soft" lang="kn">{product.nameKn}</p>}
             {product.description && <p className="mt-2 text-sm text-ink-soft">{product.description}</p>}
           </div>
 

@@ -120,6 +120,36 @@ function writeCache(key, data) {
   } catch { /* quota — skip */ }
 }
 
+// Targeted invalidation: after a successful mutation, drop only the cached
+// GET entries for the resource families the mutation can affect. Cache keys
+// are `f2c.adminCache.<path><query>`; unmatched mutations clear the whole
+// admin cache (still scoped to this app's own sessionStorage only).
+const CACHE_INVALIDATION = [
+  [/^\/admin\/products/, ['/admin/products', '/admin/stores', '/admin/analytics']],
+  [/^\/admin\/categories/, ['/admin/categories', '/admin/products', '/admin/stores', '/admin/analytics']],
+  [/^\/admin\/stores/, ['/admin/stores', '/admin/analytics']],
+  [/^\/admin\/coupons/, ['/admin/coupons', '/admin/analytics']],
+  [/^\/admin\/imports/, ['/admin/products', '/admin/stores', '/admin/analytics']],
+  [/^\/admin\/(settings|brand|staff|support|audit-logs|delivery-providers|payments|refunds|reconciliation)/,
+    ['/admin/settings', '/admin/brand', '/admin/staff', '/admin/support', '/admin/audit-logs', '/admin/delivery-providers', '/admin/payments', '/admin/refunds', '/admin/reconciliation']],
+];
+
+function invalidateAfterMutation(path) {
+  try {
+    const prefixes = (CACHE_INVALIDATION.find(([re]) => re.test(path)) || [null, null])[1];
+    const keys = [];
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const k = sessionStorage.key(i);
+      if (k && k.startsWith('f2c.adminCache.')) keys.push(k);
+    }
+    for (const k of keys) {
+      const rest = k.slice('f2c.adminCache.'.length);
+      const drop = prefixes ? prefixes.some((p) => rest.startsWith(p)) : true;
+      if (drop) sessionStorage.removeItem(k);
+    }
+  } catch { /* storage unavailable — TTL still bounds staleness */ }
+}
+
 /**
  * api(path, opts) — JSON client.
  * opts: method, body (object), params (object), auth (bool, default true), idemKey.
@@ -184,6 +214,7 @@ export async function api(path, { method = 'GET', body, params, auth = true, ide
     throw new ApiError(res.status, data?.code, data?.message || data?.detail || `HTTP ${res.status}`, data);
   }
   if (ckey && data != null) writeCache(ckey, data);
+  else if (!cacheable) invalidateAfterMutation(path);
   return data;
 }
 

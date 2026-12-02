@@ -32,7 +32,14 @@ class DatabaseSchemaMigrationTest {
     @Test
     void flywayAppliedAllMigrations() {
         assertThat(count("SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1"))
-                .isEqualTo(23);
+                .isEqualTo(24);
+    }
+
+    @Test
+    void productsTableHasOptionalKannadaName() {
+        assertThat(count("SELECT COUNT(*) FROM information_schema.columns "
+                + "WHERE table_schema = DATABASE() AND table_name = 'products' AND column_name = 'name_kn'"))
+                .isEqualTo(1);
     }
 
     @Test

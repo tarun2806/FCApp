@@ -1,9 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * E2E tests run against a dedicated disposable backend + database.
- * Point E2E_BASE_URL at the customer-web dev server and E2E_API_URL at the
- * backend under test (defaults match the local E2E environment on :5199/:18081).
+ * E2E tests run against a disposable backend + database created per run by
+ * `npm run test:e2e` (scripts/e2e.sh — see docs/development/e2e-testing-guide.md).
+ * The script sets E2E_BASE_URL (customer-web vite on :5199) and E2E_API_URL
+ * (backend on :18082); defaults below match that layout.
  */
 export default defineConfig({
   testDir: './e2e',

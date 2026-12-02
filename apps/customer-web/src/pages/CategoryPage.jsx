@@ -46,8 +46,8 @@ export default function CategoryPage() {
           </select>
           <select value={sort} onChange={(e) => setSort(e.target.value)} className="h-9 rounded-md border border-line bg-white px-2 text-sm">
             <option value="name">Name</option>
-            <option value="price_asc">Price ↑</option>
-            <option value="price_desc">Price ↓</option>
+            <option value="price,asc">Price ↑</option>
+            <option value="price,desc">Price ↓</option>
           </select>
         </div>
       </div>

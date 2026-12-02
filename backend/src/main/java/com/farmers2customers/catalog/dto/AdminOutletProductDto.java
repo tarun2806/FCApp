@@ -10,6 +10,7 @@ public record AdminOutletProductDto(
         String sku,
         String slug,
         String name,
+        String nameKn,
         Long categoryId,
         boolean productActive,
         boolean offered,

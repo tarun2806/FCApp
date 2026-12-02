@@ -148,6 +148,7 @@ public class CatalogAdminService {
         Product p = Product.create(in.sku(), uniqueProductSlug(in.name()), in.name(),
                 in.categoryId(), in.baseUnit());
         p.setTaxClassId(in.taxClassId());
+        if (in.nameKn() != null) p.setNameKn(in.nameKn().isBlank() ? null : in.nameKn().trim());
         p.setDescription(in.description());
         p.setCustomUnitLabel(in.customUnitLabel());
         p.setTrackByVariant("PER_VARIANT".equals(in.stockTracking()));
@@ -169,6 +170,7 @@ public class CatalogAdminService {
             p.setSku(in.sku());
         }
         p.setName(in.name());
+        if (in.nameKn() != null) p.setNameKn(in.nameKn().isBlank() ? null : in.nameKn().trim());
         p.setDescription(in.description());
         p.setBaseUnit(in.baseUnit());
         p.setCustomUnitLabel(in.customUnitLabel());

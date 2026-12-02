@@ -5,11 +5,42 @@ import { api } from './api';
 import { useAuth } from './auth';
 import { useCart } from './cart';
 
-/** Resolve a store id: explicit > saved location > discovery recommendation. */
-export async function resolveStoreId(locationStoreId) {
+/**
+ * Resolve a store id: explicit > saved location storeId > coordinate
+ * discovery > first ACTIVE outlet with a non-empty catalogue (display-only,
+ * never sets the delivery location). Mirrors customer-web browseOutlet.js.
+ */
+export async function resolveStoreId(locationStoreId, location) {
   if (locationStoreId) return locationStoreId;
-  const disc = await api('/store-discovery', { method: 'POST', auth: false, body: {} }).catch(() => null);
-  return disc?.recommendedStoreId || disc?.outlets?.[0]?.storeId || null;
+  if (location?.latitude != null && location?.longitude != null) {
+    try {
+      const disc = await api('/store-discovery', {
+        method: 'POST', auth: false, noCache: true,
+        body: { latitude: location.latitude, longitude: location.longitude },
+      });
+      if (disc?.serviceable) {
+        const outlet = (disc.outlets || []).find((o) => o.storeId === disc.recommendedStoreId) || disc.outlets?.[0];
+        const sid = outlet?.storeId ?? outlet?.id;
+        if (sid != null) return sid;
+      }
+    } catch { /* fall through to catalogue probe */ }
+  }
+  try {
+    const list = await api('/stores', { auth: false, noCache: true });
+    const arr = (Array.isArray(list) ? list : list?.content || [])
+      .filter((x) => x.status === 'ACTIVE' || x.status == null);
+    for (const s of arr.slice(0, 5)) {
+      const sid = s.id ?? s.storeId;
+      try {
+        const prods = await api(`/stores/${sid}/products`, { auth: false, params: { size: 1 }, noCache: true });
+        if ((prods?.totalElements ?? prods?.content?.length ?? 0) > 0) return sid;
+      } catch { /* try next outlet */ }
+    }
+    const first = arr[0];
+    return first ? (first.id ?? first.storeId) : null;
+  } catch {
+    return null;
+  }
 }
 
 export function useOutletProducts(params, enabled = true) {
@@ -26,7 +57,7 @@ export function useOutletProducts(params, enabled = true) {
     (async () => {
       setData((d) => ({ ...d, state: 'loading' }));
       try {
-        const sid = await resolveStoreId(storeId || location?.storeId);
+        const sid = await resolveStoreId(storeId || location?.storeId, location);
         if (!sid) { if (!cancelled) setData({ state: 'empty', products: [], total: 0, page: 0 }); return; }
         if (!cancelled) setStoreId(sid);
         const res = await api(`/stores/${sid}/products`, { auth: false, params: JSON.parse(key) });

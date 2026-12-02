@@ -6,7 +6,7 @@ import { COLORS } from '../lib/format';
 import { EmptyState, ErrorState, Muted, ProductCard, Skeleton } from '../components/ui';
 import { useAddToCart, useOutletProducts } from '../lib/products';
 
-const SORTS = [['name', 'Name'], ['price_asc', 'Price ↑'], ['price_desc', 'Price ↓']];
+const SORTS = [['name', 'Name'], ['price,asc', 'Price ↑'], ['price,desc', 'Price ↓']];
 const AVAILS = [['', 'All'], ['IN_STOCK', 'In stock'], ['LOW_STOCK', 'Low stock']];
 
 export default function CategoryProductsScreen({ navigation }) {

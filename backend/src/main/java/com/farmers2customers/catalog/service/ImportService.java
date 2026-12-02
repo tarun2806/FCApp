@@ -163,6 +163,7 @@ public class ImportService {
             row.put("row", i + 1);
             row.put("sku", col(cols, idx, "sku"));
             row.put("name", col(cols, idx, "name"));
+            row.put("nameKn", col(cols, idx, "name_kn") != null ? col(cols, idx, "name_kn") : col(cols, idx, "namekn"));
             row.put("categorySlug", col(cols, idx, "categoryslug"));
             row.put("baseUnit", col(cols, idx, "baseunit"));
             row.put("description", col(cols, idx, "description"));
@@ -213,7 +214,7 @@ public class ImportService {
         com.farmers2customers.catalog.dto.ProductInput in =
                 new com.farmers2customers.catalog.dto.ProductInput(
                         categoryIdFor((String) row.get("categorySlug")), null, sku,
-                        (String) row.get("name"), (String) row.get("description"),
+                        (String) row.get("name"), (String) row.get("nameKn"), (String) row.get("description"),
                         ((String) row.get("baseUnit") == null || ((String) row.get("baseUnit")).isBlank())
                                 ? "PIECE" : ((String) row.get("baseUnit")).toUpperCase(),
                         null, "SHARED", true);

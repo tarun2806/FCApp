@@ -24,7 +24,7 @@ export default function HomeScreen() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const sid = await resolveStoreId(location?.storeId);
+      const sid = await resolveStoreId(location?.storeId, location);
       if (!sid) { setProducts([]); return; }
       setStoreId(sid);
       const [cats, prods] = await Promise.all([

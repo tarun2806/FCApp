@@ -62,7 +62,7 @@ export default function HomePage() {
         setStoreId(sid); setStoreName(sname); setDeliveryOutlet(isDelivery);
         const [cats, prods] = await Promise.all([
           api('/categories', { auth: false }).catch(() => ({ content: [] })),
-          api(`/stores/${sid}/products`, { auth: false, params: { size: 20, sort: 'name', availability: 'IN_STOCK' } }),
+          api(`/stores/${sid}/products`, { auth: false, params: { size: 20, sort: 'name' } }),
         ]);
         if (cancelled) return;
         setCategories((cats.content || []).slice(0, 6));
@@ -73,7 +73,7 @@ export default function HomePage() {
         const railCats = (cats.content || []).slice(0, 3);
         const railData = await Promise.all(railCats.map(async (c) => {
           try {
-            const r = await api(`/stores/${sid}/products`, { auth: false, params: { categoryId: c.id, size: 10, sort: 'name', availability: 'IN_STOCK' } });
+            const r = await api(`/stores/${sid}/products`, { auth: false, params: { categoryId: c.id, size: 10, sort: 'name' } });
             return { ...c, items: r.content || [] };
           } catch { return { ...c, items: [] }; }
         }));

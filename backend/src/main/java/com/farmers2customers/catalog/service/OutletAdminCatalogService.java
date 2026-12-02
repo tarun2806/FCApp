@@ -68,7 +68,7 @@ public class OutletAdminCatalogService {
                     .map(sp -> variantStock(storeId, p, sp.getVariantId()))
                     .toList();
             StoreProduct first = e.getValue().get(0);
-            dtos.add(new AdminOutletProductDto(p.getId(), p.getSku(), p.getSlug(), p.getName(),
+            dtos.add(new AdminOutletProductDto(p.getId(), p.getSku(), p.getSlug(), p.getName(), p.getNameKn(),
                     p.getCategoryId(), p.isActive(), first.isOffered(),
                     deriveStatus(p.isActive(), first, variants), variants));
         }

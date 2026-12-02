@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { useCart } from '../lib/cart.jsx';
@@ -47,12 +48,14 @@ export function ProductCard({ product, onAdd, adding }) {
   const out = !canAdd(status);
   const unitLabel = variantLabel(first?.name, first?.unit);
   const cartQty = cart?.items?.find((i) => String(i.variantId) === String(first?.variantId))?.quantity || 0;
+  const [imgFailed, setImgFailed] = useState(false);
 
   return (
     <div className={`group flex flex-col overflow-hidden rounded-md border border-line bg-white shadow-card ${out ? 'opacity-80' : ''}`}>
       <Link to={`/p/${product.slug}?storeId=${product.storeId ?? ''}`} className="relative block aspect-square overflow-hidden bg-gradient-to-br from-brand-soft via-canvas to-brand-soft/60">
-        {product.imageUrl ? (
-          <img src={assetUrl(product.imageUrl)} alt={product.name} className="h-full w-full object-cover" loading="lazy" decoding="async" />
+        {product.imageUrl && !imgFailed ? (
+          <img src={assetUrl(product.imageUrl)} alt={product.name} className="h-full w-full object-cover" loading="lazy" decoding="async"
+            onError={() => setImgFailed(true)} />
         ) : (
           <div className="flex h-full items-center justify-center text-6xl" aria-hidden>🥬</div>
         )}
@@ -62,6 +65,7 @@ export function ProductCard({ product, onAdd, adding }) {
         <Link to={`/p/${product.slug}?storeId=${product.storeId ?? ''}`} className="line-clamp-2 text-sm font-semibold leading-snug hover:text-brand">
           {product.name}
         </Link>
+        {product.nameKn && <p className="text-xs text-muted" lang="kn">{product.nameKn}</p>}
         <p className="text-xs text-muted">{unitLabel}</p>
         <div className="mt-auto flex items-end justify-between gap-2 pt-1">
           <div>

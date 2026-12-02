@@ -29,7 +29,7 @@ export default function ProductScreen({ navigation }) {
   const load = async () => {
     setState('loading'); setError(null);
     try {
-      const sid = await resolveStoreId(storeId);
+      const sid = await resolveStoreId(storeId, location);
       if (!sid) { setState('error'); setError(new Error('No outlet serves your location. Set your location first.')); return; }
       const p = await api(`/products/${slug}`, { auth: false, params: { storeId: sid } });
       setProduct(p);
@@ -96,6 +96,7 @@ export default function ProductScreen({ navigation }) {
           : <View style={[styles.img, styles.imgPlaceholder]}><Text style={{ fontSize: 64 }}>🥬</Text></View>}
 
         <Text style={styles.name}>{product.name}</Text>
+        {product.nameKn ? <Text style={styles.nameKn}>{product.nameKn}</Text> : null}
         {!!product.description && <Muted style={{ marginTop: 4 }}>{product.description}</Muted>}
 
         {product.variants?.length > 1 && (
@@ -185,6 +186,7 @@ const styles = StyleSheet.create({
   img: { width: '100%', aspectRatio: 1, borderRadius: 14, backgroundColor: COLORS.neutralSoft },
   imgPlaceholder: { alignItems: 'center', justifyContent: 'center' },
   name: { fontSize: 22, fontWeight: '800', color: COLORS.ink, marginTop: 14 },
+  nameKn: { fontSize: 17, color: COLORS.muted, marginTop: 4 },
   label: { fontSize: 13, fontWeight: '600', color: COLORS.inkSoft, marginBottom: 8 },
   variantRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   variantPill: { borderWidth: 1, borderColor: COLORS.line, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: '#fff' },

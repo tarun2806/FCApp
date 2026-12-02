@@ -7,6 +7,7 @@ public record ProductDetailDto(
         Long id,
         String slug,
         String name,
+        String nameKn,
         String description,
         CategoryDto category,
         java.util.List<java.util.Map<String, Object>> images,

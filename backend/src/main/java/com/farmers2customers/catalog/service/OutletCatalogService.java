@@ -256,7 +256,7 @@ public class OutletCatalogService {
                 .map(v -> new OutletProductDto.VariantAvailability(v.variantId(), v.name(), v.unit(),
                         v.unitPrice(), v.mrp(), v.status(), v.availableQty()))
                 .toList();
-        return new OutletProductDto(p.getId(), p.getSlug(), p.getName(), p.getCategoryId(), imageUrl, vs);
+        return new OutletProductDto(p.getId(), p.getSlug(), p.getName(), p.getNameKn(), p.getCategoryId(), imageUrl, vs);
     }
 
     /**
@@ -314,6 +314,7 @@ public class OutletCatalogService {
         for (Product p : products) {
             if (categoryId != null && !categoryId.equals(p.getCategoryId())) continue;
             if (query != null && !p.getName().toLowerCase().contains(query)
+                    && (p.getNameKn() == null || !p.getNameKn().toLowerCase().contains(query))
                     && (p.getSku() == null || !p.getSku().toLowerCase().contains(query))) continue;
             List<VariantView> vs = views.getOrDefault(p.getId(), List.of());
             if (availability != null && vs.stream().noneMatch(v -> availability.equals(v.status()))) continue;
@@ -332,18 +333,24 @@ public class OutletCatalogService {
     }
 
     private java.util.Comparator<OutletProductDto> comparatorFor(String sort) {
-        if (sort == null) return Comparator.comparing(OutletProductDto::name);
-        String[] parts = sort.split(",");
-        String field = parts[0];
-        boolean desc = parts.length > 1 && "desc".equalsIgnoreCase(parts[1]);
-        java.util.Comparator<OutletProductDto> c = switch (field) {
-            case "name" -> Comparator.comparing(OutletProductDto::name, String.CASE_INSENSITIVE_ORDER);
-            case "price" -> Comparator.comparing(o -> o.variants().stream()
+        String field = "name";
+        boolean desc = false;
+        if (sort != null) {
+            String[] parts = sort.split(",");
+            field = parts[0];
+            desc = parts.length > 1 && "desc".equalsIgnoreCase(parts[1]);
+        }
+        if ("price".equals(field)) {
+            // Unpriced variants/products always sort last, in both directions.
+            java.util.Comparator<BigDecimal> ord = desc
+                    ? Comparator.nullsLast(Comparator.reverseOrder())
+                    : Comparator.nullsLast(Comparator.naturalOrder());
+            return Comparator.comparing(o -> o.variants().stream()
                     .map(OutletProductDto.VariantAvailability::unitPrice)
-                    .filter(java.util.Objects::nonNull).findFirst().orElse(null),
-                    Comparator.nullsLast(BigDecimal::compareTo));
-            default -> Comparator.comparing(OutletProductDto::name, String.CASE_INSENSITIVE_ORDER);
-        };
+                    .filter(java.util.Objects::nonNull).findFirst().orElse(null), ord);
+        }
+        java.util.Comparator<OutletProductDto> c =
+                Comparator.comparing(OutletProductDto::name, String.CASE_INSENSITIVE_ORDER);
         return desc ? c.reversed() : c;
     }
 
@@ -364,7 +371,7 @@ public class OutletCatalogService {
                 .map(v -> new ProductDetailDto.VariantDetail(v.variantId(), v.name(), v.unit(),
                         v.unitPrice(), v.mrp(), v.status(), v.availableQty()))
                 .toList();
-        return new ProductDetailDto(p.getId(), p.getSlug(), p.getName(), p.getDescription(), cat,
+        return new ProductDetailDto(p.getId(), p.getSlug(), p.getName(), p.getNameKn(), p.getDescription(), cat,
                 images, variants);
     }
 

@@ -58,7 +58,7 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.GET, "/api/v1/brand", "/api/v1/banners", "/api/v1/categories",
                             "/api/v1/products/**", "/api/v1/stores", "/api/v1/stores/*",
                             "/api/v1/stores/*/products", "/api/v1/stores/*/availability",
-                            "/api/v1/serviceability").permitAll()
+                            "/api/v1/serviceability", "/api/v1/environment").permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/v1/store-discovery").permitAll()
                     // product images are public catalogue assets; other /uploads
                     // content (import previews etc.) stays authenticated

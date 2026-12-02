@@ -31,7 +31,7 @@ public class S3ImageStorageService implements ImageStorageService {
 
     public S3ImageStorageService(@Value("${f2c.s3.bucket}") String bucket,
                                  @Value("${f2c.s3.region:ap-south-1}") String region,
-                                 @Value("${f2c.s3.cdn-base:}") String cdnBase) {
+                                 @Value("${f2c.s3.public-base-url:}") String cdnBase) {
         this.bucket = bucket;
         this.cdnBase = cdnBase == null ? "" : cdnBase;
         this.s3 = S3Client.builder().region(software.amazon.awssdk.regions.Region.of(region)).build();

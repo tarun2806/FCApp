@@ -6,8 +6,8 @@ import { Link } from 'react-router-dom';
 
 const SORTS = [
   ['name', 'Name'],
-  ['price_asc', 'Price: low to high'],
-  ['price_desc', 'Price: high to low'],
+  ['price,asc', 'Price: low to high'],
+  ['price,desc', 'Price: high to low'],
 ];
 
 export default function ProductsPage() {

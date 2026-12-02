@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { API_BASE_URL } from '../constants/config';
+import { API_BASE_URL, assertApiConfig } from '../constants/config';
 
 let accessToken = null;
 let refreshToken = null;
@@ -37,14 +37,18 @@ async function parseError(res) {
 // Short-lived read cache for public catalogue GETs — offline browsing.
 // Cached data may be stale; checkout always revalidates server-side.
 const CACHEABLE_GET = /^\/(categories|stores\/\d+|products\/|store-discovery|brand)/;
-const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+// Mutable catalogue data gets a shorter offline-cache window; static reads keep 24h.
+const MUTABLE_GET = /^\/(categories|stores\/\d+|products\/|store-discovery)/;
+const MUTABLE_TTL_MS = 15 * 60 * 1000;
+const STATIC_TTL_MS = 24 * 60 * 60 * 1000;
+function cacheTtl(path) { return MUTABLE_GET.test(path) ? MUTABLE_TTL_MS : STATIC_TTL_MS; }
 
-async function readCache(key) {
+async function readCache(key, ttlMs) {
   try {
     const raw = await AsyncStorage.getItem(key);
     if (!raw) return null;
     const { data, ts } = JSON.parse(raw);
-    return Date.now() - ts <= CACHE_TTL_MS ? { data, ts } : null;
+    return Date.now() - ts <= (ttlMs ?? STATIC_TTL_MS) ? { data, ts } : null;
   } catch { return null; }
 }
 
@@ -88,7 +92,8 @@ export function refreshSession() {
 /**
  * api(path, opts) — JSON client. opts: method, body, params, auth, idemKey.
  */
-export async function api(path, { method = 'GET', body, params, auth = true, idemKey } = {}) {
+export async function api(path, { method = 'GET', body, params, auth = true, idemKey, noCache } = {}) {
+  assertApiConfig();
   const qs = params
     ? '?' + Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')
         .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`).join('&')
@@ -102,15 +107,16 @@ export async function api(path, { method = 'GET', body, params, auth = true, ide
     method, headers, body: body !== undefined ? JSON.stringify(body) : undefined,
   });
 
-  const cacheable = method === 'GET' && !auth && CACHEABLE_GET.test(path);
+  const cacheable = method === 'GET' && !auth && !noCache && CACHEABLE_GET.test(path);
   const ckey = cacheable ? `f2c.catCache.${path}${qs}` : null;
+  const cttl = cacheable ? cacheTtl(path) : null;
 
   let res;
   try {
     res = await doFetch();
   } catch (e) {
     if (ckey) {
-      const hit = await readCache(ckey);
+      const hit = await readCache(ckey, cttl);
       if (hit) {
         if (hit.data && typeof hit.data === 'object') hit.data.__cachedAt = hit.ts;
         return hit.data;

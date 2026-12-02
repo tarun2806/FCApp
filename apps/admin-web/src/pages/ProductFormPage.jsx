@@ -14,7 +14,7 @@ const TRACKING = [
 ];
 
 const EMPTY = {
-  categoryId: '', sku: '', name: '', description: '', baseUnit: 'PIECE',
+  categoryId: '', sku: '', name: '', nameKn: '', description: '', baseUnit: 'PIECE',
   customUnitLabel: '', stockTracking: 'PER_VARIANT', active: true,
 };
 
@@ -39,7 +39,7 @@ export default function ProductFormPage() {
       api(`/admin/products/${id}`).then((d) => {
         const p = d.product;
         setForm({
-          categoryId: p.categoryId, sku: p.sku, name: p.name, description: p.description || '',
+          categoryId: p.categoryId, sku: p.sku, name: p.name, nameKn: p.nameKn || '', description: p.description || '',
           baseUnit: p.baseUnit, customUnitLabel: p.customUnitLabel || '',
           stockTracking: p.trackByVariant ? 'PER_VARIANT' : 'SHARED', active: p.active,
         });
@@ -64,6 +64,7 @@ export default function ProductFormPage() {
       categoryId: Number(form.categoryId),
       sku: form.sku.trim(),
       name: form.name.trim(),
+      nameKn: form.nameKn.trim() || null,
       description: form.description || null,
       baseUnit: form.baseUnit,
       customUnitLabel: form.customUnitLabel || null,
@@ -147,6 +148,7 @@ export default function ProductFormPage() {
         <Card className="p-5 lg:col-span-2">
           <form onSubmit={save} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="Name" className="col-span-full"><input required className={inputCls()} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+            <Field label="ಕನ್ನಡ ಹೆಸರು" hint="Optional — shown to customers alongside the English name"><input className={inputCls()} value={form.nameKn} onChange={(e) => setForm({ ...form, nameKn: e.target.value })} /></Field>
             <Field label="SKU"><input required className={inputCls()} value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value.toUpperCase() })} /></Field>
             <Field label="Category">
               <select required className={inputCls()} value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}>

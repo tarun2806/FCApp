@@ -7,8 +7,9 @@ React 19 + Vite + React Router 7 + Tailwind 4 storefront for Farmers2Customers.
 - Dev: `npm run dev` (port 5173)
 - Build: `npm run build`
 - Unit tests: `npm test` (vitest + jsdom, `tests/unit/`)
-- E2E: `npx playwright test` — requires backend on :18081 and preview on :5199
-  (see `.github/workflows/customer-web-e2e.yml` for the canonical env)
+- E2E: `npm run test:e2e` from repo root — `scripts/e2e.sh` spins up a
+  disposable MySQL container + backend (:18082) + vite (:5199), runs
+  Playwright, tears down. See `docs/development/e2e-testing-guide.md`.
 
 ## Conventions
 

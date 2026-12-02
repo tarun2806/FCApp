@@ -42,10 +42,26 @@ public class PublicCatalogController {
 
     private final CatalogAdminService catalogAdmin;
     private final OutletCatalogService outletCatalog;
+    private final org.springframework.core.env.Environment springEnv;
+    private final String envLabel;
 
-    public PublicCatalogController(CatalogAdminService catalogAdmin, OutletCatalogService outletCatalog) {
+    public PublicCatalogController(CatalogAdminService catalogAdmin, OutletCatalogService outletCatalog,
+                                   org.springframework.core.env.Environment springEnv,
+                                   @org.springframework.beans.factory.annotation.Value("${f2c.env-label:dev}") String envLabel) {
         this.catalogAdmin = catalogAdmin;
         this.outletCatalog = outletCatalog;
+        this.springEnv = springEnv;
+        this.envLabel = envLabel;
+    }
+
+    /**
+     * Non-sensitive environment identity so tooling (E2E fixture seeding) can
+     * prove it is talking to a disposable backend, not just a familiar port.
+     * Exposes only the label and active Spring profiles — no DB details.
+     */
+    @GetMapping("/environment")
+    public Map<String, Object> environment() {
+        return Map.of("env", envLabel, "profiles", String.join(",", springEnv.getActiveProfiles()));
     }
 
     @GetMapping("/categories")

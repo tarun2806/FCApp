@@ -125,11 +125,13 @@ test.describe('authenticated shell', () => {
     await page.waitForTimeout(800);
     expect(await overflow(page), 'products overflow').toBeLessThanOrEqual(1);
     // Product form via in-app link.
-    await page.getByRole('link', { name: 'New product' }).click();
+    // Header and empty-state both render a "New product" CTA when the
+    // catalogue is empty — either is a valid navigation target.
+    await page.getByRole('link', { name: 'New product' }).first().click();
     await expect(page).toHaveURL(/\/products\/new/);
     await page.waitForTimeout(500);
     expect(await overflow(page), 'product form overflow').toBeLessThanOrEqual(1);
-    await expect(page.getByLabel('Name')).toBeVisible();
+    await expect(page.getByLabel('Name', { exact: true })).toBeVisible();
   });
 
   test('logout returns to login', async ({ page }) => {

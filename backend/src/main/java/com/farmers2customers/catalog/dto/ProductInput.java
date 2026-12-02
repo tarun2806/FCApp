@@ -8,6 +8,7 @@ public record ProductInput(
         Long taxClassId,
         @NotBlank String sku,
         @NotBlank String name,
+        String nameKn,
         String description,
         @NotBlank String baseUnit,
         String customUnitLabel,

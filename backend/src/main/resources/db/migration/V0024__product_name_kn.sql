@@ -1,0 +1,1 @@
+ALTER TABLE products ADD COLUMN name_kn VARCHAR(255) NULL AFTER name;

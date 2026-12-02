@@ -1,5 +1,5 @@
 import { call, expectOk, post, put, get } from './api.js';
-import { ADMIN_EMAIL, ADMIN_PASSWORD } from './env.js';
+import { ADMIN_EMAIL, ADMIN_PASSWORD, API, assertDisposableTarget } from './env.js';
 
 let cachedToken = null;
 
@@ -126,6 +126,7 @@ async function findOrCreateCoupon(a, input) {
  * Idempotent fixture seed. Returns the manifest consumed by tests.
  */
 export async function seedFixtures() {
+  await assertDisposableTarget();
   const a = await adminApi();
 
   await ensureStoreStatus(a, STORES.A, 'ACTIVE');

@@ -8,6 +8,7 @@ public record OutletProductDto(
         Long productId,
         String slug,
         String name,
+        String nameKn,
         Long categoryId,
         String imageUrl,
         List<VariantAvailability> variants) {

@@ -36,6 +36,10 @@ public class Product {
     @Column(nullable = false, length = 200)
     private String name;
 
+    /** Kannada display name — optional, source-data only (never machine-guessed). */
+    @Column(name = "name_kn", length = 255)
+    private String nameKn;
+
     @Column(columnDefinition = "TEXT")
     private String description;
 
@@ -91,6 +95,8 @@ public class Product {
     public String getSlug() { return slug; }
     public String getName() { return name; }
     public void setName(String v) { name = v; }
+    public String getNameKn() { return nameKn; }
+    public void setNameKn(String v) { nameKn = v; }
     public String getDescription() { return description; }
     public void setDescription(String v) { description = v; }
     public String getBaseUnit() { return baseUnit; }
