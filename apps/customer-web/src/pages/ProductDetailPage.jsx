@@ -8,12 +8,12 @@ import { useToast } from '../lib/toast.jsx';
 import { AvailabilityBadge, canAdd, Skeleton, Stepper, ErrorCard } from '../components/ui.jsx';
 import { assetUrl, money, qty, variantLabel } from '../lib/format.js';
 import { useAddToCart } from '../lib/products.js';
-import { discoverStore, firstActiveStore } from '../lib/browseOutlet.js';
+import { resolveBrowseOutlet, locationSyncPatch, firstActiveStore } from '../lib/browseOutlet.js';
 
 export default function ProductDetailPage() {
   const { slug } = useParams();
   const [params] = useSearchParams();
-  const { location, isAuthed } = useAuth();
+  const { location, setLocation, isAuthed } = useAuth();
   const { cart } = useCart();
   const toast = useToast();
   const storeId = Number(params.get('storeId')) || cart?.storeId || location?.storeId || null;
@@ -31,10 +31,18 @@ export default function ProductDetailPage() {
   const load = async () => {
     setState('loading'); setError(null);
     try {
-      let sid = storeId;
+      // Explicit outlet (URL param / cart) wins; the saved location's
+      // storeId is only a hint and is re-resolved against live discovery.
+      let sid = Number(params.get('storeId')) || cart?.storeId || null;
+      if (!sid && location) {
+        // Saved storeId is only a hint — re-resolve against live discovery.
+        const { pick, res } = await resolveBrowseOutlet(location);
+        const patch = locationSyncPatch(location, res, pick);
+        if (patch) setLocation({ ...location, ...patch });
+        sid = pick?.storeId || null;
+      }
       if (!sid) {
-        sid = (await discoverStore(location))?.storeId
-          || (await firstActiveStore())?.storeId || null;
+        sid = (await firstActiveStore())?.storeId || null;
       }
       if (!sid) { setState('error'); setError(new Error('No outlet is currently available. Set your location first.')); return; }
       const p = await api(`/products/${slug}`, { auth: false, params: { storeId: sid } });

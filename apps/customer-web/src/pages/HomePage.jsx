@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { api } from '../lib/api.js';
-import { discoverStore, firstActiveStore } from '../lib/browseOutlet.js';
+import { resolveBrowseOutlet, locationSyncPatch, firstActiveStore } from '../lib/browseOutlet.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useCart } from '../lib/cart.jsx';
 import { useToast } from '../lib/toast.jsx';
@@ -39,19 +39,27 @@ export default function HomePage() {
     let cancelled = false;
     (async () => {
       try {
-        let sid = location?.storeId;
-        let sname = location?.outletName;
-        let isDelivery = !!sid;
-        if (!sid) {
-          // Coordinate-based discovery only — store-discovery rejects
-          // empty bodies (exactly-one-source rule).
-          const disc = await discoverStore(location);
-          sid = disc?.storeId || null;
-          sname = disc?.name || null;
-          if (sid) {
+        let sid = null;
+        let sname = null;
+        let isDelivery = false;
+        if (location) {
+          // Re-resolve against live discovery on every visit — a saved
+          // storeId is only a hint and may be stale (coverage/status changes).
+          const { pick, res } = await resolveBrowseOutlet(location);
+          const patch = locationSyncPatch(location, res, pick);
+          if (patch) setLocation({ ...location, ...patch });
+          if (pick) {
+            sid = pick.storeId;
+            sname = pick.name || location.outletName;
             isDelivery = true;
-            if (!location) setLocation({ storeId: sid, outletName: sname, label: sname });
+          } else if (res != null) {
+            // Discovery ran and nothing serves this location — honest empty
+            // state instead of silently browsing an unrelated outlet.
+            setState('empty');
+            return;
           }
+          // res == null && !pick: saved location has no usable discovery
+          // source — fall through to the browse-only outlet below.
         }
         if (!sid) {
           // No location at all: browse the first ACTIVE outlet's catalogue.

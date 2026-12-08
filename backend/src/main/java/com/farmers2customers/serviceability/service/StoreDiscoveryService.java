@@ -81,13 +81,13 @@ public class StoreDiscoveryService {
             String blocked = blockedReason(s);
             if (blocked != null) {
                 unavailable.add(new StoreDiscoveryResponse.UnavailableOutlet(s.getId(), s.getCode(),
-                        s.getName(), s.getArea(), blocked));
+                        s.getName(), s.getArea(), cov.distance(), blocked));
                 continue;
             }
             Boolean openNow = storeManagementService.openNow(s.getId());
             if (Boolean.FALSE.equals(openNow)) {
                 unavailable.add(new StoreDiscoveryResponse.UnavailableOutlet(s.getId(), s.getCode(),
-                        s.getName(), s.getArea(), "Outlet is currently closed"));
+                        s.getName(), s.getArea(), cov.distance(), "Outlet is currently closed"));
                 continue; // explicitly closed now — not eligible
             }
 

@@ -59,14 +59,16 @@ export default function LocationSheet({ open, onClose }) {
 
   if (!open) return null;
 
-  const applyDiscovery = async (res, { addressId = null, latitude = null, longitude = null, label = null } = {}) => {
+  const applyDiscovery = async (res, { addressId = null, latitude = null, longitude = null, label = null, pincode = null } = {}) => {
     if (res.serviceable && res.recommendedStoreId) {
       const outlet = res.outlets.find((o) => o.storeId === res.recommendedStoreId) || res.outlets[0];
       if (addressId) setAddressId?.(addressId);
       setLocation({
         storeId: outlet.storeId, outletName: outlet.name,
         label: label || outlet.area || outlet.name, addressId,
-        latitude, longitude,
+        latitude: latitude ?? res.location?.latitude ?? null,
+        longitude: longitude ?? res.location?.longitude ?? null,
+        pincode,
       });
       await refreshContext();
       toast.toast(`Delivering from ${outlet.name}`);
@@ -108,7 +110,11 @@ export default function LocationSheet({ open, onClose }) {
     try {
       const res = await api('/store-discovery', { method: 'POST', auth: true, body: { addressId: addr.id } });
       const summary = [addr.area, addr.city, addr.pincode].filter(Boolean).join(', ');
-      await applyDiscovery(res, { addressId: addr.id, label: summary || addr.label });
+      await applyDiscovery(res, {
+        addressId: addr.id, label: summary || addr.label,
+        latitude: res.location?.latitude ?? null, longitude: res.location?.longitude ?? null,
+        pincode: addr.pincode || null,
+      });
     } catch (e) { setError(e.message || 'Could not check this address.'); }
     finally { setBusy(false); }
   };

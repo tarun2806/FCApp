@@ -18,6 +18,7 @@ public record StoreDiscoveryResponse(
             String code,
             String name,
             String area,
+            BigDecimal distanceKm,
             String reason) {}
 
     public record Outlet(

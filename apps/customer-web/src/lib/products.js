@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
 
 import { api } from './api.js';
-import { discoverStore, firstActiveStore } from './browseOutlet.js';
+import { resolveBrowseOutlet, locationSyncPatch, firstActiveStore } from './browseOutlet.js';
 import { useAuth } from './auth.jsx';
 import { useCart } from './cart.jsx';
 import { useToast } from './toast.jsx';
 
 /** Paged outlet product listing with store resolution (explicit > saved > discovery). */
 export function useOutletProducts(params, enabled = true) {
-  const { location } = useAuth();
+  const { location, setLocation } = useAuth();
   const [storeId, setStoreId] = useState(location?.storeId || null);
   const [data, setData] = useState({ state: 'loading', products: [], total: 0, page: 0 });
   const [error, setError] = useState(null);
@@ -20,10 +20,17 @@ export function useOutletProducts(params, enabled = true) {
     (async () => {
       setData((d) => ({ ...d, state: 'loading' }));
       try {
-        let sid = params.storeId || storeId || location?.storeId;
+        let sid = params.storeId || null;
+        if (!sid && location) {
+          // Re-resolve the serving outlet on every load — a saved storeId is
+          // only a hint and may be stale after admin status/coverage changes.
+          const { pick, res } = await resolveBrowseOutlet(location);
+          const patch = locationSyncPatch(location, res, pick);
+          if (patch) setLocation({ ...location, ...patch });
+          sid = pick?.storeId || null;
+        }
         if (!sid) {
-          const disc = await discoverStore(location);
-          sid = disc?.storeId || (await firstActiveStore())?.storeId || null;
+          sid = (await firstActiveStore())?.storeId || null;
         }
         if (!sid) { if (!cancelled) setData({ state: 'empty', products: [], total: 0, page: 0 }); return; }
         if (!cancelled) setStoreId(sid);

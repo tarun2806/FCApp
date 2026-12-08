@@ -18,6 +18,7 @@ export default function LocationPage() {
   const [locating, setLocating] = useState(false);
   const [discovering, setDiscovering] = useState(false);
   const [result, setResult] = useState(null);
+  const [lastSource, setLastSource] = useState(null);
   const [geoError, setGeoError] = useState('');
   const [error, setError] = useState(null);
   const [form, setForm] = useState({ line1: '', line2: '', landmark: '', area: '', city: 'Bengaluru', state: 'Karnataka', pincode: '', contactName: user?.fullName || '', contactPhone: user?.phone || '' });
@@ -28,12 +29,22 @@ export default function LocationPage() {
     try {
       const res = await api('/store-discovery', { method: 'POST', body: payload, auth: isAuthed });
       setResult(res);
+      // Remember the resolution source so a manually picked outlet keeps
+      // re-resolvable coordinates/pincode/addressId in the saved location.
+      setLastSource({
+        latitude: res.location?.latitude ?? payload.latitude ?? null,
+        longitude: res.location?.longitude ?? payload.longitude ?? null,
+        pincode: payload.pincode || null,
+        addressId: payload.addressId || null,
+      });
       if (res.serviceable && res.recommendedStoreId) {
         const outlet = res.outlets.find((o) => o.storeId === res.recommendedStoreId) || res.outlets[0];
         setLocation({
           storeId: outlet.storeId, outletName: outlet.name,
           label: outlet.area || outlet.name, addressId: payload.addressId || null,
-          latitude: res.location?.latitude, longitude: res.location?.longitude,
+          latitude: res.location?.latitude ?? payload.latitude ?? null,
+          longitude: res.location?.longitude ?? payload.longitude ?? null,
+          pincode: payload.pincode || null,
         });
         await refreshContext();
       }
@@ -75,11 +86,14 @@ export default function LocationPage() {
   };
 
   const pickOutlet = async (outlet) => {
-    const aid = location?.addressId ?? manualAddressId;
+    const aid = location?.addressId ?? manualAddressId ?? lastSource?.addressId ?? null;
     if (aid) setAddressId(aid);
     setLocation({
       storeId: outlet.storeId, outletName: outlet.name,
-      label: outlet.area || outlet.name, addressId: aid ?? null,
+      label: outlet.area || outlet.name, addressId: aid,
+      latitude: lastSource?.latitude ?? location?.latitude ?? null,
+      longitude: lastSource?.longitude ?? location?.longitude ?? null,
+      pincode: lastSource?.pincode || location?.pincode || null,
     });
     await refreshContext();
     toast.toast(`Delivering from ${outlet.name}`);
