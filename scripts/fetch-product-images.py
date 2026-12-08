@@ -12,7 +12,7 @@ review mismatches before production use.
 import csv, json, os, ssl, time, urllib.request, urllib.parse
 
 BASE = os.environ.get('F2C_API', 'http://localhost:8082/api/v1')
-ROOT = os.environ.get('F2C_DATASET', 'Farmers2Customers_Original_Catalogue')
+ROOT = os.environ.get('F2C_DATASET', 'original-product-catalogue')
 TOKEN = os.environ.get('F2C_TOKEN') or open('/tmp/f2c-dev-token.txt').read().strip()
 STATE = '/tmp/f2c-image-state.json'
 CERTS = '/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/site-packages/certifi/cacert.pem'

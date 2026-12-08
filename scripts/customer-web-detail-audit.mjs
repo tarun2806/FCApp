@@ -1,6 +1,6 @@
 import { chromium } from '@playwright/test';
 
-const BASE = 'http://localhost:5173';
+const BASE = process.env.F2C_WEB_URL || 'http://localhost:5173';
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 400, height: 916 }, isMobile: true, hasTouch: true });
 const page = await ctx.newPage();

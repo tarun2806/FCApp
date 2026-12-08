@@ -12,6 +12,9 @@ node_modules/
 dist/
 coverage/
 
+# npm workspaces: single root lockfile only
+apps/*/package-lock.json
+
 # Expo
 .expo/
 
