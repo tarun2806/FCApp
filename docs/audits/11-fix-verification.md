@@ -32,7 +32,7 @@ Date: 2026-12-01.
 
 ## Git status
 
-Modified (uncommitted): LoginPage.jsx, AdminOrderController.java, AdminDeliveryController.java, V0010/V0012/V0013/V0014/V0022 migrations, DatabaseSchemaMigrationTest.java, plus new docs/audit/*.md, apps/*/public/favicon.*, apps/admin-web/.env.local (ignored).
+Modified (uncommitted): LoginPage.jsx, AdminOrderController.java, AdminDeliveryController.java, V0010/V0012/V0013/V0014/V0022 migrations, DatabaseSchemaMigrationTest.java, plus new docs/audits/*.md, apps/*/public/favicon.*, apps/admin-web/.env.local (ignored).
 
 ## Production readiness: CONDITIONAL
 

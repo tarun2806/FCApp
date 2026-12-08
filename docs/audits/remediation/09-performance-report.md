@@ -32,6 +32,6 @@
 
 ## Prior art
 
-`docs/audit/07-quality-performance.md` + `docs/audit/screenshots/` (21 responsive captures, 0 overflow defects) cover responsive layout — not re-run this session.
+`docs/audits/07-quality-performance.md` + `docs/audits/screenshots/` (21 responsive captures, 0 overflow defects) cover responsive layout — not re-run this session.
 
 **Status: PARTIAL** — builds/bundles measured; runtime performance NOT TESTED. Recommend: Lighthouse CI on preview deploys, k6 smoke script against staging, slow-query log review post-deploy.

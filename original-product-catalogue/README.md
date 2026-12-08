@@ -9,7 +9,7 @@ This package contains a bilingual English/Kannada master for 500 produce entries
 ## Files
 - `data/products.csv`: Excel-friendly UTF-8 CSV
 - `data/products.json`: UTF-8 JSON master
-- `image_prompts/image_generation_manifest.csv`: one unique image-generation prompt per product
+- `image-prompts/image-generation-manifest.csv`: one unique image-generation prompt per product
 - `assets/images/`: target local image folder structure
 
 ## Original image workflow

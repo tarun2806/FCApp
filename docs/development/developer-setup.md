@@ -1,4 +1,21 @@
-# Local development guide
+# Developer setup
+
+## Prerequisites
+
+Java 21, Maven 3.9+, Node.js 22 (pinned in `.nvmrc`), Docker Desktop (for
+MySQL/Redis and Testcontainers). See `docs/development/technology-stack.md`
+for the full stack.
+
+## First-time setup
+
+```bash
+cp .env.example .env          # set F2C_DB_PASSWORD and F2C_DB_ROOT_PASSWORD
+docker compose up -d          # MySQL 8 (:3308) + Redis (:6379)
+npm install                   # repo root — npm workspaces install all apps
+```
+
+Do **not** run `npm install` inside `apps/*` — the repo uses a single root
+`package-lock.json`; per-app lockfiles are gitignored.
 
 ## Services & ports
 

@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-01  
 **Scope:** migration-chain verification, checkout/inventory concurrency, refresh-token rotation/reuse, coupon/support/notification/analytics contract triage.  
-**Baseline:** `docs/project/00-baseline-report.md` — full backend suite had 112 tests, 33 failures, 11 errors.
+**Baseline:** `docs/audits/project/00-baseline-report.md` — full backend suite had 112 tests, 33 failures, 11 errors.
 
 ## Verified fixes
 

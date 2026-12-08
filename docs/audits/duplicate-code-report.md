@@ -4,9 +4,9 @@ Prior consolidation landed in commit `c4fbabb` ("Complete repository
 restructuring"): phase-named integration tests renamed to domain names
 (`Phase5c…` → `CustomerDiscoveryCatalogIntegrationTest`, etc.), duplicate
 client/backend responsibilities consolidated. Evidence:
-`docs/audit/duplicate-file-audit.md`, `docs/audit/consolidation-log.md`,
-`docs/audit/deleted-file-verification.md`, `docs/audit/phase-filename-audit.md`,
-`docs/project/STRUCTURE_REORGANIZATION.md`.
+`docs/audits/duplicate-file-audit.md`, `docs/audits/consolidation-log.md`,
+`docs/audits/deleted-file-verification.md`, `docs/audits/phase-filename-audit.md`,
+`docs/audits/project/structure-reorganization.md`.
 
 ## Remaining known duplicates / near-duplicates (not merged — need review)
 

@@ -26,7 +26,7 @@ database/            schema docs/scripts (migrations live in backend resources)
 ## Phase 0 findings
 
 - Phase-named production source files: **0**
-- Phase-named backend test files: **0 remaining** (11 renamed in Phase 1 batch 1) → mapping in `docs/audit/phase-filename-audit.md`
+- Phase-named backend test files: **0 remaining** (11 renamed in Phase 1 batch 1) → mapping in `docs/audits/phase-filename-audit.md`
 - Identical file groups: **5** → mostly per-app scaffold/assets; keep separate unless a shared package is justified
 - Near-duplicate backend tests: `ConcurrencyIntegrationTest` overlaps `RefreshCheckoutConcurrencyIntegrationTest` (formerly `PhaseConcurrencyIntegrationTest`)
 - No database migration changes permitted or needed for restructuring

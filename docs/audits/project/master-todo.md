@@ -1,7 +1,7 @@
 # MASTER TODO — Farmers2Customers
 
 **Last updated:** 2026-12-01  
-**Baseline evidence:** `docs/project/00-baseline-report.md`  
+**Baseline evidence:** `docs/audits/project/00-baseline-report.md`  
 **Execution rule:** One phase at a time. Do not begin redesign or unrelated feature work while P0 defects remain unresolved. Do not commit, push, deploy, run production migrations, or perform Flyway repair without explicit approval.
 
 ## Central status summary
@@ -69,7 +69,7 @@ Statuses used below: `NOT STARTED`, `IN PROGRESS`, `PASS`, `FAIL`, `BLOCKED`, `N
 | P2-011 | Reconcile analytics endpoint contract | P1 | Analytics/admin | P1-004 | Backend/admin | PASS | `analytics_reports_andOutletScoping` passed: sales/orders/inventory 200, customer 403, scoped manager 403 | PASS focused |
 | P2-012 | Verify email OTP complete flow | P1 | Auth/email | P0-010 | Backend/security | PASS | `EmailOtpIntegrationTest`: 7 tests, 0 failures, 0 errors | PASS |
 | P2-013 | Verify request ID, login navigation, outlet authorization fixes | P1 | Cross-module | P0-010 | QA/backend | PASS | `AuthSecurityIntegrationTest` 6/6 request-ID/login-lockout; customer-web unit 1/1 + build; `OrderLifecycleIntegrationTest` scoped order reject 403; `PaymentDeliveryIntegrationTest` delivery quote scoped 403 added and passed | PASS focused; full suite not rerun |
-| P2-014 | Produce backend stability report | P1 | Documentation | P2-006–P2-013 | QA/backend | PASS | `docs/audit/02-backend-stability.md` produced with exact focused-test evidence and remaining risks | Focused concurrency PASS; full suite baseline FAIL |
+| P2-014 | Produce backend stability report | P1 | Documentation | P2-006–P2-013 | QA/backend | PASS | `docs/audits/02-backend-stability.md` produced with exact focused-test evidence and remaining risks | Focused concurrency PASS; full suite baseline FAIL |
 
 ## Phase 3 — Security and authorization
 
@@ -80,24 +80,24 @@ Statuses used below: `NOT STARTED`, `IN PROGRESS`, `PASS`, `FAIL`, `BLOCKED`, `N
 | P3-003 | Audit CORS, CSRF, injection, XSS, headers, secrets | P0 | Backend/infra | P1-004 | Security engineering | PASS | CORS/header/CSRF/token-storage controls verified; comprehensive XSS/injection scan not run | PASS code review; DAST NOT RUN |
 | P3-004 | Audit payment signatures, webhook authenticity, duplicate processing | P0 | Payments | P1-004 | Security/payments | PASS | Razorpay signature verify, webhook HMAC, payload cap, dedup/retry verified; live provider untested | PASS code/focused; LIVE NOT TESTED |
 | P3-005 | Prepare role-specific permission decisions | P0 | Authorization | P3-002 | Product/security | NEEDS APPROVAL | Refund execution restricted to SUPER_ADMIN/BUSINESS_OWNER; finance/support cross-outlet scope still needs decision | APPROVAL REQUIRED |
-| P3-006 | Produce security report | P0 | Documentation | P3-001–P3-005 | Security engineering | PASS | `docs/audit/03-security-report.md` produced | PASS |
+| P3-006 | Produce security report | P0 | Documentation | P3-001–P3-005 | Security engineering | PASS | `docs/audits/03-security-report.md` produced | PASS |
 
 ## Phase 4 — Customer website design/functionality
 
 | Task ID | Description | Priority | Module | Dependencies | Owner/component | Status | Evidence | Test result |
 |---|---|---|---|---|---|---|---|---|
-| P4-001 | Verify all customer journeys and API contracts | P1 | customer-web/backend | P2-014 | Product/QA | IN PROGRESS | `docs/audit/04-customer-experience.md`; routes/cart/checkout/order/account contracts inspected; WEB-P4-01 payment recovery and WEB-P4-02 refresh-body fix; Playwright E2E 31/31 PASS on isolated `f2c_e2e` backend | Code-level + Playwright E2E PASS for covered journeys; migration/wishlist/support/notifications NOT E2E |
+| P4-001 | Verify all customer journeys and API contracts | P1 | customer-web/backend | P2-014 | Product/QA | IN PROGRESS | `docs/audits/04-customer-experience.md`; routes/cart/checkout/order/account contracts inspected; WEB-P4-01 payment recovery and WEB-P4-02 refresh-body fix; Playwright E2E 31/31 PASS on isolated `f2c_e2e` backend | Code-level + Playwright E2E PASS for covered journeys; migration/wishlist/support/notifications NOT E2E |
 | P4-002 | Implement/verify responsive and accessible UX improvements | P2 | customer-web | P4-001 | UI/UX/frontend | NOT STARTED | Existing redesign commit exists | NOT TESTED |
 | P4-003 | Run Lighthouse, bundle, image, rendering and request optimization | P2 | customer-web | P4-001 | Performance/frontend | NOT STARTED | Bundle sizes recorded only | NOT TESTED |
-| P4-004 | Produce customer experience report | P2 | Documentation | P4-001–P4-003 | QA/product | PASS | `docs/audit/04-customer-experience.md` produced with evidence and remaining gaps | Report written; acceptance NOT claimed |
+| P4-004 | Produce customer experience report | P2 | Documentation | P4-001–P4-003 | QA/product | PASS | `docs/audits/04-customer-experience.md` produced with evidence and remaining gaps | Report written; acceptance NOT claimed |
 
 ## Phase 5 — Admin dashboard
 
 | Task ID | Description | Priority | Module | Dependencies | Owner/component | Status | Evidence | Test result |
 |---|---|---|---|---|---|---|---|---|
-| P5-001 | Verify admin operations and authorization workflows | P1 | admin-web/backend | P2-014 | Product/QA | IN PROGRESS | `docs/audit/05-admin-experience.md`; routes/API contracts inspected; ADM-P5-01/02 contract fixes, ADM-P5-03 refresh-body and ADM-P5-04 responsive fixes; Playwright smoke 7/7 PASS on isolated `f2c_e2e` backend | Code-level + Playwright smoke PASS; operations mutations/role E2E NOT RUN |
+| P5-001 | Verify admin operations and authorization workflows | P1 | admin-web/backend | P2-014 | Product/QA | IN PROGRESS | `docs/audits/05-admin-experience.md`; routes/API contracts inspected; ADM-P5-01/02 contract fixes, ADM-P5-03 refresh-body and ADM-P5-04 responsive fixes; Playwright smoke 7/7 PASS on isolated `f2c_e2e` backend | Code-level + Playwright smoke PASS; operations mutations/role E2E NOT RUN |
 | P5-002 | Verify responsive admin layout and touch workflows | P2 | admin-web | P5-001 | UI/UX/frontend | PASS | Admin Playwright viewport/drawer/table/form smoke passes at 320–1440px after ADM-P5-04 fixes | PASS smoke; full screenshot matrix NOT RUN |
-| P5-003 | Produce admin experience report | P2 | Documentation | P5-001–P5-002 | QA/product | PASS | `docs/audit/05-admin-experience.md` produced with evidence and remaining gaps | Report written; acceptance NOT claimed |
+| P5-003 | Produce admin experience report | P2 | Documentation | P5-001–P5-002 | QA/product | PASS | `docs/audits/05-admin-experience.md` produced with evidence and remaining gaps | Report written; acceptance NOT claimed |
 
 ## Phase 6 — Android/iOS application
 
@@ -108,7 +108,7 @@ Statuses used below: `NOT STARTED`, `IN PROGRESS`, `PASS`, `FAIL`, `BLOCKED`, `N
 | P6-003 | Verify navigation/auth/cart/checkout/payment/order/profile flows | P1 | mobile/backend | P2-014 | Mobile engineering | IN PROGRESS | `06-mobile-readiness.md`; checkout-key unit tests pass; MOB-P6-03 payment resume fixed | Code-level/unit/export PASS; device NOT TESTED |
 | P6-004 | Build and test Android/iOS artifacts | P0 | mobile/native | P6-001–P6-003 | Mobile/DevOps | BLOCKED | Android JS export passes; no APK/AAB/iOS/native build or device run | NOT TESTED |
 | P6-005 | Triage mobile npm audit findings | P2 | mobile dependencies | P6-002 | Security/mobile | OPEN | npm install reports 6 vulnerabilities (4 moderate, 2 critical) | AUDIT ONLY |
-| P6-006 | Produce mobile readiness report | P1 | Documentation | P6-003–P6-004 | QA/mobile | PASS | `docs/audit/06-mobile-readiness.md` produced with evidence and remaining gaps | Report written; acceptance NOT claimed |
+| P6-006 | Produce mobile readiness report | P1 | Documentation | P6-003–P6-004 | QA/mobile | PASS | `docs/audits/06-mobile-readiness.md` produced with evidence and remaining gaps | Report written; acceptance NOT claimed |
 
 ## Phase 7 — Performance, accessibility, quality
 
@@ -116,8 +116,8 @@ Statuses used below: `NOT STARTED`, `IN PROGRESS`, `PASS`, `FAIL`, `BLOCKED`, `N
 |---|---|---|---|---|---|---|---|---|
 | P7-001 | Run web Lighthouse/Core Web Vitals/bundle analysis | P2 | Web | P4-001, P5-001 | Performance/frontend | NOT STARTED | Bundle sizes only | NOT TESTED |
 | P7-002 | Analyze backend slow queries, indexes, pools, Redis, latency | P1 | Backend/DB | P2-014 | Performance/database | NOT STARTED | No load/latency baseline | NOT TESTED |
-| P7-003 | Audit accessibility and responsive breakpoints | P2 | Web/mobile | P4-002, P5-002 | UI/UX/QA | IN PROGRESS | `docs/audit/07-quality-performance.md`; responsive screenshot/overflow matrix 21 captures, 0 defects; accessibility audit not run | PARTIAL — responsive PASS; a11y NOT TESTED |
-| P7-004 | Capture and inspect responsive screenshots, fix defects, retest | P2 | Web | P7-003 | QA/frontend | PASS | 21 screenshots + `responsive-matrix.json` under `docs/audit/screenshots/`; overflow defects fixed in WEB-P4-02/ADM-P5-03/ADM-P5-04 and matrix rerun clean | PASS for captured pages/breakpoints |
+| P7-003 | Audit accessibility and responsive breakpoints | P2 | Web/mobile | P4-002, P5-002 | UI/UX/QA | IN PROGRESS | `docs/audits/07-quality-performance.md`; responsive screenshot/overflow matrix 21 captures, 0 defects; accessibility audit not run | PARTIAL — responsive PASS; a11y NOT TESTED |
+| P7-004 | Capture and inspect responsive screenshots, fix defects, retest | P2 | Web | P7-003 | QA/frontend | PASS | 21 screenshots + `responsive-matrix.json` under `docs/audits/screenshots/`; overflow defects fixed in WEB-P4-02/ADM-P5-03/ADM-P5-04 and matrix rerun clean | PASS for captured pages/breakpoints |
 | P7-005 | Produce quality/performance report | P2 | Documentation | P7-001–P7-004 | QA/performance | NOT STARTED | `07-quality-performance.md` not produced | NOT TESTED |
 
 ## Phase 8 — Regression and launch preparation

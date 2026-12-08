@@ -10,4 +10,4 @@ Backend (`backend`) is a Spring Boot modular monolith under `com.farmers2custome
 
 External integrations: Razorpay (online payments), COD, delivery-provider adapters, SMS/email OTP, FCM notifications. Data stores: MySQL 8 (Flyway), Redis (cache/rate-limit/locks), object storage for images.
 
-Authoritative detailed design: `system-architecture.md` and `ARCHITECTURE_DECISION_REGISTER.md` in this directory.
+Authoritative detailed design: `system-architecture.md` and `architecture-decision-register.md` in this directory.

@@ -31,7 +31,7 @@
 ### Imagery pipeline
 
 - `backend/uploads/products/{productId}/{uuid}.jpg` — 399 files present (Wikimedia Commons fetch via `scripts/fetch-product-images.py`, resumable, license caveat noted in script header).
-- `Farmers2Customers_Original_Catalogue/` — 500-product bilingual master, `image_prompts/` manifest, `assets/images/` (only ~20 draft AI crops, unverified), `online_image_search_url` per product.
+- `original-product-catalogue/` — 500-product bilingual master, `image_prompts/` manifest, `assets/images/` (only ~20 draft AI crops, unverified), `online_image_search_url` per product.
 - `assetUrl()` resolves `/uploads/...` against API origin. Lazy `loading="lazy"` on web `<img>`; RN uses plain `Image` (no expo-image caching despite dep being installed).
 
 ### Existing design docs

@@ -26,6 +26,6 @@
   `:8080`; dev backend is `:8082`. Local mobile dev silently targets nothing
   unless `EXPO_PUBLIC_API_BASE_URL` is set. Fix: document + sane default.
 - **P3 — `.env` duplication**: root `.env` vs per-app `.env.local` — documented
-  in local-development-guide.md; no wrong-target cases found.
+  in developer-setup.md; no wrong-target cases found.
 - E2E seed guard now verifies `GET /environment → env=="e2e"` (see
   test-data-isolation.md).

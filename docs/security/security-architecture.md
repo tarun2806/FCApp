@@ -1,7 +1,7 @@
 # Farmers2Customers — Security Architecture
 
 **Version:** 1.0 (Phase 2) · Status: implemented — Spring Security is the enforcement point; Phase-1/2 hardening (lockout, token rotation, webhook retry, trusted proxies) is in code. Retain for the security model rationale.
-Implements NFR-SEC-001..008 and ROLE_PERMISSION_MATRIX.md. Backend (Spring Security) is the only enforcement point.
+Implements NFR-SEC-001..008 and role-permission-matrix.md. Backend (Spring Security) is the only enforcement point.
 
 ## 1. Authentication
 
@@ -31,7 +31,7 @@ Implements NFR-SEC-001..008 and ROLE_PERMISSION_MATRIX.md. Backend (Spring Secur
 - Denials: 401 unauthenticated, 403 authenticated-but-unauthorised; no existence leakage for other outlets' resources (uniform 404 where appropriate).
 
 ### 2.2 Permission source of truth
-`ROLE_PERMISSION_MATRIX.md`. Endpoint→role mapping lives beside controllers (annotations) and is reviewed against the matrix in CI checklist.
+`role-permission-matrix.md`. Endpoint→role mapping lives beside controllers (annotations) and is reviewed against the matrix in CI checklist.
 
 ## 3. Transport & headers
 

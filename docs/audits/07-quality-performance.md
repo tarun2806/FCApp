@@ -24,7 +24,7 @@ Captured against isolated `f2c_e2e` backend (`:18082`) with customer preview `:5
 
 - Breakpoints: `320x640`, `360x800`, `375x812`, `390x844`, `430x932`, `768x1024`, `1024x768`, `1366x768`, `1440x900`
 - Pages: customer home; admin dashboard; admin products at `320x640`, `768x1024`, `1440x900`
-- Captures: **21** screenshots + `responsive-matrix.json` under `docs/audit/screenshots/`
+- Captures: **21** screenshots + `responsive-matrix.json` under `docs/audits/screenshots/`
 - Horizontal overflow defects (`scrollWidth - clientWidth > 1`): **0**
 
 Defects fixed during this verification:

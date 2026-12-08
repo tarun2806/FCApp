@@ -62,7 +62,7 @@ Phase 5 batch 1 (2026-12-01): mobile consolidation.
 Phase 6 (2026-12-01): documentation/configuration cleanup.
 
 - Added required canonical docs under `docs/architecture/`: `repository-structure.md`, `architecture-overview.md`, `customer-web-architecture.md`, `admin-web-architecture.md`, `mobile-architecture.md`, `backend-architecture.md`, `dependency-map.md`, `naming-conventions.md`.
-- Existing detailed `system-architecture.md` and `ARCHITECTURE_DECISION_REGISTER.md` retained as authoritative deep references.
+- Existing detailed `system-architecture.md` and `architecture-decision-register.md` retained as authoritative deep references.
 - No source/config behavior changes.
 
 Phase 7/8 (2026-12-01): full regression + final cleanup.

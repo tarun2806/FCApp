@@ -8,7 +8,7 @@
   `/environment` returns correct labels.
 - Docs created: environment-inventory, environment-separation,
   test-data-isolation, catalogue-data-quality, admin-metric-definitions,
-  duplicate-code-report, local-development-guide, e2e-testing-guide.
+  duplicate-code-report, developer-setup, e2e-testing-guide.
 - Prior cycle (same day): E2E data purge from dev DB, `/uploads` handler,
   S3 config key fix, price-sort contract fix, image-error fallbacks,
   firstActiveStore catalogue-aware selection.
@@ -23,10 +23,10 @@
 ## Outstanding (business-dependent, not code)
 
 - Prices/stock for ~500 catalogue products — templates ready
-  (`docs/database/import-templates/`).
+  (`database/import-templates/`).
 - Image file restoration + license metadata (plan:
-  `docs/audit/image-restoration-plan.md`).
+  `docs/audits/image-restoration-plan.md`).
 - Outlet hours/settings/assortment decisions (report:
-  `docs/audit/outlet-configuration-report.md`).
+  `docs/audits/outlet-configuration-report.md`).
 - Dedicated E2E MySQL :3309 Flyway rebuild.
 - Mobile `EXPO_PUBLIC_API_BASE_URL` must be set to :8082 for local dev.

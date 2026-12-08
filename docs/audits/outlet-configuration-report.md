@@ -44,6 +44,6 @@ emits rows only for stores with offers or inventory — accurate, not a bug.
 
 1. Operating hours for outlets 1 & 2 (store is undiscoverable/closed without them per UI hints).
 2. delivery_fee + min_order_value for outlet 2.
-3. Full price/stock data per outlet (see `docs/database/import-templates/`).
+3. Full price/stock data per outlet (see `database/import-templates/`).
 4. Outlet 3: coordinates, address, service area, hours, assortment — then activation approval.
 5. Whether the 500-product master catalogue should be offered at outlets 2/3.

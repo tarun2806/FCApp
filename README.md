@@ -16,15 +16,15 @@ Mobile (Expo/React Native)┘                              └─> Redis (rate l
 
 | Path | Content |
 |---|---|
-| `backend/` | Java 21, Spring Boot 4 modular monolith — auth/OTP, catalogue, inventory, cart, orders, payments, refunds, delivery, coupons, notifications, support, analytics |
+| `backend/` | Java 21, Spring Boot 4.1 modular monolith — auth/OTP, catalogue, inventory, cart, orders, payments, refunds, delivery, coupons, notifications, support, analytics |
 | `apps/customer-web/` | Customer storefront (React 19, Vite, Tailwind) — catalogue, discovery, cart, checkout, orders, account |
 | `apps/admin-web/` | Admin + outlet operations dashboard — catalogue, inventory, orders, refunds, coupons, staff, audit, imports |
 | `apps/mobile/` | Expo/React Native app — same API and business rules as web |
 | `infrastructure/terraform/` | AWS: VPC, ALB+WAF+ACM, ECS Fargate, RDS MySQL, ElastiCache Redis, S3+CloudFront, Secrets Manager, CloudWatch |
-| `backend/src/main/resources/db/migration/` | Flyway migrations V0001–V0020 |
-| `docs/` | Requirements, SRS review, architecture, ADRs, UI/UX specs |
-| `database/` | Original schema design assets (the live schema is the Flyway history above) |
-| `scripts/load-test.sh` | ApacheBench baseline load script |
+| `backend/src/main/resources/db/migration/` | Flyway migrations V0001–V0031 (source of truth for schema) |
+| `database/` | Schema design assets, import templates, original product catalogue dataset |
+| `docs/` | Architecture, API, database, security, deployment, development and audit documentation |
+| `scripts/` | E2E runner, catalogue tooling and manual audit utilities — see `scripts/README.md` |
 
 ## Feature highlights
 
@@ -32,24 +32,26 @@ Mobile (Expo/React Native)┘                              └─> Redis (rate l
 - **Catalogue & inventory:** central products/variants, outlet-scoped pricing/availability/stock, `on_hand − reserved` model, transactional reservations with TTL expiry, inventory movement history.
 - **Cart & checkout:** per-outlet carts, explicit outlet-migration preview/confirm, server-side price revalidation, idempotency keys, coupon redemption with usage limits.
 - **Payments:** Razorpay order init (post-commit, idempotent, reconciliation-retried), webhook signature verification + dedup + exponential-backoff retry with dead-letter, COD capture on delivery, two-phase refunds with stuck-refund alerting.
-- **Delivery/orders:** single-outlet orders, status history, customer cancellation, delivery provider adapter.
+- **Delivery/orders:** single-outlet orders, delivery zones with geo serviceability, status history, customer cancellation, order feedback, delivery provider adapter.
+- **Support:** ticketing with customer/admin chat, internal notes, status history and reopen flow.
 - **Rate limiting/security:** Redis-backed distributed limits (fail-closed for auth), trusted-proxy XFF handling, security headers, HSTS, request size caps, structured JSON logs in prod.
 
 ## Prerequisites
 
-Java 21, Maven 3.9+, Node.js 24, Docker.
+Java 21, Maven 3.9+, Node.js 22 (see `.nvmrc`), Docker.
 
 ## Local development
 
 ```bash
 cp .env.example .env          # set F2C_DB_PASSWORD and F2C_DB_ROOT_PASSWORD
-docker compose up -d          # MySQL 8 and Redis (infrastructure/docker/)
+docker compose up -d          # MySQL 8 (:3308) and Redis (:6379)
+npm install                   # installs all npm workspaces at the repo root
 
-cd backend && mvn spring-boot:run -Dspring-boot.run.profiles=dev   # http://localhost:8080/actuator/health
+cd backend && mvn spring-boot:run -Dspring-boot.run.profiles=dev   # API on :8080 (actuator/health)
 
-cd apps/customer-web && npm install && npm run dev                 # http://localhost:5173
-cd apps/admin-web   && npm install && npm run dev                  # http://localhost:5174
-cd apps/mobile      && npm install && npm start                    # Expo dev server
+npm run dev:customer           # customer-web  → http://localhost:5173
+npm run dev:admin              # admin-web     → http://localhost:5174
+npm run dev --workspace apps/mobile   # Expo dev server
 ```
 
 First boot creates the schema via Flyway and seeds reference data (V0010) plus a bootstrap admin when `F2C_BOOTSTRAP_ADMIN_EMAIL`/`F2C_BOOTSTRAP_ADMIN_PASSWORD` are set.
@@ -57,30 +59,35 @@ First boot creates the schema via Flyway and seeds reference data (V0010) plus a
 ## Testing
 
 ```bash
-cd backend && mvn test          # unit + Testcontainers integration suites
-cd apps/customer-web && npm test && npm run build
-cd apps/admin-web   && npm test && npm run build
-cd apps/mobile      && npx expo-doctor && npm run export:android
+cd backend && mvn test                                     # unit + Testcontainers integration suites
+npm test --workspace apps/customer-web && npm run build --workspace apps/customer-web
+npm test --workspace apps/admin-web   && npm run build --workspace apps/admin-web
+npm test --workspace apps/mobile
+npm run export:android --workspace apps/mobile             # bundle validation
 ```
 
-Playwright E2E (isolated disposable MySQL + backend :18081 + SPA :5199):
+Playwright E2E (disposable per-run MySQL schema + backend :18082 + vite :5199/:5298; never touches the dev database):
 
 ```bash
-cd apps/customer-web && npm run test:e2e   # see e2e/helpers/env.js for env overrides
+npm run test:e2e
 ```
+
+See `docs/development/e2e-testing-guide.md` for details and env overrides.
 
 ## Configuration
 
-`.env.example` documents local variables (`F2C_DB_*`, `F2C_REDIS_*`, `F2C_S3_*`). Deployed environments receive config via AWS Secrets Manager + ECS env — see `infrastructure/terraform/` and `infrastructure/terraform/README.md`. Sensitive values are never committed.
+`.env.example` documents local variables (`F2C_DB_*`, `F2C_JWT_*`, `F2C_BOOTSTRAP_ADMIN_*`, `VITE_API_BASE_URL`). Deployed environments receive config via AWS Secrets Manager + ECS env — see `docs/deployment/` and `infrastructure/terraform/`. Sensitive values are never committed.
 
 ## Documentation
 
-- `docs/requirements/` — SRS, business requirements, role/permission matrix
-- `docs/architecture/` — system architecture, backend architecture, ADRs
+- `docs/architecture/` — system, backend, frontend and mobile architecture, ADRs, repository structure
+- `docs/api/` — API contract, requirements inventory, OpenAPI spec
 - `docs/database/` — database design and migration strategy
-- `docs/security/SECURITY_ARCHITECTURE.md` — security model
-- `docs/implementation/` — environment setup, CI/CD requirements, production acceptance
-- `docs/ui-ux/` — design system and per-app design specs
+- `docs/security/` — security architecture and legal review
+- `docs/deployment/` — environment configuration, Docker and production deployment
+- `docs/development/` — setup guide, coding and naming conventions, testing guide
+- `docs/operations/` — catalogue onboarding and operational guides
+- `docs/audits/` — historical audits, remediation reports and verification evidence
 
 ## Not yet done / blocked
 

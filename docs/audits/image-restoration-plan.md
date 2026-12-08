@@ -36,7 +36,7 @@ commercial use. Treat all 399 as **unverified** until re-fetched with metadata.
    write a sidecar manifest CSV (`sku,product_id,image_url,license,artist,
    source_page`) rather than altering tables without approval.
 3. Do NOT bulk-download the 20 `GENERATED_DRAFT_REVIEW_REQUIRED` images in
-   `Farmers2Customers_Original_Catalogue/assets/images/` — they are
+   `original-product-catalogue/assets/images/` — they are
    AI-generated drafts needing visual QA.
 4. Missing images keep the neutral `🥬` placeholder (already implemented via
    `onError` fallback in ProductCard/ProductDetailPage). No random

@@ -24,11 +24,11 @@ Modular monolith: one Spring Boot backend serving three clients.
 
 ## 3. API inventory
 
-Documented in `docs/api/openapi.yaml` + `docs/api/api-contract.md` + `docs/audit/complete-api-inventory.md`. Controllers: public catalog/discovery/store, auth (OTP request/verify, refresh, logout, staff login, profile), cart/wishlist, checkout/orders (customer), coupons (customer+admin), admin catalog/outlet catalog/import/orders/payments/delivery/support/staff/stores/analytics/notifications/audit. Exact count: see `docs/audit/complete-api-inventory.md` (historical; controllers since renamed/consolidated — treat as approximate).
+Documented in `docs/api/openapi.yaml` + `docs/api/api-contract.md` + `docs/audits/complete-api-inventory.md`. Controllers: public catalog/discovery/store, auth (OTP request/verify, refresh, logout, staff login, profile), cart/wishlist, checkout/orders (customer), coupons (customer+admin), admin catalog/outlet catalog/import/orders/payments/delivery/support/staff/stores/analytics/notifications/audit. Exact count: see `docs/audits/complete-api-inventory.md` (historical; controllers since renamed/consolidated — treat as approximate).
 
 ## 4. Database / migration inventory
 
-24 Flyway migrations V0001–V0024 under `backend/src/main/resources/db/migration/`. Hibernate `validate` enforces parity. **Checksum drift confirmed:** V0010, V0012, V0013, V0014, V0015, V0022 were modified in commit `3733f1d` after being applied in `6fe8ea3` (see `docs/audit/10-bug-register.md` BUG-09 — `flyway repair` needed on any DB that applied the originals; approval-gated). V0019 and V0023 share the description `store_status_inactive` (V0023 supersedes/fixes V0019's check constraint). V0024 adds `product_name_kn`.
+24 Flyway migrations V0001–V0024 under `backend/src/main/resources/db/migration/`. Hibernate `validate` enforces parity. **Checksum drift confirmed:** V0010, V0012, V0013, V0014, V0015, V0022 were modified in commit `3733f1d` after being applied in `6fe8ea3` (see `docs/audits/10-bug-register.md` BUG-09 — `flyway repair` needed on any DB that applied the originals; approval-gated). V0019 and V0023 share the description `store_status_inactive` (V0023 supersedes/fixes V0019's check constraint). V0024 adds `product_name_kn`.
 
 ## 5. Test coverage (current tree)
 
@@ -47,13 +47,13 @@ Terraform is static-only; `terraform` CLI not installed locally (per MASTER_TODO
 | ID | Severity | Item | Evidence |
 |---|---|---|---|
 | R-01 | P0 | Flyway checksum drift on V0010/V0012–V0015/V0022 — any pre-existing DB needs approved `flyway repair` or equivalent | git log on migration files; BUG-09 |
-| R-02 | P0 | Catalogue source data (`Farmers2Customers_Original_Catalogue/data/products.{csv,json}`): 500 products, **all `selling_price`/`stock_quantity` null**, `image_download_status=PENDING` for ~all; only 21 image files exist | direct CSV/JSON inspection |
+| R-02 | P0 | Catalogue source data (`original-product-catalogue/data/products.{csv,json}`): 500 products, **all `selling_price`/`stock_quantity` null**, `image_download_status=PENDING` for ~all; only 21 image files exist | direct CSV/JSON inspection |
 | R-03 | P0 | SMS OTP provider = `unavailable` in app config and Terraform task def; no real SMS adapter exists (only `LoggingOtpSender`/`UnavailableOtpSender`) | application.yml:115-121, main.tf:536 |
 | R-04 | P0 | Razorpay online payments disabled by default (`F2C_PAYMENTS_ONLINE_ENABLED=false`); sandbox keys not configured | application.yml:128-132 |
 | R-05 | P1 | No CI/CD pipelines at all | `.github/workflows/` empty |
 | R-06 | P1 | Admin Playwright coverage is smoke-only (7 tests); no operational workflow E2E | `apps/admin-web/e2e/admin.spec.js` |
 | R-07 | P1 | Mobile never built/run on device or emulator; Razorpay requires dev build | MASTER_TODO P6-004 BLOCKED |
-| R-08 | P1 | Outstanding business decisions: FINANCE_STAFF cross-outlet payment visibility, SUPPORT_STAFF global tickets, OUTLET_MANAGER support scope (APR-005) | docs/audit/03-security-report.md |
+| R-08 | P1 | Outstanding business decisions: FINANCE_STAFF cross-outlet payment visibility, SUPPORT_STAFF global tickets, OUTLET_MANAGER support scope (APR-005) | docs/audits/03-security-report.md |
 | R-09 | P2 | npm audit: historical 6 vulnerabilities (4 moderate, 2 critical) — needs fresh `npm audit` | MASTER_TODO P6-005 |
 | R-10 | P2 | Performance/Lighthouse/load testing never run | MASTER_TODO P7-001/P7-002 |
 

@@ -39,7 +39,7 @@ Note: stale surefire `.txt` files for deleted Phase* classes remain in `target/`
 
 ## Failure categorization
 
-No failures or errors occurred — nothing to categorize. The historical 33F/11E baseline (docs/project/00-baseline-report.md) and subsequent 4-failure run were remediated in commits `3733f1d`, `52258f7`, `c4fbabb`, `95f898c` (migration-chain repair, endpoint contracts, refresh-rotation race, outlet scoping, coupon constraint).
+No failures or errors occurred — nothing to categorize. The historical 33F/11E baseline (docs/audits/project/00-baseline-report.md) and subsequent 4-failure run were remediated in commits `3733f1d`, `52258f7`, `c4fbabb`, `95f898c` (migration-chain repair, endpoint contracts, refresh-rotation race, outlet scoping, coupon constraint).
 
 ## Critical-area verification (code + passing tests)
 

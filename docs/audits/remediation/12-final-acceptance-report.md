@@ -31,7 +31,7 @@ Prior audits documented: 112-test suite with 33 failures/11 errors → remediate
 
 - `.github/workflows/{backend,web,mobile,infra}.yml`
 - `infrastructure/terraform/versions.tf`
-- `docs/remediation/00`–`12` + `MASTER_REMEDIATION_TRACKER.md`
+- `docs/audits/remediation/00`–`12` + `master-remediation-tracker.md`
 
 ## 5. Files modified
 
@@ -130,4 +130,4 @@ Bundle sizes measured; no Lighthouse/load test — documented as NOT TESTED with
 
 ## Issue register
 
-See `MASTER_REMEDIATION_TRACKER.md` — 1 defect fixed (SEC-01), 4 external blockers, 1 approval cluster, rest verified/documented.
+See `master-remediation-tracker.md` — 1 defect fixed (SEC-01), 4 external blockers, 1 approval cluster, rest verified/documented.

@@ -14,7 +14,7 @@
 - Outlet data is DB-driven, not hardcoded in app code — correct.
 - Categories seeded: fruits, vegetables, flowers, masala-items, sprouts (5).
 
-## Catalogue audit (`Farmers2Customers_Original_Catalogue/`)
+## Catalogue audit (`original-product-catalogue/`)
 
 Source files: `data/products.csv` + `data/products.json` (500 records, identical content), `assets/images/` (21 files), `image_prompts/image_generation_manifest.csv`.
 

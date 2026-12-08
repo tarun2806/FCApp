@@ -1,7 +1,7 @@
 # Farmers2Customers — System Architecture
 
 **Version:** 2.0 (Phase 2) · **Status:** Implemented — deployed shape matches this design (modular monolith, ALB+WAF, ECS Fargate, RDS MySQL, ElastiCache Redis, S3+CloudFront). Terraform exists but has never been applied.
-Supersedes the Phase-0 draft. Requirements baseline: `docs/requirements/*`; decisions: `ARCHITECTURE_DECISION_REGISTER.md`.
+Supersedes the Phase-0 draft. Requirements baseline: `docs/requirements/*`; decisions: `architecture-decision-register.md`.
 
 ## 1. Overall architecture
 
@@ -145,7 +145,7 @@ Rules:
 - Location permission optional — manual address entry always available.
 - Deep links for order tracking and payment return.
 
-## 5. Backend architecture (detail in BACKEND_ARCHITECTURE.md)
+## 5. Backend architecture (detail in backend-architecture.md)
 
 - Layered per module: `controller → service → repository → entity`, plus `dto`, `mapper`, `validation`, module `exception`.
 - Spring Security filter chain: JWT auth → role checks → outlet-scope check (`OutletAuthorizationService`) → controller.
@@ -153,7 +153,7 @@ Rules:
 - Scheduling: `@Scheduled` jobs for reservation expiry sweeper, delivery-booking retries, import cleanup.
 - Async: notification dispatch via `@Async`/event listeners; provider webhooks processed asynchronously after dedup insert.
 
-## 6. Database architecture (detail in DATABASE_DESIGN.md)
+## 6. Database architecture (detail in database-design.md)
 
 - Single MySQL 8 (InnoDB, utf8mb4), UTC timestamps, `Asia/Kolkata` business rules.
 - Central catalogue (`categories`, `products`, `product_variants`, `product_images`, `tax_classes`) + per-outlet tables (`store_products`, `store_product_prices`, `store_inventory`, `stock_movements`, `stock_reservations`, `store_users`, `store_settings`, `store_operating_hours`, `store_holidays`, `delivery_slots`, `store_service_areas`).
@@ -184,7 +184,7 @@ All provider credentials live in AWS Secrets Manager / env — never in repo or 
 - Spring Security: `@PreAuthorize` role checks + custom `OutletAccessEvaluator`.
 - Every `/admin/stores/{storeId}/**` verifies `store_users` membership (cached ≤60 s); SUPER_ADMIN/BUSINESS_OWNER bypass.
 - Customer resources scoped by `user_id` from JWT — never from request params.
-- Detail: `SECURITY_ARCHITECTURE.md`.
+- Detail: `security-architecture.md`.
 
 ## 10. File & image storage
 

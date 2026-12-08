@@ -39,7 +39,7 @@ None — every figure traces to a real query:
 
 ## Changes made
 
-None required — metrics are accurate per documented definitions. Prior doc `docs/audit/admin-metric-definitions.md` already records the row-count semantics.
+None required — metrics are accurate per documented definitions. Prior doc `docs/audits/admin-metric-definitions.md` already records the row-count semantics.
 
 ## Test evidence
 

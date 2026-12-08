@@ -4,7 +4,7 @@
 
 - `products` table / `Product` entity: **no `name_kn` (or any Kannada) column**.
   Fields: sku, name, description, category_id, unit, product_type, is_active…
-- Source dataset `Farmers2Customers_Original_Catalogue/data/products.csv` +
+- Source dataset `original-product-catalogue/data/products.csv` +
   `products.json` **do contain `name_kn`** for the 500 imported rows — the
   value was dropped at import time.
 - Admin product form (`admin-web` products pages) edits name/desc/category/

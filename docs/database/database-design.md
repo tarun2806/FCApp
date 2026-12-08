@@ -1,7 +1,7 @@
 # Farmers2Customers — Database Design
 
 **Version:** 2.0 (Phase 2) · **Engine:** MySQL 8, InnoDB, `utf8mb4`/`utf8mb4_0900_ai_ci`
-**Status:** Implemented — the schema is realized as Flyway migrations V0001–V0020 under `backend/src/main/resources/db/migration/` (the runtime source of truth). This document remains the design rationale; where it diverges from migrations, the migrations win. See `MIGRATION_STRATEGY.md`.
+**Status:** Implemented — the schema is realized as Flyway migrations V0001–V0020 under `backend/src/main/resources/db/migration/` (the runtime source of truth). This document remains the design rationale; where it diverges from migrations, the migrations win. See `migration-strategy.md`.
 
 ## 0. Global conventions
 

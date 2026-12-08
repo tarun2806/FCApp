@@ -53,13 +53,13 @@ Modified tracked files observed during the baseline (the set changed during the 
 
 Untracked documentation and source paths observed during the baseline include:
 
-- `docs/audit/00-project-inventory.md`
-- `docs/audit/01-feature-completeness.md`
-- `docs/audit/02-security-audit.md`
-- `docs/audit/10-bug-register.md`
-- `docs/audit/11-fix-verification.md`
-- `docs/project/MASTER_TODO.md`
-- `docs/project/00-baseline-report.md`
+- `docs/audits/00-project-inventory.md`
+- `docs/audits/01-feature-completeness.md`
+- `docs/audits/02-security-audit.md`
+- `docs/audits/10-bug-register.md`
+- `docs/audits/11-fix-verification.md`
+- `docs/audits/project/master-todo.md`
+- `docs/audits/project/00-baseline-report.md`
 - `backend/src/main/java/com/farmers2customers/analytics/controller/AnalyticsController.java`
 - `backend/src/main/java/com/farmers2customers/common/config/WebConfig.java`
 - `backend/src/main/java/com/farmers2customers/notification/controller/NotificationController.java`
@@ -230,9 +230,9 @@ These are audit findings, not proof of production exploitability. No dependency 
 
 Existing audit documents describe earlier fixes and state that some work is complete, but the current dirty tree and this baseline show that completion claims are not yet fully supported:
 
-- `docs/audit/00-project-inventory.md` says the tree was clean; it is now dirty.
-- `docs/audit/11-fix-verification.md` says the full backend suite was not re-run; this baseline confirms that full-suite validation remains unresolved.
-- `docs/project/MASTER_TODO.md` marks several phases PASS or IN PROGRESS, but current evidence supports only the narrower build/test results recorded above.
+- `docs/audits/00-project-inventory.md` says the tree was clean; it is now dirty.
+- `docs/audits/11-fix-verification.md` says the full backend suite was not re-run; this baseline confirms that full-suite validation remains unresolved.
+- `docs/audits/project/master-todo.md` marks several phases PASS or IN PROGRESS, but current evidence supports only the narrower build/test results recorded above.
 - README still describes migrations as V0001–V0020 in one location while the actual migration directory and test log contain V0001–V0022.
 
 These documents are preserved as historical evidence and must not be treated as current acceptance without re-verification.
