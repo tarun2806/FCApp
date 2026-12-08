@@ -8,6 +8,7 @@ import { useConnectivity } from '../lib/connectivity.js';
 import { useToast } from '../lib/toast.jsx';
 import { EmptyState, ErrorCard, Field, inputCls } from '../components/ui.jsx';
 import { money } from '../lib/format.js';
+import { dedupeAddresses } from '../lib/addresses.js';
 import { savePendingPayment } from '../lib/pendingPayment.js';
 import { outletBlockedReason, useStoreStatus } from '../lib/storeStatus.js';
 
@@ -40,7 +41,9 @@ export default function CheckoutPage() {
   useEffect(() => {
     if (!isAuthed) return;
     api('/addresses').then((r) => {
-      const list = r.content || r || [];
+      // Defensive: legacy duplicate rows may exist until admin dedupe runs —
+      // show each distinct address once, preferring the default/first row.
+      const list = dedupeAddresses(r.content || r || []);
       setAddresses(list);
       const def = list.find((a) => a.isDefault) || list[0];
       if (def) setAddressId(def.id);
@@ -71,10 +74,17 @@ export default function CheckoutPage() {
   const createAddress = async () => {
     try {
       const a = await api('/addresses', { method: 'POST', body: addrForm });
-      setAddresses((x) => [...x, a]);
-      setAddressId(a.id);
+      if (a.matchedExisting) {
+        // Server recognised an identical saved address — select it, don't duplicate the row.
+        setAddresses((x) => (x.some((e) => e.id === a.id) ? x : [...x, a]));
+        setAddressId(a.id);
+        toast.info('This address is already saved — selected it for you.');
+      } else {
+        setAddresses((x) => [...x, a]);
+        setAddressId(a.id);
+        toast.toast('Address saved');
+      }
       setShowNewAddr(false);
-      toast.toast('Address saved');
     } catch (e) { toast.error(e.message); }
   };
 

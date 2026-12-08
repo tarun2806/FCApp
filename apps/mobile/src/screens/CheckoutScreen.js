@@ -39,7 +39,14 @@ export default function CheckoutScreen() {
   useEffect(() => {
     if (!isAuthed) return;
     api('/addresses').then((r) => {
-      const list = r.content || r || [];
+      // Defensive: legacy duplicate rows may exist until admin dedupe runs —
+      // show each distinct address once, preferring the default/first row.
+      const seen = new Set();
+      const list = (r.content || r || []).filter((a) => {
+        const key = [a.line1, a.line2, a.area, a.city, a.pincode].map((s) => (s || '').trim().toLowerCase().replace(/\s+/g, ' ')).join('|');
+        if (seen.has(key)) return false;
+        seen.add(key); return true;
+      });
       setAddresses(list);
       const def = list.find((a) => a.isDefault) || list[0];
       if (def) setAddressId(def.id);
@@ -68,10 +75,16 @@ export default function CheckoutScreen() {
   const createAddress = async () => {
     try {
       const a = await api('/addresses', { method: 'POST', body: addrForm });
-      setAddresses((x) => [...x, a]);
-      setAddressId(a.id);
+      if (a.matchedExisting) {
+        setAddresses((x) => (x.some((e) => e.id === a.id) ? x : [...x, a]));
+        setAddressId(a.id);
+        Alert.alert('Already saved', 'This address is already saved — selected it for you.');
+      } else {
+        setAddresses((x) => [...x, a]);
+        setAddressId(a.id);
+        Alert.alert('Saved', 'Address saved');
+      }
       setShowNewAddr(false);
-      Alert.alert('Saved', 'Address saved');
     } catch (e) { Alert.alert('Error', e.message); }
   };
 

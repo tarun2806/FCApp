@@ -65,8 +65,12 @@ class CustomerDiscoveryCatalogIntegrationTest {
     }
 
     private static String addressJson(String phone) {
+        return addressJson(phone, "1 Test Street");
+    }
+
+    private static String addressJson(String phone, String line1) {
         return "{\"label\":\"Home\",\"contactName\":\"Test User\",\"contactPhone\":\"" + phone
-                + "\",\"line1\":\"1 Test Street\",\"city\":\"Bengaluru\",\"state\":\"Karnataka\","
+                + "\",\"line1\":\"" + line1 + "\",\"city\":\"Bengaluru\",\"state\":\"Karnataka\","
                 + "\"pincode\":\"560102\",\"latitude\":12.9116,\"longitude\":77.6474}";
     }
 
@@ -95,10 +99,19 @@ class CustomerDiscoveryCatalogIntegrationTest {
                 .andReturn();
         long id1 = objectMapper.readTree(a1.getResponse().getContentAsString()).get("id").asLong();
 
-        MvcResult a2 = mvc.perform(post("/api/v1/addresses").header(h, b)
+        // Resubmitting the identical address returns the existing record.
+        mvc.perform(post("/api/v1/addresses").header(h, b)
                         .contentType(MediaType.APPLICATION_JSON).content(addressJson("9870000002")))
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(id1))
+                .andExpect(jsonPath("$.matchedExisting").value(true));
+
+        MvcResult a2 = mvc.perform(post("/api/v1/addresses").header(h, b)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(addressJson("9870000002", "2 Other Street")))
+                .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.isDefault").value(false))
+                .andExpect(jsonPath("$.matchedExisting").value(false))
                 .andReturn();
         long id2 = objectMapper.readTree(a2.getResponse().getContentAsString()).get("id").asLong();
 

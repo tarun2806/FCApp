@@ -38,8 +38,12 @@ export default function AddressesScreen() {
     setBusy(true);
     try {
       const body = { ...form, contactPhone: String(form.contactPhone).replace(/\D/g, ''), pincode: String(form.pincode).replace(/\D/g, '') };
-      if (editing === 'new') await api('/addresses', { method: 'POST', body });
-      else await api(`/addresses/${editing.id}`, { method: 'PUT', body });
+      if (editing === 'new') {
+        const a = await api('/addresses', { method: 'POST', body });
+        Alert.alert('Saved', a.matchedExisting ? 'This address is already saved' : 'Address saved');
+      } else {
+        await api(`/addresses/${editing.id}`, { method: 'PUT', body });
+      }
       setShowForm(false); setEditing(null); load();
     } catch (e) { Alert.alert('Error', e.message); }
     finally { setBusy(false); }

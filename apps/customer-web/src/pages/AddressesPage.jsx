@@ -55,8 +55,8 @@ export default function AddressesPage() {
         latitude: geo?.latitude ?? keep?.latitude ?? null,
         longitude: geo?.longitude ?? keep?.longitude ?? null };
       if (editing === 'new') {
-        await api('/addresses', { method: 'POST', body });
-        toast.toast('Address saved');
+        const a = await api('/addresses', { method: 'POST', body });
+        toast.toast(a.matchedExisting ? 'This address is already saved' : 'Address saved');
       } else {
         await api(`/addresses/${editing.id}`, { method: 'PUT', body });
         toast.toast('Address updated');
