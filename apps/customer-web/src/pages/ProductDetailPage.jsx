@@ -8,7 +8,7 @@ import { useToast } from '../lib/toast.jsx';
 import { AvailabilityBadge, canAdd, Skeleton, Stepper, ErrorCard } from '../components/ui.jsx';
 import { assetUrl, money, qty, variantLabel } from '../lib/format.js';
 import { useAddToCart } from '../lib/products.js';
-import { resolveBrowseOutlet, locationSyncPatch, firstActiveStore } from '../lib/browseOutlet.js';
+import { resolveBrowseOutlet, locationSyncPatch, firstActiveStore, rememberBrowseOutlet } from '../lib/browseOutlet.js';
 
 export default function ProductDetailPage() {
   const { slug } = useParams();
@@ -45,6 +45,7 @@ export default function ProductDetailPage() {
         sid = (await firstActiveStore())?.storeId || null;
       }
       if (!sid) { setState('error'); setError(new Error('No outlet is currently available. Set your location first.')); return; }
+      rememberBrowseOutlet(sid);
       const p = await api(`/products/${slug}`, { auth: false, params: { storeId: sid } });
       setProduct(p);
       const first = p.variants?.[0];

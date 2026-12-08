@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { api } from '../lib/api.js';
-import { resolveBrowseOutlet, locationSyncPatch, firstActiveStore } from '../lib/browseOutlet.js';
+import { resolveBrowseOutlet, locationSyncPatch, firstActiveStore, rememberBrowseOutlet } from '../lib/browseOutlet.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useCart } from '../lib/cart.jsx';
 import { useToast } from '../lib/toast.jsx';
@@ -71,6 +71,7 @@ export default function HomePage() {
         if (cancelled) return;
         if (!sid) { setState('empty'); return; }
         setStoreId(sid); setStoreName(sname); setDeliveryOutlet(isDelivery);
+        rememberBrowseOutlet(sid);
         const [cats, prods] = await Promise.all([
           api('/categories', { auth: false }).catch(() => ({ content: [] })),
           api(`/stores/${sid}/products`, { auth: false, params: { size: 20, sort: 'name' } }),

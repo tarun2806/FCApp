@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { api } from './api.js';
-import { resolveBrowseOutlet, locationSyncPatch, firstActiveStore } from './browseOutlet.js';
+import { resolveBrowseOutlet, locationSyncPatch, firstActiveStore, rememberBrowseOutlet } from './browseOutlet.js';
 import { useAuth } from './auth.jsx';
 import { useCart } from './cart.jsx';
 import { useToast } from './toast.jsx';
@@ -33,7 +33,7 @@ export function useOutletProducts(params, enabled = true) {
           sid = (await firstActiveStore())?.storeId || null;
         }
         if (!sid) { if (!cancelled) setData({ state: 'empty', products: [], total: 0, page: 0 }); return; }
-        if (!cancelled) setStoreId(sid);
+        if (!cancelled) { setStoreId(sid); rememberBrowseOutlet(sid); }
         const res = await api(`/stores/${sid}/products`, { auth: false, params });
         if (cancelled) return;
         setData({ state: 'ready', products: res.content || [], total: res.totalElements ?? 0, page: res.number ?? 0 });

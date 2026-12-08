@@ -98,13 +98,23 @@ export async function resolveBrowseOutlet(location) {
     return { pick: null, res: null, needsSync: false };
   }
   const serving = servingStoreIds(res);
+  const online = new Set((res.outlets || []).map((o) => o.storeId));
   let pick;
   let needsSync = false;
-  if (location?.storeId != null && serving.has(location.storeId)) {
+  if (location?.storeId != null && serving.has(location.storeId) && online.has(location.storeId)) {
+    // Saved outlet is online and still serves — keep the explicit choice.
+    const o = (res.outlets || []).find((x) => x.storeId === location.storeId);
+    pick = { storeId: location.storeId, name: o?.name || location.outletName, offline: false };
+  } else if (location?.storeId != null && serving.has(location.storeId) && !res.serviceable) {
+    // Saved outlet still serves but is offline, and NO online outlet serves
+    // this location — keep it so the banner names the outlet the customer
+    // actually chose/was browsing.
     const o = [...(res.outlets || []), ...(res.unavailableOutlets || [])]
       .find((x) => x.storeId === location.storeId);
-    pick = { storeId: location.storeId, name: o?.name || location.outletName, offline: o ? !(res.outlets || []).some((x) => x.storeId === o.storeId) : null };
+    pick = { storeId: location.storeId, name: o?.name || location.outletName, offline: true };
   } else {
+    // Saved outlet is gone, or offline while an online outlet serves — the
+    // discovery pick (recommended online, else nearest covering offline) wins.
     pick = outletFromDiscovery(res);
     needsSync = pick != null && pick.storeId !== location?.storeId;
   }
@@ -137,14 +147,30 @@ export function locationSyncPatch(location, res, pick) {
   return Object.keys(patch).length ? patch : null;
 }
 
+const LAST_OUTLET_KEY = 'f2c.browseOutlet';
+
+/** Remember which outlet the customer is browsing (session-scoped). */
+export function rememberBrowseOutlet(storeId) {
+  try {
+    if (storeId != null) sessionStorage.setItem(LAST_OUTLET_KEY, String(storeId));
+  } catch { /* storage unavailable */ }
+}
+
+function lastBrowseOutletId() {
+  try {
+    const v = sessionStorage.getItem(LAST_OUTLET_KEY);
+    return v == null ? null : Number(v);
+  } catch { return null; }
+}
+
 /**
  * First ACTIVE outlet with a non-empty catalogue for browse-only display —
  * never sets the delivery location. Outlets are name-ordered; an outlet with
  * zero offered products would render an empty storefront, so skip those.
  * Online outlets (acceptsOrders) are preferred so the fallback browse
  * experience matches what a customer could actually order from; when every
- * outlet is offline the first catalogue is still returned with its operating
- * flags so the UI can show an honest "temporarily unavailable" notice.
+ * outlet is offline the last-browsed outlet is preferred (so the storefront
+ * does not jump to an unrelated outlet), then name order.
  */
 export async function firstActiveStore() {
   let list;
@@ -156,8 +182,14 @@ export async function firstActiveStore() {
   }
   const arr = (Array.isArray(list) ? list : list?.content || [])
     .filter((x) => x.status === 'ACTIVE' || x.status == null);
-  // Online outlets first; stable within each group.
-  const ordered = [...arr.filter((x) => x.acceptsOrders !== false), ...arr.filter((x) => x.acceptsOrders === false)];
+  // Online outlets first; within the offline group prefer the outlet the
+  // customer was last browsing so an all-offline flip does not teleport the
+  // storefront to an unrelated outlet.
+  const sidOf = (s) => s.id ?? s.storeId;
+  const lastId = lastBrowseOutletId();
+  const offlineGroup = arr.filter((x) => x.acceptsOrders === false)
+    .sort((a, b) => (sidOf(b) === lastId ? 1 : 0) - (sidOf(a) === lastId ? 1 : 0));
+  const ordered = [...arr.filter((x) => x.acceptsOrders !== false), ...offlineGroup];
   const flags = (s) => ({
     storeId: s.id ?? s.storeId,
     name: s.name,

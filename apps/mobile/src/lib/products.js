@@ -8,9 +8,10 @@ import { useCart } from './cart';
 /**
  * Resolve a store id for browsing. A saved storeId is only a hint — when the
  * location carries coordinates/addressId/pincode we re-run store discovery so
- * admin status and coverage changes propagate. An explicitly saved outlet is
- * kept while it still serves the location (online or covering-offline);
- * otherwise the recommended (or nearest covering offline) outlet wins.
+ * admin status and coverage changes propagate. A saved outlet is kept only
+ * while it is online and still serves the location (or when nothing online
+ * serves it); otherwise the recommended (or nearest covering offline)
+ * outlet wins.
  * Falls back to first ACTIVE outlet with a non-empty catalogue
  * (display-only, never sets the delivery location). Mirrors
  * customer-web browseOutlet.js.
@@ -34,7 +35,14 @@ export async function resolveStoreId(locationStoreId, location) {
       });
       const serving = new Set([...(disc?.outlets || []), ...(disc?.unavailableOutlets || [])]
         .map((o) => o.storeId ?? o.id));
-      if (locationStoreId != null && serving.has(locationStoreId)) return locationStoreId;
+      const online = new Set((disc?.outlets || []).map((o) => o.storeId ?? o.id));
+      // Keep the saved outlet only while it is ONLINE and still serves — an
+      // offline saved outlet yields to an online serving outlet, and only
+      // stays when nothing online serves the location.
+      if (locationStoreId != null && serving.has(locationStoreId)
+          && (online.has(locationStoreId) || !disc?.serviceable)) {
+        return locationStoreId;
+      }
       if (disc?.serviceable) {
         const outlet = (disc.outlets || []).find((o) => o.storeId === disc.recommendedStoreId) || disc.outlets?.[0];
         const sid = outlet?.storeId ?? outlet?.id;
@@ -55,14 +63,17 @@ export async function resolveStoreId(locationStoreId, location) {
     const list = await api('/stores', { auth: false, noCache: true });
     const arr = (Array.isArray(list) ? list : list?.content || [])
       .filter((x) => x.status === 'ACTIVE' || x.status == null);
-    for (const s of arr.slice(0, 5)) {
+    // Online outlets first so an all-offline flip does not jump the storefront
+    // to an unrelated outlet ahead of one that can actually take orders.
+    const ordered = [...arr.filter((x) => x.acceptsOrders !== false), ...arr.filter((x) => x.acceptsOrders === false)];
+    for (const s of ordered.slice(0, 5)) {
       const sid = s.id ?? s.storeId;
       try {
         const prods = await api(`/stores/${sid}/products`, { auth: false, params: { size: 1 }, noCache: true });
         if ((prods?.totalElements ?? prods?.content?.length ?? 0) > 0) return sid;
       } catch { /* try next outlet */ }
     }
-    const first = arr[0];
+    const first = ordered[0];
     return first ? (first.id ?? first.storeId) : null;
   } catch {
     return null;

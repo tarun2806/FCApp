@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   discoverStore, firstActiveStore, outletFromDiscovery,
   resolveBrowseOutlet, locationSyncPatch, discoveryPayload, servingStoreIds,
+  rememberBrowseOutlet,
 } from '../../src/lib/browseOutlet.js';
 import { outletBlockedReason } from '../../src/lib/storeStatus.js';
 
@@ -119,6 +120,19 @@ describe('resolveBrowseOutlet', () => {
     expect(needsSync).toBe(true);
   });
 
+  it('switches away from a saved OFFLINE outlet when an online outlet serves', async () => {
+    // Saved outlet 2 covers the location but is offline; outlet 1 is online.
+    vi.stubGlobal('fetch', mockApi([['/store-discovery', jsonRes({
+      serviceable: true, recommendedStoreId: 1,
+      outlets: [{ storeId: 1, name: 'HSR', distanceKm: 1 }],
+      unavailableOutlets: [{ storeId: 2, name: 'Deva', distanceKm: 2, reason: 'offline' }],
+    })]]));
+    const { pick, needsSync } = await resolveBrowseOutlet({ storeId: 2, outletName: 'Deva', latitude: 12.9, longitude: 77.6 });
+    expect(pick.storeId).toBe(1);
+    expect(pick.offline).toBe(false);
+    expect(needsSync).toBe(true);
+  });
+
   it('keeps a saved outlet that serves the location but is offline', async () => {
     vi.stubGlobal('fetch', mockApi([['/store-discovery', jsonRes({
       serviceable: false, outlets: [], recommendedStoreId: null,
@@ -208,6 +222,21 @@ describe('firstActiveStore', () => {
     }));
     const out = await firstActiveStore();
     expect(out.storeId).toBe(1); // Alpha — first name-ordered with catalogue
+    expect(out.acceptsOrders).toBe(false);
+  });
+
+  it('prefers the last-browsed outlet when every outlet is offline', async () => {
+    sessionStorage.clear();
+    rememberBrowseOutlet(2); // Beta was being browsed before it went offline
+    const allOffline = storesPayload.map((s) => ({ ...s, acceptsOrders: false }));
+    vi.stubGlobal('fetch', vi.fn((u) => {
+      const s = String(u);
+      if (s.includes('/products')) return jsonRes({ content: [{ id: 1 }], totalElements: 1 });
+      if (s.includes('/stores')) return jsonRes(allOffline);
+      return jsonRes({});
+    }));
+    const out = await firstActiveStore();
+    expect(out.storeId).toBe(2); // Beta — last browsed, not alphabetically-first Alpha
     expect(out.acceptsOrders).toBe(false);
   });
 
