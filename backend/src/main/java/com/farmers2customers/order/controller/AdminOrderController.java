@@ -64,11 +64,13 @@ public class AdminOrderController {
                                        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
                                        @RequestParam(required = false)
                                        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+                                       @RequestParam(required = false) String q,
+                                       @RequestParam(required = false) String paymentStatus,
                                        @RequestParam(defaultValue = "0") int page,
                                        @RequestParam(defaultValue = "20") int size) {
         requireOutletAccess(principal, storeId);
         Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100));
-        return adminOrderService.queue(storeId, status, from, to, pageable);
+        return adminOrderService.queue(storeId, status, from, to, q, paymentStatus, pageable);
     }
 
     @GetMapping("/{orderId}")

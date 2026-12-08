@@ -405,6 +405,73 @@ class OrderLifecycleIntegrationTest {
     }
 
     @Test
+    void adminQueue_searchAndDetail_enrichment() throws Exception {
+        String admin = staffToken("SUPER_ADMIN");
+        JsonNode ctx = readyCart("+919720000011", new BigDecimal("40.00"), new BigDecimal("6"), 1);
+        String customer = ctx.get("token").asText();
+        long storeId = ctx.get("storeId").asLong();
+        long addressId = ctx.get("addressId").asLong();
+
+        mvc.perform(post("/api/v1/checkout/place").header(H, "Bearer " + customer)
+                        .header("Idempotency-Key", "enr-" + counter)
+                        .contentType(MediaType.APPLICATION_JSON).content(placeBody(addressId)))
+                .andExpect(status().isCreated());
+        JsonNode orders = objectMapper.readTree(mvc.perform(get("/api/v1/orders")
+                        .header(H, "Bearer " + customer)).andReturn()
+                .getResponse().getContentAsString());
+        long orderId = orders.get("content").get(0).get("id").asLong();
+        String orderNumber = orders.get("content").get(0).get("orderNumber").asText();
+
+        // queue row carries customer + payment fields
+        mvc.perform(get("/api/v1/admin/stores/" + storeId + "/orders?q=" + orderNumber)
+                        .header(H, "Bearer " + admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].orderNumber").value(orderNumber))
+                .andExpect(jsonPath("$.content[0].contactPhone").exists())
+                .andExpect(jsonPath("$.content[0].paymentMethod").value("COD"))
+                .andExpect(jsonPath("$.content[0].itemCount").value(1));
+
+        // search by phone digits also matches
+        mvc.perform(get("/api/v1/admin/stores/" + storeId + "/orders?q=9720000011")
+                        .header(H, "Bearer " + admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.orderNumber=='" + orderNumber + "')]").exists());
+
+        // non-matching search returns empty
+        mvc.perform(get("/api/v1/admin/stores/" + storeId + "/orders?q=zzz-no-match")
+                        .header(H, "Bearer " + admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isEmpty());
+
+        // payment-status filter: COD order starts INITIATED, not CAPTURED
+        mvc.perform(get("/api/v1/admin/stores/" + storeId + "/orders?paymentStatus=INITIATED")
+                        .header(H, "Bearer " + admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.orderNumber=='" + orderNumber + "')]").exists());
+        mvc.perform(get("/api/v1/admin/stores/" + storeId + "/orders?paymentStatus=CAPTURED")
+                        .header(H, "Bearer " + admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.orderNumber=='" + orderNumber + "')]").doesNotExist());
+
+        // detail exposes contact fields and full transition history with actor
+        mvc.perform(post("/api/v1/admin/stores/" + storeId + "/orders/" + orderId + "/status")
+                        .header(H, "Bearer " + admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"toStatus\":\"CONFIRMED\",\"note\":\"ok\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/admin/stores/" + storeId + "/orders/" + orderId)
+                        .header(H, "Bearer " + admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.contactPhone").exists())
+                .andExpect(jsonPath("$.paymentAmount").exists())
+                .andExpect(jsonPath("$.items[0].productName").exists())
+                .andExpect(jsonPath("$.items[0].unitPrice").exists())
+                .andExpect(jsonPath("$.statusHistory[?(@.toStatus=='CONFIRMED')].fromStatus")
+                        .value(org.hamcrest.Matchers.hasItem("PLACED")))
+                .andExpect(jsonPath("$.statusHistory[?(@.toStatus=='CONFIRMED')].changedByName")
+                        .value(org.hamcrest.Matchers.hasItem("Staff")));
+    }
+
+    @Test
     void adminReject_releasesStock_andScopedStaffBlocked() throws Exception {
         String admin = staffToken("SUPER_ADMIN");
         JsonNode ctx = readyCart("+919720000008", new BigDecimal("25.00"), new BigDecimal("5"), 2);

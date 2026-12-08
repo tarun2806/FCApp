@@ -131,8 +131,15 @@ export default function OrderDetailPage() {
                 {(o.items || []).map((i) => (
                   <tr key={i.id} className="border-b border-line last:border-0">
                     <td className="px-4 py-2.5">
-                      <div className="font-medium">{i.productName}</div>
-                      <div className="text-xs text-muted">{i.variantName}{i.sku ? ` · ${i.sku}` : ''}</div>
+                      <div className="flex items-center gap-2.5">
+                        {i.imageUrl
+                          ? <img src={i.imageUrl} alt="" className="h-10 w-10 shrink-0 rounded-md object-cover" />
+                          : <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-gradient-to-br from-brand-soft to-canvas text-lg" aria-hidden>🥬</div>}
+                        <div>
+                          <div className="font-medium">{i.productName}</div>
+                          <div className="text-xs text-muted">{i.variantName}{i.sku ? ` · ${i.sku}` : ''}</div>
+                        </div>
+                      </div>
                     </td>
                     <td className="px-4 py-2.5 text-right font-tabular">{qty(i.quantity)}</td>
                     <td className="px-4 py-2.5 text-right">
@@ -222,7 +229,15 @@ export default function OrderDetailPage() {
               <Row k="Delivery" v={money(totals.deliveryFee)} />
               <Row k="Tax" v={money(totals.taxAmount)} />
               <div className="flex justify-between border-t border-line pt-2 font-semibold"><dt>Total</dt><dd className="font-tabular">{money(totals.totalAmount)}</dd></div>
-              <Row k="Payment" v={`${o.paymentMethod || ''} · ${o.paymentStatus || ''}`} />
+              <Row k="Payment" v={`${o.paymentMethod === 'COD' ? 'Cash on delivery' : o.paymentMethod || '—'} · ${o.paymentStatus || '—'}`} />
+              {o.paymentAmount != null && <Row k="Amount collected" v={money(o.paymentAmount)} />}
+            </dl>
+          </Card>
+          <Card className="p-4 text-sm">
+            <h2 className="mb-3 text-sm font-semibold">Customer</h2>
+            <dl className="space-y-1.5">
+              <Row k="Name" v={o.contactName} />
+              <Row k="Phone" v={o.contactPhone} />
             </dl>
           </Card>
           <Card className="p-4 text-sm">
@@ -238,7 +253,11 @@ export default function OrderDetailPage() {
               <ul className="space-y-1.5 text-xs text-ink-soft">
                 {o.statusHistory.map((h, i) => (
                   <li key={i} className="flex justify-between gap-2">
-                    <span>{ORDER_STATUS_LABELS[h.toStatus] || h.toStatus}{h.note ? ` — ${h.note}` : ''}</span>
+                    <span>
+                      {ORDER_STATUS_LABELS[h.fromStatus] || h.fromStatus} → {ORDER_STATUS_LABELS[h.toStatus] || h.toStatus}
+                      {h.changedByName ? ` · ${h.changedByName}` : ''}
+                      {h.note ? ` — ${h.note}` : ''}
+                    </span>
                     <span className="shrink-0 text-muted">{formatDateTime(h.createdAt)}</span>
                   </li>
                 ))}

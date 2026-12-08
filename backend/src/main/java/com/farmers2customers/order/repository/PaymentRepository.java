@@ -24,6 +24,9 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     Optional<Payment> findByProviderOrderId(String providerOrderId);
     Optional<Payment> findByProviderAndProviderPaymentId(String provider, String providerPaymentId);
     List<Payment> findByOrderId(Long orderId);
+
+    /** Latest-payment lookup for list pages — callers take max id per order. */
+    List<Payment> findByOrderIdIn(java.util.Collection<Long> orderIds);
     List<Payment> findTop50ByStatusAndMethodAndProviderOrderIdIsNotNullAndCreatedAtBeforeOrderByCreatedAtAsc(
             String status, String method, java.time.Instant createdAt);
     List<Payment> findTop50ByStatusAndMethodAndProviderOrderIdIsNullAndCreatedAtBeforeOrderByCreatedAtAsc(

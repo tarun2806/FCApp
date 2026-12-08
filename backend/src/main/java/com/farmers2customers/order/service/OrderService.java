@@ -33,6 +33,7 @@ import com.farmers2customers.order.repository.OrderStatusHistoryRepository;
 import com.farmers2customers.order.repository.PaymentRepository;
 import com.farmers2customers.payment.service.PaymentService;
 import com.farmers2customers.store.repository.StoreRepository;
+import com.farmers2customers.user.repository.UserRepository;
 
 import tools.jackson.databind.ObjectMapper;
 
@@ -55,6 +56,7 @@ public class OrderService {
     private final NotificationService notificationService;
     private final ObjectMapper objectMapper;
     private final org.springframework.context.ApplicationEventPublisher eventPublisher;
+    private final UserRepository userRepository;
 
     public OrderService(OrderRepository orderRepository, OrderItemRepository itemRepository,
                         OrderStatusHistoryRepository historyRepository, PaymentRepository paymentRepository,
@@ -63,7 +65,8 @@ public class OrderService {
                         StoreRepository storeRepository, InventoryService inventoryService,
                         PaymentService paymentService, NotificationService notificationService,
                         ObjectMapper objectMapper,
-                        org.springframework.context.ApplicationEventPublisher eventPublisher) {
+                        org.springframework.context.ApplicationEventPublisher eventPublisher,
+                        UserRepository userRepository) {
         this.orderRepository = orderRepository;
         this.itemRepository = itemRepository;
         this.historyRepository = historyRepository;
@@ -78,6 +81,7 @@ public class OrderService {
         this.notificationService = notificationService;
         this.objectMapper = objectMapper;
         this.eventPublisher = eventPublisher;
+        this.userRepository = userRepository;
     }
 
     @Transactional(readOnly = true)
@@ -98,9 +102,9 @@ public class OrderService {
                 itemCounts.put((Long) row[0], (Long) row[1]);
             }
         }
-        return page.map(o -> new OrderSummaryDto(o.getId(), o.getOrderNumber(), o.getStatus(),
-                o.getStoreId(), storeNames.get(o.getStoreId()), o.getTotalAmount(), o.getCurrency(),
-                o.getPlacedAt(), itemCounts.getOrDefault(o.getId(), 0L).intValue()));
+        Map<Long, Payment> payments = latestPayments(orderIds);
+        return page.map(o -> summaryRow(o, storeNames.get(o.getStoreId()),
+                itemCounts.getOrDefault(o.getId(), 0L).intValue(), payments.get(o.getId())));
     }
 
     @Transactional(readOnly = true)
@@ -236,32 +240,88 @@ public class OrderService {
                 .orElseThrow(() -> ApiException.notFound(ErrorCode.NOT_FOUND, "Order not found"));
     }
 
+    /** Batch summaries for admin queue pages — avoids per-row lookups. */
+    @Transactional(readOnly = true)
+    public List<OrderSummaryDto> summaries(java.util.Collection<Order> orders) {
+        List<Order> list = new ArrayList<>(orders);
+        Map<Long, String> storeNames = new java.util.HashMap<>();
+        storeRepository.findAllById(list.stream().map(Order::getStoreId).distinct().toList())
+                .forEach(s -> storeNames.put(s.getId(), s.getName()));
+        Map<Long, Long> itemCounts = new java.util.HashMap<>();
+        List<Long> orderIds = list.stream().map(Order::getId).toList();
+        if (!orderIds.isEmpty()) {
+            for (Object[] row : itemRepository.countByOrderIds(orderIds)) {
+                itemCounts.put((Long) row[0], (Long) row[1]);
+            }
+        }
+        Map<Long, Payment> payments = latestPayments(orderIds);
+        return list.stream()
+                .map(o -> summaryRow(o, storeNames.get(o.getStoreId()),
+                        itemCounts.getOrDefault(o.getId(), 0L).intValue(), payments.get(o.getId())))
+                .toList();
+    }
+
     OrderSummaryDto summary(Order o) {
         String storeName = storeRepository.findById(o.getStoreId()).map(s -> s.getName()).orElse(null);
+        Payment p = paymentRepository.findFirstByOrderIdOrderByIdDesc(o.getId()).orElse(null);
+        return summaryRow(o, storeName, itemRepository.findByOrderId(o.getId()).size(), p);
+    }
+
+    private OrderSummaryDto summaryRow(Order o, String storeName, int itemCount, Payment p) {
         return new OrderSummaryDto(o.getId(), o.getOrderNumber(), o.getStatus(), o.getStoreId(), storeName,
-                o.getTotalAmount(), o.getCurrency(), o.getPlacedAt(), itemRepository.findByOrderId(o.getId()).size());
+                o.getTotalAmount(), o.getCurrency(), o.getPlacedAt(), itemCount,
+                o.getContactName(), o.getContactPhone(),
+                p == null ? null : p.getMethod(), p == null ? null : p.getStatus());
+    }
+
+    /** Latest payment per order id — one query for a whole list page. */
+    private Map<Long, Payment> latestPayments(List<Long> orderIds) {
+        Map<Long, Payment> map = new java.util.HashMap<>();
+        if (orderIds.isEmpty()) return map;
+        for (Payment p : paymentRepository.findByOrderIdIn(orderIds)) {
+            map.merge(p.getOrderId(), p, (a, b) -> a.getId() > b.getId() ? a : b);
+        }
+        return map;
     }
 
     OrderDetailDto detailOf(Order o) {
         Payment p = paymentRepository.findFirstByOrderIdOrderByIdDesc(o.getId()).orElse(null);
         String storeName = storeRepository.findById(o.getStoreId()).map(s -> s.getName()).orElse(null);
-        List<OrderDetailDto.Item> items = itemRepository.findByOrderId(o.getId()).stream()
+        List<OrderItem> orderItems = itemRepository.findByOrderId(o.getId());
+        List<OrderDetailDto.Item> items = orderItems.stream()
                 .map(i -> new OrderDetailDto.Item(i.getId(), i.getVariantId(), i.getProductId(),
-                        i.getProductName(), i.getVariantName(), i.getSku(), i.getUnitPrice(),
-                        i.getQuantity(), i.getLineTotal(), i.getDiscountAmount(), i.getTaxAmount(),
+                        i.getProductName(), i.getVariantName(), i.getSku(),
+                        outletCatalog.primaryImageUrl(i.getProductId()),
+                        i.getUnitPrice(), i.getQuantity(), i.getLineTotal(),
+                        i.getDiscountAmount(), i.getTaxAmount(),
                         i.getPackedQuantity(), i.getFulfilmentStatus())).toList();
-        List<OrderDetailDto.HistoryEntry> history = historyRepository
-                .findByOrderIdOrderByCreatedAtAsc(o.getId()).stream()
+        List<OrderStatusHistory> historyRows = historyRepository.findByOrderIdOrderByCreatedAtAsc(o.getId());
+        Map<Long, String> staffNames = staffNames(historyRows.stream()
+                .map(OrderStatusHistory::getChangedBy).filter(java.util.Objects::nonNull).distinct().toList());
+        List<OrderDetailDto.HistoryEntry> history = historyRows.stream()
                 .map(h -> new OrderDetailDto.HistoryEntry(h.getFromStatus(), h.getToStatus(),
-                        h.getChangedBy(), h.getNote(), h.getCreatedAt())).toList();
+                        h.getChangedBy(),
+                        h.getChangedBy() == null ? null : staffNames.get(h.getChangedBy()),
+                        h.getNote(), h.getCreatedAt())).toList();
         return new OrderDetailDto(o.getOrderNumber(), o.getStatus(),
                 p == null ? null : p.getMethod(), p == null ? null : p.getStatus(),
+                p == null ? null : p.getAmount(), p == null ? null : p.getCurrency(),
+                o.getContactName(), o.getContactPhone(),
                 new OrderDetailDto.StoreRef(o.getStoreId(), storeName),
                 addressMap(o.getAddressSnapshot()), items,
                 new OrderDetailDto.Totals(o.getSubtotal(), o.getDiscountAmount(), o.getDeliveryFee(),
                         o.getTaxAmount(), o.getTotalAmount(), o.getCurrency(), o.getCouponId(),
                         o.getCustomerNote(), o.getPlacedAt(), o.getScheduledFor()),
                 history, null);
+    }
+
+    private Map<Long, String> staffNames(List<Long> userIds) {
+        Map<Long, String> names = new java.util.HashMap<>();
+        if (userIds.isEmpty()) return names;
+        for (var u : userRepository.findAllById(userIds)) {
+            names.put(u.getId(), u.getFullName());
+        }
+        return names;
     }
 
     private Map<String, Object> addressMap(String json) {

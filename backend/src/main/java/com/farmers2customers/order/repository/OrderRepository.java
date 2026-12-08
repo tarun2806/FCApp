@@ -21,9 +21,16 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Query("select o from Order o where o.storeId = :storeId "
             + "and (:status is null or o.status = :status) "
             + "and (:from is null or o.placedAt >= :from) "
-            + "and (:to is null or o.placedAt <= :to) order by o.placedAt desc")
+            + "and (:to is null or o.placedAt <= :to) "
+            + "and (:q is null or lower(o.orderNumber) like lower(concat('%', :q, '%')) "
+            + "or lower(o.contactName) like lower(concat('%', :q, '%')) "
+            + "or o.contactPhone like concat('%', :q, '%')) "
+            + "and (:paymentStatus is null or exists (select p.id from Payment p "
+            + "where p.orderId = o.id and p.status = :paymentStatus)) "
+            + "order by o.placedAt desc")
     Page<Order> queue(@Param("storeId") Long storeId, @Param("status") String status,
                       @Param("from") java.time.Instant from, @Param("to") java.time.Instant to,
+                      @Param("q") String query, @Param("paymentStatus") String paymentStatus,
                       Pageable pageable);
 
     @Query("select o from Order o where o.status in :statuses order by o.placedAt asc")

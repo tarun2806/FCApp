@@ -19,6 +19,7 @@ import com.farmers2customers.order.entity.OrderItem;
 import com.farmers2customers.order.entity.OrderStatusHistory;
 import com.farmers2customers.order.repository.OrderItemRepository;
 import com.farmers2customers.order.repository.OrderRepository;
+import com.farmers2customers.catalog.service.OutletCatalogService;
 import com.farmers2customers.common.audit.AuditService;
 import com.farmers2customers.notification.service.NotificationService;
 import com.farmers2customers.order.repository.OrderStatusHistoryRepository;
@@ -50,11 +51,12 @@ public class AdminOrderService {
     private final PaymentService paymentService;
     private final NotificationService notificationService;
     private final AuditService auditService;
+    private final OutletCatalogService outletCatalog;
 
     public AdminOrderService(OrderRepository orderRepository, OrderItemRepository itemRepository,
                              OrderStatusHistoryRepository historyRepository, OrderService orderService,
                              PaymentService paymentService, NotificationService notificationService,
-                             AuditService auditService) {
+                             AuditService auditService, OutletCatalogService outletCatalog) {
         this.orderRepository = orderRepository;
         this.itemRepository = itemRepository;
         this.historyRepository = historyRepository;
@@ -62,13 +64,19 @@ public class AdminOrderService {
         this.paymentService = paymentService;
         this.notificationService = notificationService;
         this.auditService = auditService;
+        this.outletCatalog = outletCatalog;
     }
 
     @Transactional(readOnly = true)
     public Page<OrderSummaryDto> queue(Long storeId, String status, Instant from, Instant to,
-                                       Pageable pageable) {
+                                       String query, String paymentStatus, Pageable pageable) {
         String st = status == null || status.isBlank() ? null : status.toUpperCase();
-        return orderRepository.queue(storeId, st, from, to, pageable).map(orderService::summary);
+        String ps = paymentStatus == null || paymentStatus.isBlank() ? null : paymentStatus.toUpperCase();
+        String q = query == null || query.isBlank() ? null : query.trim();
+        Page<Order> page = orderRepository.queue(storeId, st, from, to, q, ps, pageable);
+        Map<Long, OrderSummaryDto> byId = orderService.summaries(page.getContent()).stream()
+                .collect(java.util.stream.Collectors.toMap(OrderSummaryDto::id, d -> d));
+        return page.map(o -> byId.get(o.getId()));
     }
 
     @Transactional(readOnly = true)
@@ -136,7 +144,9 @@ public class AdminOrderService {
             item.setFulfilmentStatus(fulfilmentStatus.toUpperCase());
         }
         return new OrderDetailDto.Item(item.getId(), item.getVariantId(), item.getProductId(),
-                item.getProductName(), item.getVariantName(), item.getSku(), item.getUnitPrice(),
+                item.getProductName(), item.getVariantName(), item.getSku(),
+                outletCatalog.primaryImageUrl(item.getProductId()),
+                item.getUnitPrice(),
                 item.getQuantity(), item.getLineTotal(), item.getDiscountAmount(), item.getTaxAmount(),
                 item.getPackedQuantity(), item.getFulfilmentStatus());
     }
