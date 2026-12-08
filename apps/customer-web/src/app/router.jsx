@@ -52,7 +52,7 @@ export const routes = [
       { path: '/c/:slug', element: <CategoryPage /> },
       { path: '/products', element: <ProductsPage /> },
       { path: '/p/:slug', element: <ProductDetailPage /> },
-      { path: '/cart', element: <RequireAuth><CartPage /></RequireAuth> },
+      { path: '/cart', element: <CartPage /> },
       { path: '/cart/migration', element: <RequireAuth><MigrationPage /></RequireAuth> },
       { path: '/checkout', element: <RequireAuth><CheckoutPage /></RequireAuth> },
       { path: '/order/:orderNumber/confirmed', element: <OrderConfirmedPage /> },

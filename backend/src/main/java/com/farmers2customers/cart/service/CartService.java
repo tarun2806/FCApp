@@ -56,10 +56,21 @@ public class CartService {
         return cartRepository.findByUserId(userId).orElse(null);
     }
 
+    @Transactional(readOnly = true)
+    public Cart requireCartGuest(String guestToken) {
+        return cartRepository.findByGuestToken(guestToken).orElse(null);
+    }
+
     public Cart getOrCreate(Long userId) {
         return cartRepository.findByUserId(userId)
                 .map(this::reactivate)
                 .orElseGet(() -> cartRepository.save(Cart.forUser(userId)));
+    }
+
+    public Cart getOrCreateGuest(String guestToken) {
+        return cartRepository.findByGuestToken(guestToken)
+                .map(this::reactivate)
+                .orElseGet(() -> cartRepository.save(Cart.forGuest(guestToken)));
     }
 
     /**
@@ -128,7 +139,21 @@ public class CartService {
         ProductVariant v = variantRepository.findById(variantId)
                 .filter(ProductVariant::isActive)
                 .orElseThrow(() -> ApiException.notFound(ErrorCode.NOT_FOUND, "Variant not found"));
-        Cart cart = getOrCreate(userId);
+        return addItemFor(getOrCreate(userId), v, qty);
+    }
+
+    public CartDto addItemGuest(String guestToken, Long variantId, BigDecimal qty) {
+        if (qty == null || qty.signum() < 0) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR, "quantity must be >= 0");
+        }
+        ProductVariant v = variantRepository.findById(variantId)
+                .filter(ProductVariant::isActive)
+                .orElseThrow(() -> ApiException.notFound(ErrorCode.NOT_FOUND, "Variant not found"));
+        return addItemFor(getOrCreateGuest(guestToken), v, qty);
+    }
+
+    private CartDto addItemFor(Cart cart, ProductVariant v, BigDecimal qty) {
+        Long variantId = v.getId();
         if (qty.signum() == 0) {
             itemRepository.findByCartIdAndProductIdAndVariantId(cart.getId(), v.getProductId(), variantId)
                     .ifPresent(itemRepository::delete);
@@ -173,7 +198,27 @@ public class CartService {
             throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
                     "This product requires a variant selection");
         }
-        Cart cart = getOrCreate(userId);
+        return addProductItemFor(getOrCreate(userId), product, qty);
+    }
+
+    public CartDto addProductItemGuest(String guestToken, Long productId, BigDecimal qty) {
+        if (qty == null || qty.signum() < 0) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR, "quantity must be >= 0");
+        }
+        Product product = productRepository.findById(productId)
+                .filter(Product::isActive)
+                .orElseThrow(() -> ApiException.notFound(ErrorCode.NOT_FOUND, "Product not found"));
+        boolean hasVariants = variantRepository
+                .findByProductIdAndActiveTrueOrderBySortOrderAscIdAsc(productId).stream().findFirst().isPresent();
+        if (product.isTrackByVariant() || hasVariants) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
+                    "This product requires a variant selection");
+        }
+        return addProductItemFor(getOrCreateGuest(guestToken), product, qty);
+    }
+
+    private CartDto addProductItemFor(Cart cart, Product product, BigDecimal qty) {
+        Long productId = product.getId();
         if (qty.signum() == 0) {
             itemRepository.findByCartIdAndProductIdAndVariantIdIsNull(cart.getId(), productId)
                     .ifPresent(itemRepository::delete);
@@ -201,7 +246,16 @@ public class CartService {
     }
 
     public CartDto removeProductItem(Long userId, Long productId) {
-        Cart cart = requireCartOrEmpty(userId);
+        Cart cart = cartRepository.findByUserId(userId).orElse(null);
+        if (cart != null) {
+            itemRepository.findByCartIdAndProductIdAndVariantIdIsNull(cart.getId(), productId)
+                    .ifPresent(itemRepository::delete);
+        }
+        return toDto(cart);
+    }
+
+    public CartDto removeProductItemGuest(String guestToken, Long productId) {
+        Cart cart = cartRepository.findByGuestToken(guestToken).orElse(null);
         if (cart != null) {
             itemRepository.findByCartIdAndProductIdAndVariantIdIsNull(cart.getId(), productId)
                     .ifPresent(itemRepository::delete);
@@ -210,7 +264,19 @@ public class CartService {
     }
 
     public CartDto removeItem(Long userId, Long variantId) {
-        Cart cart = requireCartOrEmpty(userId);
+        Cart cart = cartRepository.findByUserId(userId).orElse(null);
+        if (cart != null) {
+            ProductVariant v = variantRepository.findById(variantId).orElse(null);
+            if (v != null) {
+                itemRepository.findByCartIdAndProductIdAndVariantId(cart.getId(), v.getProductId(), variantId)
+                        .ifPresent(itemRepository::delete);
+            }
+        }
+        return toDto(cart);
+    }
+
+    public CartDto removeItemGuest(String guestToken, Long variantId) {
+        Cart cart = cartRepository.findByGuestToken(guestToken).orElse(null);
         if (cart != null) {
             ProductVariant v = variantRepository.findById(variantId).orElse(null);
             if (v != null) {
@@ -222,7 +288,14 @@ public class CartService {
     }
 
     public CartValidationDto validate(Long userId) {
-        Cart cart = requireCart(userId);
+        return validateFor(cartRepository.findByUserId(userId).orElse(null));
+    }
+
+    public CartValidationDto validateGuest(String guestToken) {
+        return validateFor(cartRepository.findByGuestToken(guestToken).orElse(null));
+    }
+
+    private CartValidationDto validateFor(Cart cart) {
         if (cart == null || cart.getStoreId() == null) {
             return new CartValidationDto(cart != null && !itemRepository.findByCartId(cart.getId()).isEmpty(),
                     cart == null || cart.getStoreId() == null,
@@ -243,8 +316,58 @@ public class CartService {
         return new CartValidationDto(issues.isEmpty(), false, issues);
     }
 
-    private Cart requireCartOrEmpty(Long userId) {
-        return cartRepository.findByUserId(userId).orElse(null);
+    /**
+     * Associate a guest cart with an authenticated user. With no existing user
+     * cart the guest cart is adopted outright (keeps outlet context and items);
+     * otherwise guest items are merged in — quantities summed and clamped to
+     * current outlet stock, unavailable items skipped — and the guest cart is
+     * deleted. Idempotent: an unknown/consumed token is a no-op.
+     */
+    public CartDto mergeGuestCart(Long userId, String guestToken) {
+        Cart guest = cartRepository.findByGuestToken(guestToken).orElse(null);
+        if (guest == null) {
+            return toDto(cartRepository.findByUserId(userId).orElse(null));
+        }
+        Cart userCart = cartRepository.findByUserId(userId).orElse(null);
+        if (userCart == null) {
+            guest.setUserId(userId);
+            guest.setGuestToken(null);
+            guest.setExpiresAt(null);
+            return toDto(cartRepository.save(guest));
+        }
+        reactivate(userCart);
+        if (userCart.getStoreId() == null) {
+            userCart.setStoreId(guest.getStoreId());
+        }
+        if (userCart.getAddressId() == null) {
+            userCart.setAddressId(guest.getAddressId());
+        }
+        for (CartItem gi : itemRepository.findByCartId(guest.getId())) {
+            CartItem existing = gi.getVariantId() != null
+                    ? itemRepository.findByCartIdAndProductIdAndVariantId(
+                            userCart.getId(), gi.getProductId(), gi.getVariantId()).orElse(null)
+                    : itemRepository.findByCartIdAndProductIdAndVariantIdIsNull(
+                            userCart.getId(), gi.getProductId()).orElse(null);
+            BigDecimal combined = gi.getQuantity()
+                    .add(existing == null ? BigDecimal.ZERO : existing.getQuantity());
+            if (userCart.getStoreId() != null) {
+                OutletCatalogService.VariantView view = outletCatalog.viewFor(
+                        userCart.getStoreId(), gi.getProductId(), gi.getVariantId());
+                if ("NOT_OFFERED".equals(view.status()) || "INACTIVE".equals(view.status())) {
+                    continue;
+                }
+                if (view.availableQty() != null && combined.compareTo(view.availableQty()) > 0) {
+                    combined = view.availableQty();
+                }
+            }
+            CartItem target = existing != null ? existing
+                    : CartItem.of(userCart.getId(), gi.getProductId(), gi.getVariantId(), combined);
+            target.setQuantity(combined);
+            itemRepository.save(target);
+        }
+        itemRepository.deleteByCartId(guest.getId());
+        cartRepository.delete(guest);
+        return toDto(userCart);
     }
 
     // context + migration live in CartMigrationService (needs discovery + preview)

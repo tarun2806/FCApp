@@ -60,6 +60,9 @@ public class SecurityConfig {
                             "/api/v1/stores/*/products", "/api/v1/stores/*/availability",
                             "/api/v1/serviceability", "/api/v1/environment").permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/v1/store-discovery").permitAll()
+                    // guest carts: permitAll at the filter; CartController requires
+                    // either an authenticated principal or a valid X-Guest-Token
+                    .requestMatchers("/api/v1/cart/**").permitAll()
                     // product images are public catalogue assets; other /uploads
                     // content (import previews etc.) stays authenticated
                     .requestMatchers(HttpMethod.GET, "/uploads/products/**").permitAll()

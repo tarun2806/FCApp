@@ -111,12 +111,10 @@ export function useOutletProducts(params, enabled = true) {
 }
 
 export function useAddToCart() {
-  const { isAuthed } = useAuth();
   const { refresh, refreshContext, setQuantity } = useCart();
   const [adding, setAdding] = useState(null);
 
   const add = useCallback(async (variant, qty = 1, onAdded, productId = variant?.productId) => {
-    if (!isAuthed) { Alert.alert('Sign in required', 'Please sign in to add items to your cart.'); return false; }
     setAdding(variant.variantId);
     try {
       await setQuantity(variant.variantId, qty, {
@@ -130,7 +128,7 @@ export function useAddToCart() {
       Alert.alert('Could not add item', e.message || 'Please try again.');
       return false;
     } finally { setAdding(null); }
-  }, [isAuthed, refreshContext, setQuantity]);
+  }, [refreshContext, setQuantity]);
 
   return { add, adding, refresh };
 }

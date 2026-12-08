@@ -92,7 +92,7 @@ export function refreshSession() {
 /**
  * api(path, opts) — JSON client. opts: method, body, params, auth, idemKey.
  */
-export async function api(path, { method = 'GET', body, params, auth = true, idemKey, noCache } = {}) {
+export async function api(path, { method = 'GET', body, params, auth = true, idemKey, noCache, guestToken } = {}) {
   assertApiConfig();
   const qs = params
     ? '?' + Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')
@@ -102,6 +102,7 @@ export async function api(path, { method = 'GET', body, params, auth = true, ide
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (auth && accessToken) headers.Authorization = `Bearer ${accessToken}`;
   if (idemKey) headers['Idempotency-Key'] = idemKey;
+  if (guestToken) headers['X-Guest-Token'] = guestToken;
 
   const doFetch = () => fetch(`${API_BASE_URL}${path}${qs}`, {
     method, headers, body: body !== undefined ? JSON.stringify(body) : undefined,

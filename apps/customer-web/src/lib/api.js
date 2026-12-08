@@ -106,7 +106,7 @@ function writeCache(key, data) {
  * api(path, opts) — JSON client.
  * opts: method, body (object), params (object), auth (bool, default true), idemKey.
  */
-export async function api(path, { method = 'GET', body, params, auth = true, idemKey, noCache } = {}) {
+export async function api(path, { method = 'GET', body, params, auth = true, idemKey, noCache, guestToken } = {}) {
   const url = new URL(`${API_BASE_URL}${path}`);
   if (params) {
     for (const [k, v] of Object.entries(params)) {
@@ -117,6 +117,7 @@ export async function api(path, { method = 'GET', body, params, auth = true, ide
   const headers = { Accept: 'application/json' };
   if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
   if (auth && accessToken) headers.Authorization = `Bearer ${accessToken}`;
+  if (guestToken) headers['X-Guest-Token'] = guestToken;
   if (idemKey) headers['Idempotency-Key'] = idemKey;
   const payload = body === undefined ? undefined : (isForm ? body : JSON.stringify(body));
 

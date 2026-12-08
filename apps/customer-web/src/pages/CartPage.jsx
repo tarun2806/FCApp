@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { api, newIdempotencyKey } from '../lib/api.js';
+import { getGuestToken } from '../lib/guestCart.js';
 import { outletBlockedReason, useStoreStatus } from '../lib/storeStatus.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useCart } from '../lib/cart.jsx';
@@ -22,13 +23,12 @@ export default function CartPage() {
   const outlet = useStoreStatus(cart?.storeId);
   const outletBlocked = outletBlockedReason(outlet);
 
-  useEffect(() => { if (ready && isAuthed) refresh(); }, [ready, isAuthed, refresh]);
+  useEffect(() => { if (ready) refresh(); }, [ready, refresh]);
 
   if (!ready) return null;
-  if (!isAuthed) {
-    return <EmptyState title="Sign in to view your cart" body="Your cart is saved to your account so you can shop across devices."
-      action={<Link to="/login?next=/cart" className="rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white">Sign in</Link>} />;
-  }
+  // Guests browse and build a cart without signing in; checkout redirects to
+  // phone verification (RequireAuth on /checkout) and merges the cart after.
+  const guestOpts = isAuthed ? {} : { auth: false, guestToken: getGuestToken() };
   if (!cart) return <div className="py-10 text-center text-sm text-muted">Loading cart…</div>;
   if (!cart.items?.length) {
     return <EmptyState title="Your cart is empty" body="Fresh produce is waiting."
@@ -38,7 +38,7 @@ export default function CartPage() {
   const applyCoupon = async () => {
     setCouponError(''); setCouponInfo(null); setBusy(true);
     try {
-      const res = await api('/coupons/validate', { method: 'POST', body: { code: coupon.trim(), storeId: cart.storeId, cartSubtotal: cart.totals?.itemsSubtotal } });
+      const res = await api('/coupons/validate', { method: 'POST', ...guestOpts, body: { code: coupon.trim(), storeId: cart.storeId, cartSubtotal: cart.totals?.itemsSubtotal } });
       if (res.valid) setCouponInfo({ code: coupon.trim(), discountAmount: res.discountAmount });
       else setCouponError(res.reason || 'Coupon is not valid');
     } catch (e) { setCouponError(e.message); }
@@ -47,7 +47,7 @@ export default function CartPage() {
 
   const validateCart = async () => {
     try {
-      const v = await api('/cart/validate', { method: 'POST' });
+      const v = await api('/cart/validate', { method: 'POST', ...guestOpts });
       setIssues(v.issues || []);
       return v;
     } catch (e) { toast.error(e.message); return null; }

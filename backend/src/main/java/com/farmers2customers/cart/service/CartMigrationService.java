@@ -117,6 +117,25 @@ public class CartMigrationService {
         return new ContextResponse(cartService.toDto(cart), false, null);
     }
 
+    /**
+     * PUT /cart/context for guests — guests have no saved addresses, so the
+     * browsing outlet is set directly from store discovery. If the cart already
+     * has items scoped to a different outlet we refuse rather than silently
+     * reprice; the guest must empty the cart or keep the original outlet.
+     */
+    public ContextResponse setGuestContext(String guestToken, Long storeId) {
+        Long target = requireEligibleStore(storeId);
+        Cart cart = cartService.getOrCreateGuest(guestToken);
+        boolean hasItems = !itemRepository.findByCartId(cart.getId()).isEmpty();
+        if (cart.getStoreId() != null && !cart.getStoreId().equals(target) && hasItems) {
+            throw ApiException.conflict(ErrorCode.CONFLICT,
+                    "Cart has items for another outlet — remove them before changing location");
+        }
+        cart.setStoreId(target);
+        cartRepository.save(cart);
+        return new ContextResponse(cartService.toDto(cart), false, null);
+    }
+
     private Long recommendedOutlet(Long userId, Long addressId) {
         Long recommended = discoveryService.discoverForAddress(userId, addressId).recommendedStoreId();
         if (recommended == null) {

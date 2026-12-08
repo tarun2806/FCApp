@@ -3,6 +3,7 @@ import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'rea
 import { useNavigation } from '@react-navigation/native';
 
 import { api, newIdempotencyKey } from '../lib/api';
+import { getGuestToken } from '../lib/guestCart';
 import { outletBlockedReason, useStoreStatus } from '../lib/storeStatus';
 import { useAuth } from '../lib/auth';
 import { useCart } from '../lib/cart';
@@ -22,17 +23,14 @@ export default function CartScreen() {
   const outlet = useStoreStatus(cart?.storeId);
   const outletBlocked = outletBlockedReason(outlet);
 
-  useEffect(() => { if (ready && isAuthed) { refresh(); refreshContext(); } }, [ready, isAuthed, refresh, refreshContext]);
+  useEffect(() => { if (ready) { refresh(); refreshContext(); } }, [ready, refresh, refreshContext]);
 
   const onRefresh = async () => { setRefreshing(true); await refresh(); await refreshContext(); setRefreshing(false); };
 
   if (!ready) return null;
-  if (!isAuthed) {
-    return (
-      <EmptyState title="Sign in to view your cart" body="Your cart is saved to your account so you can shop across devices."
-        action={<PrimaryButton title="Sign in" onPress={() => navigation.getParent()?.navigate('Profile', { screen: 'Login' })} />} />
-    );
-  }
+  // Guests browse and build a cart without signing in; checkout shows the
+  // sign-in gate (CheckoutScreen) and the cart merges after authentication.
+  const guestOpts = async () => (isAuthed ? {} : { auth: false, guestToken: await getGuestToken() });
   if (!cart) return <View style={{ flex: 1, justifyContent: 'center' }}><Muted style={{ textAlign: 'center' }}>Loading cart…</Muted></View>;
   if (!cart.items?.length) {
     return (
@@ -44,7 +42,7 @@ export default function CartScreen() {
   const applyCoupon = async () => {
     setCouponError(''); setCouponInfo(null); setBusy(true);
     try {
-      const res = await api('/coupons/validate', { method: 'POST', body: { code: coupon.trim(), storeId: cart.storeId, cartSubtotal: cart.totals?.itemsSubtotal } });
+      const res = await api('/coupons/validate', { method: 'POST', ...(await guestOpts()), body: { code: coupon.trim(), storeId: cart.storeId, cartSubtotal: cart.totals?.itemsSubtotal } });
       if (res.valid) setCouponInfo({ code: coupon.trim(), discountAmount: res.discountAmount });
       else setCouponError(res.reason || 'Coupon is not valid');
     } catch (e) { setCouponError(e.message); }
@@ -54,7 +52,7 @@ export default function CartScreen() {
   const checkout = async () => {
     setBusy(true);
     try {
-      const v = await api('/cart/validate', { method: 'POST' });
+      const v = await api('/cart/validate', { method: 'POST', ...(await guestOpts()) });
       setIssues(v.issues || []);
       if (v?.migrationRequired) {
         navigation.navigate('Migration');

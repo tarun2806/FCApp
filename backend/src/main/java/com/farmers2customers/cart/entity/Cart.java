@@ -29,8 +29,12 @@ public class Cart {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "user_id", nullable = false, unique = true)
+    // NULL for guest carts (pre-auth); guest_token then identifies the owner.
+    @Column(name = "user_id", unique = true)
     private Long userId;
+
+    @Column(name = "guest_token", length = 64, unique = true)
+    private String guestToken;
 
     @Column(name = "store_id")
     private Long storeId;
@@ -63,8 +67,18 @@ public class Cart {
         return c;
     }
 
+    public static Cart forGuest(String guestToken) {
+        Cart c = new Cart();
+        c.guestToken = guestToken;
+        c.expiresAt = java.time.Instant.now().plusSeconds(30L * 24 * 3600);
+        return c;
+    }
+
     public Long getId() { return id; }
     public Long getUserId() { return userId; }
+    public void setUserId(Long v) { userId = v; }
+    public String getGuestToken() { return guestToken; }
+    public void setGuestToken(String v) { guestToken = v; }
     public Long getStoreId() { return storeId; }
     public void setStoreId(Long v) { storeId = v; }
     public Long getAddressId() { return addressId; }

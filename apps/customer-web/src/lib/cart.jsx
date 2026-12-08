@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import { api } from './api.js';
 import { useAuth } from './auth.jsx';
+import { clearGuestToken, getGuestToken, readGuestToken } from './guestCart.js';
 import { useToast } from './toast.jsx';
 import {
   applyOverlayOp, isNetworkError, loadOverlay, loadSnapshot, mergeOverlayForDisplay,
@@ -11,7 +12,7 @@ import {
 const CartContext = createContext(null);
 
 export function CartProvider({ children }) {
-  const { isAuthed, ready, addressId, setAddressId } = useAuth();
+  const { isAuthed, ready, addressId, setAddressId, location } = useAuth();
   const [cart, setCart] = useState(null);
   const [context, setContext] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -19,6 +20,9 @@ export function CartProvider({ children }) {
   const [syncing, setSyncing] = useState(false);
   const toast = useToast();
   const overlayRef = useRef(loadOverlay());
+
+  // Guests share the same /cart endpoints, scoped by an unguessable token.
+  const guestToken = useCallback(() => (isAuthed ? null : getGuestToken()), [isAuthed]);
 
   const displayCart = useCallback((serverCart) => {
     const merged = mergeOverlayForDisplay(serverCart, overlayRef.current);
@@ -38,17 +42,19 @@ export function CartProvider({ children }) {
   const reconcile = useCallback(async () => {
     const overlay = overlayRef.current;
     const ops = Object.entries(overlay.items || {});
-    if (!ops.length || !isAuthed) return;
+    const gt = guestToken();
+    if (!ops.length || (!isAuthed && !gt)) return;
     setSyncing(true);
     let failed = 0;
     for (const [key, op] of ops) {
       try {
         const path = op.variantId != null ? `/cart/items/${op.variantId}`
           : `/cart/items/product/${op.productId}`;
+        const opts = gt ? { auth: false, guestToken: gt } : {};
         if (op.quantity > 0) {
-          await api(path, { method: 'PUT', body: { quantity: op.quantity } });
+          await api(path, { method: 'PUT', body: { quantity: op.quantity }, ...opts });
         } else {
-          await api(path, { method: 'DELETE' });
+          await api(path, { method: 'DELETE', ...opts });
         }
         delete overlay.items[key];
         saveOverlay(overlay);
@@ -64,33 +70,36 @@ export function CartProvider({ children }) {
     setPendingSync(overlayCount(overlayRef.current));
     setSyncing(false);
     if (failed > 0) toast.error(`${failed} offline cart change(s) could not be applied — please review your cart.`);
-  }, [isAuthed, toast]);
+  }, [isAuthed, guestToken, toast]);
 
-  const refresh = useCallback(async () => {
-    if (!isAuthed) { setCart(null); setContext(null); setPendingSync(0); return null; }
+  /** After sign-in, fold any guest cart into the user's account (single-use). */
+  const mergeGuestCart = useCallback(async () => {
+    const token = readGuestToken();
+    if (!token) return;
     try {
-      // Replay queued offline ops first so the fetch below returns post-sync state.
-      await reconcile();
-      const data = await api('/cart');
-      saveSnapshot(data);
-      displayCart(data);
-      return data;
-    } catch (e) {
-      if (isNetworkError(e)) {
-        // Serve last-known cart + pending offline changes, clearly flagged.
-        const snap = loadSnapshot();
-        displayCart(snap?.cart || null);
-        return null;
-      }
-      if (e.status !== 404) toast.error(e.message);
-      return null;
-    }
-  }, [isAuthed, toast, reconcile, displayCart]);
+      await api('/cart/merge', { method: 'POST', body: { guestToken: token } });
+      clearGuestToken();
+    } catch { /* keep the token — retried on the next refresh */ }
+  }, []);
 
   const refreshContext = useCallback(async () => {
-    if (!isAuthed) return null;
-    const setCtx = (id) => api('/cart/context', { method: 'PUT', body: id ? { addressId: id } : {} });
+    const gt = guestToken();
+    if (!isAuthed && !gt) return null;
     try {
+      if (!isAuthed) {
+        // Guests pick an outlet directly (store discovery is public); there is
+        // no saved-address lookup. Without a selected location there is no
+        // browsing outlet and cart mutations will ask for one.
+        const storeId = location?.storeId ?? null;
+        if (!storeId) { setContext(null); return null; }
+        const data = await api('/cart/context', {
+          method: 'PUT', auth: false, guestToken: gt, body: { storeId },
+        });
+        setContext(data);
+        if (data?.cart) displayCart(data.cart);
+        return data;
+      }
+      const setCtx = (id) => api('/cart/context', { method: 'PUT', body: id ? { addressId: id } : {} });
       // Backend requires a delivery address to resolve the serving outlet.
       // Fall back to the customer's default/first saved address when none is selected.
       let id = addressId;
@@ -108,7 +117,34 @@ export function CartProvider({ children }) {
       if (isNetworkError(e)) return null;
       return null;
     }
-  }, [isAuthed, addressId, setAddressId, displayCart]);
+  }, [isAuthed, guestToken, addressId, setAddressId, location, displayCart]);
+
+  const refresh = useCallback(async () => {
+    if (!ready) { setCart(null); setContext(null); setPendingSync(0); return null; }
+    const gt = guestToken();
+    if (!isAuthed && !gt) { setCart(null); setContext(null); setPendingSync(0); return null; }
+    try {
+      if (isAuthed) await mergeGuestCart();
+      // Guests must establish outlet context before replaying queued ops,
+      // otherwise the server rejects them for a missing delivery context.
+      if (!isAuthed) await refreshContext();
+      await reconcile();
+      const data = await api('/cart', gt ? { auth: false, guestToken: gt } : {});
+      if (isAuthed) saveSnapshot(data);
+      displayCart(data);
+      return data;
+    } catch (e) {
+      if (isNetworkError(e)) {
+        // Serve last-known cart + pending offline changes, clearly flagged.
+        // Guests have no account snapshot — show only their queued changes.
+        const snap = isAuthed ? loadSnapshot() : null;
+        displayCart(snap?.cart || (isAuthed ? null : { items: [] }));
+        return null;
+      }
+      if (e.status !== 404) toast.error(e.message);
+      return null;
+    }
+  }, [ready, isAuthed, guestToken, mergeGuestCart, reconcile, refreshContext, displayCart, toast]);
 
   useEffect(() => {
     if (ready) { refresh(); refreshContext(); }
@@ -117,7 +153,7 @@ export function CartProvider({ children }) {
 
   // Auto-sync queued offline cart ops when the browser reports connectivity.
   useEffect(() => {
-    if (!isAuthed) return;
+    if (!isAuthed && !readGuestToken()) return;
     const onOnline = () => refresh();
     window.addEventListener('online', onOnline);
     return () => window.removeEventListener('online', onOnline);
@@ -128,6 +164,7 @@ export function CartProvider({ children }) {
    * pending additions. Returns the cart view (server or merged-offline).
    */
   const mutate = useCallback(async (variantId, quantity, meta = {}) => {
+    const gt = guestToken();
     try {
       // Cart mutations require a delivery context (address → serving outlet).
       // A direct product URL or fresh session may not have run outlet
@@ -135,13 +172,16 @@ export function CartProvider({ children }) {
       if (cart?.storeId == null) {
         const ctx = await refreshContext();
         if (!ctx?.cart?.storeId) {
-          throw new Error('Please select a delivery address or store before updating your cart.');
+          throw new Error(isAuthed
+            ? 'Please select a delivery address or store before updating your cart.'
+            : 'Please select a delivery location before adding items to your cart.');
         }
       }
       const path = itemPath(variantId, meta);
+      const opts = gt ? { auth: false, guestToken: gt } : {};
       const updated = quantity <= 0
-        ? await api(path, { method: 'DELETE' })
-        : await api(path, { method: 'PUT', body: { quantity } });
+        ? await api(path, { method: 'DELETE', ...opts })
+        : await api(path, { method: 'PUT', body: { quantity }, ...opts });
       setCart(displayCart(updated));
       return updated;
     } catch (e) {
@@ -153,12 +193,12 @@ export function CartProvider({ children }) {
       });
       saveOverlay(overlayRef.current);
       setPendingSync(overlayCount(overlayRef.current));
-      const snap = loadSnapshot();
-      displayCart(snap?.cart || cart);
+      const snap = isAuthed ? loadSnapshot() : null;
+      displayCart(snap?.cart || cart || { items: [] });
       toast.info('Saved offline — will sync when you\'re back online.');
       return null;
     }
-  }, [cart, displayCart, toast, itemPath, refreshContext]);
+  }, [cart, displayCart, toast, itemPath, refreshContext, isAuthed, guestToken]);
 
   const addItem = useCallback((variantId, quantity = 1, meta) => mutate(variantId, quantity, meta), [mutate]);
   const setQuantity = useCallback((variantId, quantity, meta) => mutate(variantId, quantity, meta), [mutate]);

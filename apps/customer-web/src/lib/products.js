@@ -47,15 +47,14 @@ export function useOutletProducts(params, enabled = true) {
   return { ...data, storeId, error, retry: () => setReload((r) => r + 1) };
 }
 
-/** Auth-gated add-to-cart with toast feedback and cart-context refresh. */
+/** Add-to-cart with toast feedback and cart-context refresh. Guests use the
+ * token-scoped guest cart; sign-in is only required at checkout. */
 export function useAddToCart() {
-  const { isAuthed } = useAuth();
   const { addItem, refreshContext } = useCart();
   const toast = useToast();
   const [adding, setAdding] = useState(null);
 
   const add = async (variant, qty = 1, productId = variant?.productId) => {
-    if (!isAuthed) { toast.info('Please sign in to add items'); return false; }
     setAdding(variant.variantId);
     try {
       await addItem(variant.variantId, qty, { productId, name: variant.productName || variant.name, unitPrice: variant.unitPrice });
