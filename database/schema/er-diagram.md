@@ -1,6 +1,6 @@
 # Multi-Outlet ER Diagram (P0-04 / Phase 2)
 
-Version 2.0 — aligned with `docs/database/DATABASE_DESIGN.md` (authoritative). Column-level detail lives in `database/schema/data-dictionary.md`; executable schema will be Flyway migrations in `backend/src/main/resources/db/migration/`.
+Version 2.0 — aligned with `docs/database/database-design.md` (authoritative). Column-level detail lives in the Flyway migrations under `backend/src/main/resources/db/migration/`.
 
 Diagrams show keys and the columns that drive relationships.
 

@@ -1,6 +1,6 @@
 /**
  * Cosmetic role gating for navigation only — the backend enforces
- * ROLE_PERMISSION_MATRIX.md on every request.
+ * role-permission-matrix.md on every request.
  */
 
 const ALL = ['SUPER_ADMIN', 'BUSINESS_OWNER'];

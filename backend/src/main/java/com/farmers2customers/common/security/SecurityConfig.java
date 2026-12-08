@@ -26,7 +26,7 @@ import com.farmers2customers.common.error.ErrorResponse;
 /**
  * Stateless JWT security. CSRF is disabled deliberately: the API is
  * bearer-token only (no cookie-based authentication for mutating endpoints),
- * per SECURITY_ARCHITECTURE §4. CORS is an explicit per-environment allow-list.
+ * per security-architecture.md §4. CORS is an explicit per-environment allow-list.
  */
 @Configuration
 @EnableWebSecurity

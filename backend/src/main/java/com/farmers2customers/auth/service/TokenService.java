@@ -31,7 +31,7 @@ import com.farmers2customers.user.service.UserAccountService;
 
 /**
  * Issues access JWTs and manages opaque refresh tokens with rotation and
- * family-based reuse detection (SECURITY_ARCHITECTURE §1.3).
+ * family-based reuse detection (security-architecture.md §1.3).
  */
 @Service
 public class TokenService {
