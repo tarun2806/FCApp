@@ -8,4 +8,5 @@ public record OrderSummaryDto(Long id, String orderNumber, String status, Long s
                               String storeName, BigDecimal totalAmount, String currency,
                               Instant placedAt, int itemCount,
                               String contactName, String contactPhone,
-                              String paymentMethod, String paymentStatus) {}
+                              String paymentMethod, String paymentStatus,
+                              String deliveryStatus) {}

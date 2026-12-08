@@ -117,6 +117,7 @@ export default function OrdersPage() {
                 <th className="px-4 py-2.5 font-medium text-right">Items</th>
                 <th className="px-4 py-2.5 font-medium text-right">Total</th>
                 <th className="px-4 py-2.5 font-medium">Payment</th>
+                <th className="px-4 py-2.5 font-medium">Delivery</th>
                 <th className="px-4 py-2.5 font-medium">Fulfilment</th>
                 <th className="px-4 py-2.5 font-medium">Placed</th>
               </tr>
@@ -134,6 +135,11 @@ export default function OrdersPage() {
                   <td className="px-4 py-2.5 text-right text-ink-soft">{o.itemCount ?? '—'}</td>
                   <td className="px-4 py-2.5 text-right font-tabular">{money(o.totalAmount)}</td>
                   <td className="px-4 py-2.5 text-xs text-ink-soft">{paymentLabel(o.paymentMethod, o.paymentStatus)}</td>
+                  <td className="px-4 py-2.5">
+                    {o.deliveryStatus
+                      ? <Badge tone="blue">{o.deliveryStatus.replace(/_/g, ' ')}</Badge>
+                      : <span className="text-xs text-muted">—</span>}
+                  </td>
                   <td className="px-4 py-2.5"><Badge tone={statusTone(o.status)}>{ORDER_STATUS_LABELS[o.status] || (o.status || '').replace(/_/g, ' ')}</Badge></td>
                   <td className="px-4 py-2.5 text-xs text-muted">{formatDateTime(o.placedAt)}</td>
                 </tr>

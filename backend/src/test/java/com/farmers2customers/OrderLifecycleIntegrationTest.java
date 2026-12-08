@@ -70,6 +70,8 @@ class OrderLifecycleIntegrationTest {
     @Autowired private StoreProductPriceRepository priceRepository;
     @Autowired private StoreInventoryRepository inventoryRepository;
     @Autowired private StoreUserRepository storeUserRepository;
+    @Autowired private com.farmers2customers.delivery.repository.DeliveryBookingRepository deliveryBookingRepository;
+    @Autowired private com.farmers2customers.delivery.repository.DeliveryProviderRepository deliveryProviderRepository;
 
     private static int counter = 0;
     private static int storeSeq = 0;
@@ -452,6 +454,22 @@ class OrderLifecycleIntegrationTest {
                         .header(H, "Bearer " + admin))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[?(@.orderNumber=='" + orderNumber + "')]").doesNotExist());
+
+        // delivery booking surfaces on queue row and order detail
+        long providerId = deliveryProviderRepository.findAll().get(0).getId();
+        var booking = com.farmers2customers.delivery.entity.DeliveryBooking.of(
+                orderId, providerId, storeId, "{}", new BigDecimal("40.00"));
+        booking.setStatus("OUT_FOR_DELIVERY");
+        deliveryBookingRepository.save(booking);
+        assertThat(deliveryBookingRepository.findByOrderIdOrderByIdDesc(orderId)).isNotEmpty();
+        mvc.perform(get("/api/v1/admin/stores/" + storeId + "/orders?q=" + orderNumber)
+                        .header(H, "Bearer " + admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].deliveryStatus").value("OUT_FOR_DELIVERY"));
+        mvc.perform(get("/api/v1/admin/stores/" + storeId + "/orders/" + orderId)
+                        .header(H, "Bearer " + admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.delivery.status").value("OUT_FOR_DELIVERY"));
 
         // detail exposes contact fields and full transition history with actor
         mvc.perform(post("/api/v1/admin/stores/" + storeId + "/orders/" + orderId + "/status")

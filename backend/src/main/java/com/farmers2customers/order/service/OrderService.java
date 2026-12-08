@@ -57,6 +57,7 @@ public class OrderService {
     private final ObjectMapper objectMapper;
     private final org.springframework.context.ApplicationEventPublisher eventPublisher;
     private final UserRepository userRepository;
+    private final com.farmers2customers.delivery.repository.DeliveryBookingRepository deliveryBookingRepository;
 
     public OrderService(OrderRepository orderRepository, OrderItemRepository itemRepository,
                         OrderStatusHistoryRepository historyRepository, PaymentRepository paymentRepository,
@@ -66,7 +67,8 @@ public class OrderService {
                         PaymentService paymentService, NotificationService notificationService,
                         ObjectMapper objectMapper,
                         org.springframework.context.ApplicationEventPublisher eventPublisher,
-                        UserRepository userRepository) {
+                        UserRepository userRepository,
+                        com.farmers2customers.delivery.repository.DeliveryBookingRepository deliveryBookingRepository) {
         this.orderRepository = orderRepository;
         this.itemRepository = itemRepository;
         this.historyRepository = historyRepository;
@@ -82,6 +84,7 @@ public class OrderService {
         this.objectMapper = objectMapper;
         this.eventPublisher = eventPublisher;
         this.userRepository = userRepository;
+        this.deliveryBookingRepository = deliveryBookingRepository;
     }
 
     @Transactional(readOnly = true)
@@ -103,8 +106,10 @@ public class OrderService {
             }
         }
         Map<Long, Payment> payments = latestPayments(orderIds);
+        Map<Long, String> deliveries = latestDeliveryStatuses(orderIds);
         return page.map(o -> summaryRow(o, storeNames.get(o.getStoreId()),
-                itemCounts.getOrDefault(o.getId(), 0L).intValue(), payments.get(o.getId())));
+                itemCounts.getOrDefault(o.getId(), 0L).intValue(), payments.get(o.getId()),
+                deliveries.get(o.getId())));
     }
 
     @Transactional(readOnly = true)
@@ -255,23 +260,40 @@ public class OrderService {
             }
         }
         Map<Long, Payment> payments = latestPayments(orderIds);
+        Map<Long, String> deliveries = latestDeliveryStatuses(orderIds);
         return list.stream()
                 .map(o -> summaryRow(o, storeNames.get(o.getStoreId()),
-                        itemCounts.getOrDefault(o.getId(), 0L).intValue(), payments.get(o.getId())))
+                        itemCounts.getOrDefault(o.getId(), 0L).intValue(), payments.get(o.getId()),
+                        deliveries.get(o.getId())))
                 .toList();
     }
 
     OrderSummaryDto summary(Order o) {
         String storeName = storeRepository.findById(o.getStoreId()).map(s -> s.getName()).orElse(null);
         Payment p = paymentRepository.findFirstByOrderIdOrderByIdDesc(o.getId()).orElse(null);
-        return summaryRow(o, storeName, itemRepository.findByOrderId(o.getId()).size(), p);
+        String ds = deliveryBookingRepository.findByOrderIdOrderByIdDesc(o.getId()).stream()
+                .findFirst().map(com.farmers2customers.delivery.entity.DeliveryBooking::getStatus).orElse(null);
+        return summaryRow(o, storeName, itemRepository.findByOrderId(o.getId()).size(), p, ds);
     }
 
-    private OrderSummaryDto summaryRow(Order o, String storeName, int itemCount, Payment p) {
+    private OrderSummaryDto summaryRow(Order o, String storeName, int itemCount, Payment p,
+                                       String deliveryStatus) {
         return new OrderSummaryDto(o.getId(), o.getOrderNumber(), o.getStatus(), o.getStoreId(), storeName,
                 o.getTotalAmount(), o.getCurrency(), o.getPlacedAt(), itemCount,
                 o.getContactName(), o.getContactPhone(),
-                p == null ? null : p.getMethod(), p == null ? null : p.getStatus());
+                p == null ? null : p.getMethod(), p == null ? null : p.getStatus(),
+                deliveryStatus);
+    }
+
+    /** Latest delivery-booking status per order id — one query for a whole list page. */
+    private Map<Long, String> latestDeliveryStatuses(List<Long> orderIds) {
+        Map<Long, String> map = new java.util.HashMap<>();
+        if (orderIds.isEmpty()) return map;
+        for (com.farmers2customers.delivery.entity.DeliveryBooking b
+                : deliveryBookingRepository.findByOrderIdInOrderByIdDesc(orderIds)) {
+            map.putIfAbsent(b.getOrderId(), b.getStatus());
+        }
+        return map;
     }
 
     /** Latest payment per order id — one query for a whole list page. */
@@ -312,7 +334,14 @@ public class OrderService {
                 new OrderDetailDto.Totals(o.getSubtotal(), o.getDiscountAmount(), o.getDeliveryFee(),
                         o.getTaxAmount(), o.getTotalAmount(), o.getCurrency(), o.getCouponId(),
                         o.getCustomerNote(), o.getPlacedAt(), o.getScheduledFor()),
-                history, null);
+                history, deliveryInfo(o.getId()));
+    }
+
+    private OrderDetailDto.DeliveryInfo deliveryInfo(Long orderId) {
+        return deliveryBookingRepository.findByOrderIdOrderByIdDesc(orderId).stream()
+                .findFirst()
+                .map(b -> new OrderDetailDto.DeliveryInfo(b.getStatus(), null, null, b.getEtaAt()))
+                .orElse(null);
     }
 
     private Map<Long, String> staffNames(List<Long> userIds) {
