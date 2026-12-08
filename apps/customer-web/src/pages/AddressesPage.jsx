@@ -5,6 +5,7 @@ import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { EmptyState, ErrorCard, Field, inputCls, Skeleton } from '../components/ui.jsx';
+import { geocodeAddress } from '../lib/geocode.js';
 
 const EMPTY = { label: 'Home', contactName: '', contactPhone: '', line1: '', line2: '', landmark: '', area: '', city: 'Bengaluru', state: 'Karnataka', pincode: '' };
 const LABELS = ['Home', 'Work', 'Other'];
@@ -44,7 +45,15 @@ export default function AddressesPage() {
   const save = async (e) => {
     e.preventDefault(); setBusy(true);
     try {
-      const body = { ...form, contactPhone: form.contactPhone.replace(/\D/g, ''), pincode: form.pincode.replace(/\D/g, '') };
+      // Best-effort geocode so polygon delivery zones can be evaluated for
+      // this address later; null coords simply fall back to pincode matching.
+      const geo = await geocodeAddress(form);
+      // Preserve existing coordinates on edit when re-geocoding fails —
+      // the API overwrites lat/lng unconditionally.
+      const keep = editing !== 'new' ? editing : null;
+      const body = { ...form, contactPhone: form.contactPhone.replace(/\D/g, ''), pincode: form.pincode.replace(/\D/g, ''),
+        latitude: geo?.latitude ?? keep?.latitude ?? null,
+        longitude: geo?.longitude ?? keep?.longitude ?? null };
       if (editing === 'new') {
         await api('/addresses', { method: 'POST', body });
         toast.toast('Address saved');

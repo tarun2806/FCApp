@@ -25,6 +25,9 @@ export default function DeliveryAreasPage() {
   const [zoneName, setZoneName] = useState('');
   const [zonePriority, setZonePriority] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testPoint, setTestPoint] = useState(null);
+  const [testResult, setTestResult] = useState(null);
 
   const store = useMemo(() => stores.find((s) => s.id === storeId) || null, [stores, storeId]);
   const center = useMemo(() => {
@@ -44,6 +47,25 @@ export default function DeliveryAreasPage() {
   useEffect(load, [load]);
 
   const resetDraw = () => { setDrawing(false); setDraft([]); setEditing(null); setZoneName(''); setZonePriority(0); };
+
+  const toggleTest = () => {
+    setTesting((v) => !v);
+    setTestResult(null);
+    if (drawing) resetDraw();
+  };
+
+  const onTestPoint = async ({ lat, lng }) => {
+    setTestPoint({ lat, lng });
+    setTestResult(null);
+    try {
+      const res = await api(`/admin/stores/${storeId}/delivery-zones/check`, {
+        method: 'POST', body: { latitude: lat, longitude: lng },
+      });
+      setTestResult(res);
+    } catch (e) {
+      toastError(e.message || 'Could not check this point.');
+    }
+  };
 
   const onVertex = useCallback(({ lat, lng }) => {
     setDraft((d) => {
@@ -134,16 +156,24 @@ export default function DeliveryAreasPage() {
       <PageHeader
         title="Delivery areas"
         subtitle={`${store?.name || 'Outlet'} — draw the exact areas this outlet delivers to. Active zones replace the radius/pincode fallback for this outlet.`}
-        actions={canManage && !drawing && (
-          <button onClick={() => { resetDraw(); setDrawing(true); }}
-            className="h-10 rounded-md bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-dark">
-            + Draw new zone
-          </button>
+        actions={(
+          <div className="flex gap-2">
+            <button onClick={toggleTest}
+              className={`h-10 rounded-md px-4 text-sm font-semibold ${testing ? 'bg-accent text-white' : 'border border-line bg-white text-ink'}`}>
+              {testing ? 'Stop testing' : 'Test a point'}
+            </button>
+            {canManage && !drawing && !testing && (
+              <button onClick={() => { resetDraw(); setDrawing(true); }}
+                className="h-10 rounded-md bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-dark">
+                + Draw new zone
+              </button>
+            )}
+          </div>
         )}
       />
 
       {canManage && store && (store.latitude == null || store.longitude == null) && (
-        <p className="mb-3 rounded-md bg-accent-soft px-3 py-2 text-sm text-warning">
+        <p className="mb-3 rounded-md bg-warning-soft px-3 py-2 text-sm text-warning">
           This outlet has no coordinates yet — zones still work, but set the outlet location in{' '}
           <a href={`/stores/${store.id}`} className="font-medium underline">Outlets</a> for distance/fee estimates.
         </p>
@@ -156,10 +186,27 @@ export default function DeliveryAreasPage() {
             storeMarker={store?.latitude != null ? center : null}
             zones={zones || []}
             draft={draft}
-            drawing={drawing}
+            drawing={drawing && !testing}
             onVertex={onVertex}
             onFinishDraw={finishDraw}
+            testMode={testing}
+            onTestPoint={onTestPoint}
+            testPoint={testPoint}
           />
+          {testing && (
+            <p className="mt-2 rounded-md bg-info-soft px-3 py-2 text-sm text-ink">
+              Click the map to test whether that point is inside this outlet's delivery zones.
+            </p>
+          )}
+          {testResult && (
+            <div className={`mt-2 rounded-md border p-3 text-sm ${testResult.inside && testResult.acceptsOrders ? 'border-success/40 bg-success-soft' : 'border-warning/40 bg-warning-soft'}`}>
+              <p className="font-semibold">{testResult.inside ? `Inside zone “${testResult.zoneName}”` : 'Outside all active zones'}</p>
+              <p className="mt-0.5 text-ink-soft">{testResult.reason}</p>
+              <p className="mt-0.5 text-xs text-muted">
+                Outlet: {testResult.outletName} · status {testResult.outletStatus} · {testResult.acceptsOrders ? 'accepting orders' : 'not accepting orders'}
+              </p>
+            </div>
+          )}
           {(drawing || draft.length > 0) && (
             <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-line bg-white p-3">
               <Field label="Zone name"><input className={inputCls} value={zoneName} onChange={(e) => setZoneName(e.target.value)} placeholder="e.g. HSR Layout core" /></Field>

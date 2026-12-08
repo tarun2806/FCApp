@@ -36,6 +36,8 @@ import com.farmers2customers.store.dto.StaffInput;
 import com.farmers2customers.store.dto.StaffResponse;
 import com.farmers2customers.store.dto.StoreAdminDto;
 import com.farmers2customers.store.dto.StoreInput;
+import com.farmers2customers.store.dto.ZoneCheckRequest;
+import com.farmers2customers.store.dto.ZoneCheckResponse;
 import com.farmers2customers.store.service.DeliveryZoneService;
 import com.farmers2customers.store.service.OutletScopeService;
 import com.farmers2customers.store.service.ServiceAreaService;
@@ -226,6 +228,14 @@ public class StoreAdminController {
                                                         @PathVariable Long storeId) {
         requireAccess(principal, storeId);
         return deliveryZoneService.list(storeId);
+    }
+
+    @PostMapping("/stores/{storeId}/delivery-zones/check")
+    public ZoneCheckResponse checkDeliveryZone(@AuthenticationPrincipal AppUserPrincipal principal,
+                                               @PathVariable Long storeId,
+                                               @Valid @RequestBody ZoneCheckRequest input) {
+        requireAccess(principal, storeId);
+        return deliveryZoneService.check(storeId, input);
     }
 
     @PostMapping("/stores/{storeId}/delivery-zones")

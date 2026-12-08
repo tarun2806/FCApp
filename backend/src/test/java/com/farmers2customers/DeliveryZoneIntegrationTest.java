@@ -375,4 +375,84 @@ class DeliveryZoneIntegrationTest {
         assertThat(outletFor(s2, 12.91, 77.61)).as("s2 after zone moved").isNull();
         assertThat(outletFor(s1, 12.91, 77.61)).as("s1 still eligible").isNotNull();
     }
+
+    // ---------- admin zone check (test point) ----------
+
+    private JsonNode zoneCheck(String token, long storeId, double lat, double lng) throws Exception {
+        MvcResult r = mvc.perform(post("/api/v1/admin/stores/" + storeId + "/delivery-zones/check")
+                        .header(H, "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"latitude\":" + lat + ",\"longitude\":" + lng + "}"))
+                .andExpect(status().isOk()).andReturn();
+        return objectMapper.readTree(r.getResponse().getContentAsString());
+    }
+
+    @Test
+    void zoneCheck_reportsInsideZone_andOutletStatus() throws Exception {
+        String admin = staffToken("SUPER_ADMIN");
+        long storeId = createStore(admin, "ZC-" + counter, null);
+        activateStore(admin, storeId);
+        long zoneId = createZone(admin, storeId, "Core", ZONE_SQUARE);
+
+        JsonNode inside = zoneCheck(admin, storeId, 12.91, 77.61);
+        assertThat(inside.get("inside").asBoolean()).isTrue();
+        assertThat(inside.get("zoneId").asLong()).isEqualTo(zoneId);
+        assertThat(inside.get("zoneName").asText()).isEqualTo("Core");
+        assertThat(inside.get("acceptsOrders").asBoolean()).isTrue();
+
+        JsonNode outside = zoneCheck(admin, storeId, 12.99, 77.80);
+        assertThat(outside.get("inside").asBoolean()).isFalse();
+        assertThat(outside.get("zoneId").isNull()).isTrue();
+        assertThat(outside.get("reason").asText()).contains("outside");
+    }
+
+    @Test
+    void zoneCheck_insideZone_butOutletOffline() throws Exception {
+        String admin = staffToken("SUPER_ADMIN");
+        long storeId = createStore(admin, "ZB-" + counter, null);
+        activateStore(admin, storeId);
+        createZone(admin, storeId, "Core", ZONE_SQUARE);
+        mvc.perform(put("/api/v1/admin/stores/" + storeId + "/status")
+                        .header(H, "Bearer " + admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"ACTIVE\",\"acceptingOrders\":false}"))
+                .andExpect(status().isOk());
+
+        JsonNode res = zoneCheck(admin, storeId, 12.91, 77.61);
+        assertThat(res.get("inside").asBoolean()).isTrue();
+        assertThat(res.get("acceptsOrders").asBoolean()).isFalse();
+        assertThat(res.get("reason").asText()).contains("not accepting orders");
+    }
+
+    @Test
+    void zoneCheck_ignoresInactiveZones_andOtherOutlets() throws Exception {
+        String admin = staffToken("SUPER_ADMIN");
+        long s1 = createStore(admin, "ZI1-" + counter, null);
+        long s2 = createStore(admin, "ZI2-" + counter, null);
+        activateStore(admin, s1);
+        activateStore(admin, s2);
+        long z1 = createZone(admin, s1, "S1Zone", ZONE_SQUARE);
+        createZone(admin, s2, "S2Zone", ZONE_EAST);
+
+        // disable s1's only zone -> point inside it reports outside
+        mvc.perform(put("/api/v1/admin/stores/" + s1 + "/delivery-zones/" + z1 + "/status")
+                        .header(H, "Bearer " + admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"active\":false}"))
+                .andExpect(status().isOk());
+        assertThat(zoneCheck(admin, s1, 12.91, 77.61).get("inside").asBoolean())
+                .as("inactive zone does not count").isFalse();
+
+        // s2's zone must not leak into s1's check
+        assertThat(zoneCheck(admin, s1, 12.91, 77.64).get("inside").asBoolean())
+                .as("other outlet's zone ignored").isFalse();
+        assertThat(zoneCheck(admin, s2, 12.91, 77.64).get("inside").asBoolean()).isTrue();
+    }
+
+    @Test
+    void zoneCheck_noZones_reportsFallback() throws Exception {
+        String admin = staffToken("SUPER_ADMIN");
+        long storeId = createStore(admin, "ZN-" + counter, null);
+        activateStore(admin, storeId);
+        JsonNode res = zoneCheck(admin, storeId, 12.91, 77.61);
+        assertThat(res.get("inside").asBoolean()).isFalse();
+        assertThat(res.get("reason").asText()).contains("fallback");
+    }
 }

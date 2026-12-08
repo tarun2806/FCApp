@@ -9,7 +9,10 @@ import com.farmers2customers.common.error.ApiException;
 import com.farmers2customers.common.error.ErrorCode;
 import com.farmers2customers.store.dto.DeliveryZoneInput;
 import com.farmers2customers.store.dto.DeliveryZoneResponse;
+import com.farmers2customers.store.dto.ZoneCheckRequest;
+import com.farmers2customers.store.dto.ZoneCheckResponse;
 import com.farmers2customers.store.entity.DeliveryZone;
+import com.farmers2customers.store.entity.Store;
 import com.farmers2customers.store.geo.PolygonGeometry;
 import com.farmers2customers.store.repository.DeliveryZoneRepository;
 import com.farmers2customers.store.repository.StoreRepository;
@@ -71,6 +74,56 @@ public class DeliveryZoneService {
         DeliveryZone zone = zoneRepository.findByIdAndStoreId(zoneId, storeId)
                 .orElseThrow(() -> ApiException.notFound(ErrorCode.NOT_FOUND, "Delivery zone not found"));
         zoneRepository.delete(zone);
+    }
+
+    /**
+     * Admin "test point": is this coordinate inside one of the outlet's ACTIVE
+     * zones, and can the outlet currently take orders? Read-only — inactive
+     * zones never count, matching StoreDiscoveryService coverage rules.
+     */
+    @Transactional(readOnly = true)
+    public ZoneCheckResponse check(Long storeId, ZoneCheckRequest req) {
+        Store store = storeRepository.findById(storeId)
+                .orElseThrow(() -> ApiException.notFound(ErrorCode.NOT_FOUND, "Outlet not found"));
+        if (req == null || req.latitude() == null || req.longitude() == null) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
+                    "latitude and longitude are required");
+        }
+        double lat = req.latitude().doubleValue(), lng = req.longitude().doubleValue();
+        if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
+                    "Coordinate out of range");
+        }
+        List<DeliveryZone> zones = zoneRepository.findByStoreIdAndActiveTrue(storeId).stream()
+                .sorted(java.util.Comparator
+                        .comparingInt(DeliveryZone::getPriority).reversed()
+                        .thenComparing(DeliveryZone::getName))
+                .toList();
+        DeliveryZone hit = null;
+        for (DeliveryZone z : zones) {
+            try {
+                if (PolygonGeometry.contains(z.getBoundaryJson(), lng, lat)) { hit = z; break; }
+            } catch (ApiException malformed) {
+                // A malformed persisted zone must not break the check for others.
+            }
+        }
+        boolean online = store.getStatus() == Store.Status.ACTIVE && store.isAcceptsOrders();
+        String reason;
+        if (hit == null) {
+            reason = zones.isEmpty()
+                    ? "No active delivery zones — radius/pincode fallback applies instead"
+                    : "Point is outside every active delivery zone";
+        } else if (store.getStatus() != Store.Status.ACTIVE) {
+            reason = "Inside zone '" + hit.getName() + "' but outlet is "
+                    + store.getStatus().name().toLowerCase();
+        } else if (!store.isAcceptsOrders()) {
+            reason = "Inside zone '" + hit.getName() + "' but outlet is not accepting orders";
+        } else {
+            reason = "Inside zone '" + hit.getName() + "' — outlet can deliver here";
+        }
+        return new ZoneCheckResponse(hit != null, hit == null ? null : hit.getId(),
+                hit == null ? null : hit.getName(), store.getName(),
+                store.getStatus().name(), store.isAcceptsOrders(), reason);
     }
 
     /** Validates the boundary and returns canonical GeoJSON for storage. */

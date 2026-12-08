@@ -7,6 +7,7 @@ import { useCart } from '../lib/cart.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { Field, inputCls, ErrorCard } from '../components/ui.jsx';
 import MapPicker from '../components/MapPicker.jsx';
+import { geocodeAddress } from '../lib/geocode.js';
 import { money, etaLabel } from '../lib/format.js';
 
 export default function LocationPage() {
@@ -83,8 +84,31 @@ export default function LocationPage() {
       setError(new Error('Enter a valid 6-digit PIN code.'));
       return;
     }
-    // Guests: pincode is the ONLY location source — never mix in stale coords.
-    await runDiscovery({ pincode: pin });
+    // Polygon delivery zones can only be evaluated with coordinates, so
+    // geocode the typed address first (best-effort — never fabricated).
+    // Exactly one discovery source is still sent: addressId for signed-in
+    // customers (the saved address now carries the coordinates), coordinates
+    // for guests, or the bare pincode when geocoding finds nothing.
+    const geo = await geocodeAddress(form);
+    if (isAuthed) {
+      try {
+        const addr = await api('/addresses', { method: 'POST', body: {
+          ...form, label: 'Home',
+          latitude: geo?.latitude ?? null, longitude: geo?.longitude ?? null,
+        } });
+        setManualAddressId(addr.id);
+        setAddressId(addr.id);
+        await runDiscovery({ addressId: addr.id }, geo?.label || null);
+        return;
+      } catch (err) {
+        setError(err); return;
+      }
+    }
+    if (geo) {
+      await runDiscovery({ latitude: geo.latitude, longitude: geo.longitude }, geo.label);
+    } else {
+      await runDiscovery({ pincode: pin });
+    }
   };
 
   const pickOutlet = async (outlet) => {

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
-const NOMINATIM = 'https://nominatim.openstreetmap.org';
+import { searchNominatim, reverseNominatim, resultLabel } from '../lib/geocode.js';
+
 const BENGALURU = [12.9716, 77.5946];
 
 const pinIcon = L.divIcon({
@@ -11,27 +12,6 @@ const pinIcon = L.divIcon({
   iconSize: [18, 18],
   iconAnchor: [9, 18],
 });
-
-async function searchNominatim(q) {
-  const url = `${NOMINATIM}/search?format=jsonv2&countrycodes=in&limit=5&addressdetails=1&q=${encodeURIComponent(q)}`;
-  const res = await fetch(url, { headers: { Accept: 'application/json' } });
-  if (!res.ok) return [];
-  return res.json();
-}
-
-async function reverseNominatim(lat, lng) {
-  const url = `${NOMINATIM}/reverse?format=jsonv2&addressdetails=1&zoom=18&lat=${lat}&lon=${lng}`;
-  const res = await fetch(url, { headers: { Accept: 'application/json' } });
-  if (!res.ok) return null;
-  const data = await res.json();
-  return data?.display_name || null;
-}
-
-function resultLabel(r) {
-  const a = r.address || {};
-  return [a.road || a.pedestrian || a.suburb, a.city || a.town || a.village || a.county,
-    a.state, a.postcode].filter(Boolean).join(', ') || r.display_name;
-}
 
 /**
  * Interactive delivery-location picker on Leaflet + OpenStreetMap.

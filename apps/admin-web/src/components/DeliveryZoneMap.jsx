@@ -28,16 +28,21 @@ function zoneStyle(i, active) {
  * - `draft` vertices render as a preview polygon while editing.
  */
 export default function DeliveryZoneMap({ center, zones = [], draft = [], drawing = false,
-                                         onVertex, onFinishDraw, storeMarker = null }) {
+                                         onVertex, onFinishDraw, storeMarker = null,
+                                         testMode = false, onTestPoint = null, testPoint = null }) {
   const elRef = useRef(null);
   const mapRef = useRef(null);
-  const layersRef = useRef({ zones: L.layerGroup(), draft: L.layerGroup(), store: L.layerGroup() });
+  const layersRef = useRef({ zones: L.layerGroup(), draft: L.layerGroup(), store: L.layerGroup(), test: L.layerGroup() });
   const drawingRef = useRef(drawing);
+  const testModeRef = useRef(testMode);
   const onVertexRef = useRef(onVertex);
   const onFinishRef = useRef(onFinishDraw);
+  const onTestPointRef = useRef(onTestPoint);
   drawingRef.current = drawing;
+  testModeRef.current = testMode;
   onVertexRef.current = onVertex;
   onFinishRef.current = onFinishDraw;
+  onTestPointRef.current = onTestPoint;
 
   // init once
   useEffect(() => {
@@ -50,7 +55,11 @@ export default function DeliveryZoneMap({ center, zones = [], draft = [], drawin
     }).addTo(map);
     Object.values(layersRef.current).forEach((l) => l.addTo(map));
     map.on('click', (e) => {
-      if (drawingRef.current) onVertexRef.current?.({ lat: e.latlng.lat, lng: e.latlng.lng });
+      if (testModeRef.current) {
+        onTestPointRef.current?.({ lat: e.latlng.lat, lng: e.latlng.lng });
+      } else if (drawingRef.current) {
+        onVertexRef.current?.({ lat: e.latlng.lat, lng: e.latlng.lng });
+      }
     });
     mapRef.current = map;
     return () => { map.remove(); mapRef.current = null; };
@@ -114,6 +123,21 @@ export default function DeliveryZoneMap({ center, zones = [], draft = [], drawin
       void line;
     }
   }, [draft]);
+
+  // test-point marker
+  useEffect(() => {
+    const g = layersRef.current.test;
+    g.clearLayers();
+    if (testPoint) {
+      L.marker([testPoint.lat, testPoint.lng], {
+        icon: L.divIcon({
+          className: 'f2c-test-point',
+          html: '<span style="display:block;width:14px;height:14px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,.4)"></span>',
+          iconSize: [14, 14], iconAnchor: [7, 7],
+        }),
+      }).addTo(g).bindTooltip('Test point');
+    }
+  }, [testPoint?.lat, testPoint?.lng]);
 
   // finish-draw floating button
   useEffect(() => {

@@ -11,6 +11,9 @@ import com.farmers2customers.common.error.ErrorCode;
  * point-in-polygon for delivery-coverage checks. Coordinates are
  * [longitude, latitude] pairs per the GeoJSON spec. Only single-ring
  * (no-hole) polygons are supported — sufficient for delivery boundaries.
+ * Points exactly on an edge/vertex follow the even-odd ray-casting rule —
+ * boundary hits are measure-zero and may be reported either way; callers
+ * should not rely on boundary inclusion.
  */
 public final class PolygonGeometry {
 
