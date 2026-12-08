@@ -245,6 +245,8 @@ export default function LocationSheet({ open, onClose }) {
             {mapOpen && (
               <div className="rounded-md border border-line bg-white p-3">
                 <MapPicker busy={busy}
+                  initial={location?.latitude != null && location?.longitude != null
+                    ? { lat: location.latitude, lng: location.longitude } : undefined}
                   onConfirm={({ latitude, longitude, address }) => discoverByCoords(latitude, longitude, address)} />
               </div>
             )}

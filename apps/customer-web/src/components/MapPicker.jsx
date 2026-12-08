@@ -118,15 +118,22 @@ export default function MapPicker({ initial, onConfirm, busy = false, confirmLab
     if (mapRef.current) mapRef.current.setView([lat, lng], 16);
   };
 
+  const [geoError, setGeoError] = useState('');
+
   const useDeviceLocation = () => {
-    if (!navigator.geolocation) return;
+    setGeoError('');
+    if (!navigator.geolocation) { setGeoError('Location is not supported by this browser.'); return; }
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const lat = pos.coords.latitude, lng = pos.coords.longitude;
         setPoint({ lat, lng });
         reverseAndSet(lat, lng);
       },
-      () => {},
+      (err) => {
+        setGeoError(err?.code === 1
+          ? 'Location permission was declined — search or tap the map instead.'
+          : 'Could not detect your location — search or tap the map instead.');
+      },
       { timeout: 10000 },
     );
   };
@@ -165,6 +172,7 @@ export default function MapPicker({ initial, onConfirm, busy = false, confirmLab
         </button>
         <span className="text-xs text-muted">{geocoding ? 'Reading address…' : 'Tap the map or drag the pin'}</span>
       </div>
+      {geoError && <p className="text-xs text-warning">{geoError}</p>}
 
       {address && (
         <p className="rounded-md bg-canvas px-3 py-2 text-sm text-ink">
@@ -172,7 +180,7 @@ export default function MapPicker({ initial, onConfirm, busy = false, confirmLab
         </p>
       )}
 
-      <button type="button" disabled={!point || busy} onClick={() => onConfirm?.({ ...point, address })}
+      <button type="button" disabled={!point || busy} onClick={() => onConfirm?.({ latitude: point.lat, longitude: point.lng, address })}
         className="h-11 w-full rounded-md bg-brand font-semibold text-white hover:bg-brand-dark disabled:opacity-50">
         {busy ? 'Checking delivery…' : confirmLabel}
       </button>

@@ -24,7 +24,7 @@ export default function LocationPage() {
   const [form, setForm] = useState({ line1: '', line2: '', landmark: '', area: '', city: 'Bengaluru', state: 'Karnataka', pincode: '', contactName: user?.fullName || '', contactPhone: user?.phone || '' });
   const [manualAddressId, setManualAddressId] = useState(null);
 
-  const runDiscovery = async (payload) => {
+  const runDiscovery = async (payload, label = null) => {
     setDiscovering(true); setError(null);
     try {
       const res = await api('/store-discovery', { method: 'POST', body: payload, auth: isAuthed });
@@ -41,7 +41,7 @@ export default function LocationPage() {
         const outlet = res.outlets.find((o) => o.storeId === res.recommendedStoreId) || res.outlets[0];
         setLocation({
           storeId: outlet.storeId, outletName: outlet.name,
-          label: outlet.area || outlet.name, addressId: payload.addressId || null,
+          label: label || outlet.area || outlet.name, addressId: payload.addressId || null,
           latitude: res.location?.latitude ?? payload.latitude ?? null,
           longitude: res.location?.longitude ?? payload.longitude ?? null,
           pincode: payload.pincode || null,
@@ -78,11 +78,13 @@ export default function LocationPage() {
         setError(err); return;
       }
     }
-    await runDiscovery({
-      pincode: form.pincode,
-      latitude: null, longitude: null,
-      // guests: discovery by pincode only
-    });
+    const pin = (form.pincode || '').trim();
+    if (!/^[1-9]\d{5}$/.test(pin)) {
+      setError(new Error('Enter a valid 6-digit PIN code.'));
+      return;
+    }
+    // Guests: pincode is the ONLY location source — never mix in stale coords.
+    await runDiscovery({ pincode: pin });
   };
 
   const pickOutlet = async (outlet) => {
@@ -119,7 +121,7 @@ export default function LocationPage() {
           <MapPicker busy={discovering}
             onConfirm={async ({ latitude, longitude, address }) => {
               setResult(null);
-              await runDiscovery({ latitude, longitude });
+              await runDiscovery({ latitude, longitude }, address || null);
               if (address) setForm((f) => ({ ...f, line1: address.split(',')[0] || f.line1, area: address }));
             }} />
         ) : tab === 'gps' ? (
