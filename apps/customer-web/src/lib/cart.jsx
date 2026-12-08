@@ -27,6 +27,13 @@ export function CartProvider({ children }) {
     return merged;
   }, []);
 
+  /** Item path: variant-keyed, or product-scoped for variantless products. */
+  const itemPath = useCallback((variantId, meta = {}) => {
+    if (variantId != null) return `/cart/items/${variantId}`;
+    if (meta.productId != null) return `/cart/items/product/${meta.productId}`;
+    throw new Error('Cannot update cart: missing product reference');
+  }, []);
+
   /** Replay queued offline ops against the server. Idempotent set-quantity ops. */
   const reconcile = useCallback(async () => {
     const overlay = overlayRef.current;
@@ -36,10 +43,12 @@ export function CartProvider({ children }) {
     let failed = 0;
     for (const [key, op] of ops) {
       try {
+        const path = op.variantId != null ? `/cart/items/${op.variantId}`
+          : `/cart/items/product/${op.productId}`;
         if (op.quantity > 0) {
-          await api(`/cart/items/${op.variantId}`, { method: 'PUT', body: { quantity: op.quantity } });
+          await api(path, { method: 'PUT', body: { quantity: op.quantity } });
         } else {
-          await api(`/cart/items/${op.variantId}`, { method: 'DELETE' });
+          await api(path, { method: 'DELETE' });
         }
         delete overlay.items[key];
         saveOverlay(overlay);
@@ -102,9 +111,9 @@ export function CartProvider({ children }) {
   }, [isAuthed, addressId, setAddressId, displayCart]);
 
   useEffect(() => {
-    if (ready) refresh();
+    if (ready) { refresh(); refreshContext(); }
     else { setCart(null); setContext(null); setPendingSync(0); }
-  }, [ready, isAuthed, refresh]);
+  }, [ready, isAuthed, refresh, refreshContext]);
 
   // Auto-sync queued offline cart ops when the browser reports connectivity.
   useEffect(() => {
@@ -120,9 +129,19 @@ export function CartProvider({ children }) {
    */
   const mutate = useCallback(async (variantId, quantity, meta = {}) => {
     try {
+      // Cart mutations require a delivery context (address → serving outlet).
+      // A direct product URL or fresh session may not have run outlet
+      // selection yet — initialize it before hitting the API.
+      if (cart?.storeId == null) {
+        const ctx = await refreshContext();
+        if (!ctx?.cart?.storeId) {
+          throw new Error('Please select a delivery address or store before updating your cart.');
+        }
+      }
+      const path = itemPath(variantId, meta);
       const updated = quantity <= 0
-        ? await api(`/cart/items/${variantId}`, { method: 'DELETE' })
-        : await api(`/cart/items/${variantId}`, { method: 'PUT', body: { quantity } });
+        ? await api(path, { method: 'DELETE' })
+        : await api(path, { method: 'PUT', body: { quantity } });
       setCart(displayCart(updated));
       return updated;
     } catch (e) {
@@ -139,7 +158,7 @@ export function CartProvider({ children }) {
       toast.info('Saved offline — will sync when you\'re back online.');
       return null;
     }
-  }, [cart, displayCart, toast]);
+  }, [cart, displayCart, toast, itemPath, refreshContext]);
 
   const addItem = useCallback((variantId, quantity = 1, meta) => mutate(variantId, quantity, meta), [mutate]);
   const setQuantity = useCallback((variantId, quantity, meta) => mutate(variantId, quantity, meta), [mutate]);

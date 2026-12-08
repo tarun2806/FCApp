@@ -36,8 +36,12 @@ public class ProfileAssembler {
     }
 
     public UserProfileDto toProfile(UserAccount account) {
+        Boolean emailVerified = userRepository.findById(account.id())
+                .map(u -> u.getEmailVerifiedAt() != null)
+                .orElse(false);
         return new UserProfileDto(account.id(), account.userType(), account.fullName(),
-                account.phone(), account.email(), account.roles(), storeIds(account.id(), account.roles()));
+                account.phone(), account.email(), account.roles(), storeIds(account.id(), account.roles()),
+                emailVerified);
     }
 
     public UserProfileDto toProfile(Long userId) {
@@ -56,7 +60,8 @@ public class ProfileAssembler {
                 .collect(Collectors.toSet());
         return new UserProfileDto(user.getId(),
                 user.getUserType() == null ? null : user.getUserType().name(),
-                user.getFullName(), user.getPhone(), user.getEmail(), roles, storeIds(user.getId(), roles));
+                user.getFullName(), user.getPhone(), user.getEmail(), roles, storeIds(user.getId(), roles),
+                user.getEmailVerifiedAt() != null);
     }
 
     private List<Long> storeIds(Long userId, Set<String> roles) {

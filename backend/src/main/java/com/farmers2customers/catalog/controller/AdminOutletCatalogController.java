@@ -91,12 +91,17 @@ public class AdminOutletCatalogController {
             throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
                     "productId query parameter is required when variantId=0");
         }
+        boolean provisional = Boolean.TRUE.equals(req.provisional());
         var p = variantId == 0
-                ? outletAdmin.setProductPrice(storeId, productId, req.sellingPrice(), req.mrp())
-                : outletAdmin.setPrice(storeId, variantId, req.sellingPrice(), req.mrp());
+                ? outletAdmin.setProductPrice(storeId, productId, req.sellingPrice(), req.mrp(),
+                        req.costPrice(), req.competitorPrice(), provisional)
+                : outletAdmin.setPrice(storeId, variantId, req.sellingPrice(), req.mrp(),
+                        req.costPrice(), req.competitorPrice(), provisional);
         return Map.of("variantId", variantId == 0 ? "" : variantId, "productId",
                 variantId == 0 ? productId : "", "sellingPrice", p.getPrice(),
                 "mrp", p.getCompareAt() == null ? "" : p.getCompareAt(),
+                "costPrice", p.getCostPrice() == null ? "" : p.getCostPrice(),
+                "competitorPrice", p.getCompetitorPrice() == null ? "" : p.getCompetitorPrice(),
                 "effectiveFrom", p.getEffectiveFrom().toString());
     }
 
@@ -171,7 +176,8 @@ public class AdminOutletCatalogController {
     }
 
     public record AvailabilityRequest(@NotNull Boolean available) {}
-    public record PriceRequest(@NotNull BigDecimal sellingPrice, BigDecimal mrp) {}
+    public record PriceRequest(@NotNull BigDecimal sellingPrice, BigDecimal mrp,
+                               BigDecimal costPrice, BigDecimal competitorPrice, Boolean provisional) {}
     public record AdjustmentRequest(@NotNull String type, @NotNull BigDecimal quantityDelta,
                                     @NotNull String reason) {}
 }

@@ -5,6 +5,7 @@ import { useAuth } from '../lib/auth.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { money, qty } from '../lib/format.js';
 import { Badge, Card, EmptyState, ErrorState, Field, inputCls, Modal, PageHeader, Skeleton, statusTone } from '../components/ui.jsx';
+import OutletPicker from '../components/OutletPicker.jsx';
 
 const ADJ_TYPES = [
   { value: 'RECEIPT', label: 'Stock receipt', hint: 'Adds stock (e.g. new delivery)' },
@@ -14,7 +15,7 @@ const ADJ_TYPES = [
 ];
 
 export default function InventoryPage() {
-  const { storeId, stores } = useAuth();
+  const { storeId, stores, setStoreId } = useAuth();
   const { toast, error: toastError } = useToast();
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState(null);
@@ -25,6 +26,8 @@ export default function InventoryPage() {
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState('stock');
   const [movements, setMovements] = useState(null);
+  const [summary, setSummary] = useState(null);
+  const [summaryErr, setSummaryErr] = useState(null);
 
   function load() {
     if (!storeId) return;
@@ -59,6 +62,15 @@ export default function InventoryPage() {
       .catch((e) => toastError(e.message));
   }, [tab, storeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // "All outlets" view: consolidated per-outlet stock summary
+  useEffect(() => {
+    if (storeId) { setSummary(null); return; }
+    setSummaryErr(null);
+    api('/admin/analytics/inventory')
+      .then(setSummary)
+      .catch((e) => setSummaryErr(e.message));
+  }, [storeId]);
+
   const filtered = useMemo(() => {
     if (!rows) return [];
     const needle = q.trim().toLowerCase();
@@ -92,7 +104,49 @@ export default function InventoryPage() {
   }
 
   if (!storeId) {
-    return <EmptyState title="Select an outlet" hint="Choose an outlet from the switcher above." />;
+    return (
+      <div>
+        <PageHeader title="Inventory" subtitle="Scope: All outlets — pick one for detailed stock operations" />
+        {summaryErr ? <ErrorState message={summaryErr} /> : !summary ? <Skeleton className="h-64" /> : (
+          <Card className="overflow-x-auto">
+            <table className="w-full min-w-[560px] text-sm">
+              <thead>
+                <tr className="border-b border-line bg-neutral-soft/50 text-left text-xs text-muted">
+                  <th className="px-4 py-2.5 font-medium">Outlet</th>
+                  <th className="px-4 py-2.5 font-medium text-right">Offered SKUs</th>
+                  <th className="px-4 py-2.5 font-medium text-right">Tracked</th>
+                  <th className="px-4 py-2.5 font-medium text-right">On hand</th>
+                  <th className="px-4 py-2.5 font-medium text-right">Low stock</th>
+                  <th className="px-4 py-2.5 font-medium text-right">Out of stock</th>
+                  <th className="px-4 py-2.5" />
+                </tr>
+              </thead>
+              <tbody>
+                {(summary?.stores || []).map((r) => (
+                  <tr key={r.storeId} className="border-b border-line last:border-0">
+                    <td className="px-4 py-2.5 font-medium">{stores.find((s) => s.id === r.storeId)?.name || `Outlet ${r.storeId}`}</td>
+                    <td className="px-4 py-2.5 text-right font-tabular">{r.offeredSkus}</td>
+                    <td className="px-4 py-2.5 text-right font-tabular">{r.trackedSkus}</td>
+                    <td className="px-4 py-2.5 text-right font-tabular">{qty(r.unitsOnHand)}</td>
+                    <td className={`px-4 py-2.5 text-right font-tabular ${r.lowStockSkus > 0 ? 'text-warning' : ''}`}>{r.lowStockSkus}</td>
+                    <td className={`px-4 py-2.5 text-right font-tabular ${r.outOfStockSkus > 0 ? 'text-danger' : ''}`}>{r.outOfStockSkus}</td>
+                    <td className="px-4 py-2.5 text-right">
+                      <button className="btn-secondary !px-2.5 !py-1 text-xs" onClick={() => setStoreId(r.storeId)}>
+                        Manage
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {(summary?.stores || []).length === 0 && (
+                  <tr><td colSpan={7} className="px-4 py-8 text-center text-sm text-muted">No inventory data yet.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </Card>
+        )}
+        <div className="mt-4"><OutletPicker stores={stores} onPick={setStoreId} /></div>
+      </div>
+    );
   }
 
   const storeName = stores.find((s) => s.id === storeId)?.name || `Outlet ${storeId}`;

@@ -5,8 +5,8 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 /**
- * OTP verify. {@code channel} is SMS (default) or EMAIL; destination is
- * {@code phone} or {@code email} accordingly. Code must be 6 digits.
+ * OTP verify. SMS (mobile number) channel only; destination is {@code phone}.
+ * Code must be 6 digits.
  */
 public record OtpVerifyDto(
         String channel,

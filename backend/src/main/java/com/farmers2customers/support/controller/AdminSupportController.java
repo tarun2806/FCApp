@@ -1,9 +1,13 @@
 package com.farmers2customers.support.controller;
 
+import java.io.IOException;
+import java.util.List;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -14,17 +18,21 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.farmers2customers.common.security.AppUserPrincipal;
 import com.farmers2customers.support.entity.SupportTicket;
-import com.farmers2customers.support.entity.SupportTicketMessage;
 import com.farmers2customers.support.service.TicketService;
+import com.farmers2customers.support.service.TicketService.MessageDto;
+import com.farmers2customers.support.service.TicketService.TicketDetail;
+import com.farmers2customers.support.service.TicketService.TicketListItem;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 
-/** Staff-facing support queue endpoints. */
+/** Staff-facing support inbox endpoints. */
 @RestController
 @RequestMapping("/api/v1/admin/support/tickets")
 @PreAuthorize("hasAnyRole('SUPER_ADMIN','SUPPORT_STAFF','ORDER_STAFF','OUTLET_MANAGER','BUSINESS_OWNER')")
@@ -36,31 +44,72 @@ public class AdminSupportController {
         this.ticketService = ticketService;
     }
 
-    public record UpdateRequest(String status, Long assignedTo) {}
+    public record UpdateRequest(String status, String priority, Long assignedTo) {}
     public record ReplyRequest(@NotBlank String body) {}
+    public record NoteRequest(@NotBlank String body) {}
 
     @GetMapping
-    public Page<SupportTicket> queue(@RequestParam(required = false) String status,
-                                     @RequestParam(required = false) Long assignedTo,
-                                     @PageableDefault(size = 20) Pageable pageable) {
-        return ticketService.staffQueue(status, assignedTo, pageable);
+    public Page<TicketListItem> queue(@AuthenticationPrincipal AppUserPrincipal principal,
+                                      @RequestParam(required = false) String status,
+                                      @RequestParam(required = false) String category,
+                                      @RequestParam(required = false) String priority,
+                                      @RequestParam(required = false) Long storeId,
+                                      @RequestParam(required = false) Long assignedTo,
+                                      @RequestParam(defaultValue = "false") boolean unassignedOnly,
+                                      @RequestParam(required = false) String search,
+                                      @PageableDefault(size = 20) Pageable pageable) {
+        return ticketService.staffQueue(principal, status, category, priority, storeId,
+                assignedTo, unassignedOnly, search, pageable);
     }
 
     @GetMapping("/{id}")
-    public TicketService.TicketView detail(@PathVariable Long id) {
-        return ticketService.staffDetail(id);
+    public TicketDetail detail(@AuthenticationPrincipal AppUserPrincipal principal,
+                               @PathVariable Long id) {
+        return ticketService.staffDetail(principal, id);
+    }
+
+    /** Incremental poll for the open conversation (includes internal notes). */
+    @GetMapping("/{id}/messages")
+    public List<MessageDto> messages(@AuthenticationPrincipal AppUserPrincipal principal,
+                                     @PathVariable Long id,
+                                     @RequestParam(defaultValue = "0") long afterId) {
+        return ticketService.staffMessagesAfter(principal, id, afterId);
     }
 
     @PutMapping("/{id}")
-    public SupportTicket update(@PathVariable Long id, @Valid @RequestBody UpdateRequest req) {
-        return ticketService.staffUpdate(id, req.status(), req.assignedTo());
+    public SupportTicket update(@AuthenticationPrincipal AppUserPrincipal principal,
+                                @PathVariable Long id,
+                                @Valid @RequestBody UpdateRequest req) {
+        return ticketService.staffUpdate(principal, id, req.status(), req.priority(), req.assignedTo());
     }
 
-    @PostMapping("/{id}/messages")
-    public ResponseEntity<SupportTicketMessage> reply(@AuthenticationPrincipal AppUserPrincipal principal,
-                                                      @PathVariable Long id,
-                                                      @Valid @RequestBody ReplyRequest req) {
+    @PostMapping(value = "/{id}/messages", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<MessageDto> reply(@AuthenticationPrincipal AppUserPrincipal principal,
+                                            @PathVariable Long id,
+                                            @Valid @RequestBody ReplyRequest req) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(ticketService.staffReply(
+                principal, id, req.body(), null, null, null));
+    }
+
+    @PostMapping(value = "/{id}/messages", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<MessageDto> replyMultipart(
+            @AuthenticationPrincipal AppUserPrincipal principal,
+            @PathVariable Long id,
+            @RequestParam String body,
+            @RequestPart(value = "file", required = false) MultipartFile file) throws IOException {
+        MessageDto reply = ticketService.staffReply(principal, id, body,
+                file == null ? null : file.getBytes(),
+                file == null ? null : file.getOriginalFilename(),
+                file == null ? null : file.getContentType());
+        return ResponseEntity.status(HttpStatus.CREATED).body(reply);
+    }
+
+    /** Internal note — staff-only, never returned to the customer. */
+    @PostMapping("/{id}/notes")
+    public ResponseEntity<MessageDto> note(@AuthenticationPrincipal AppUserPrincipal principal,
+                                           @PathVariable Long id,
+                                           @Valid @RequestBody NoteRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ticketService.staffReply(principal.userId(), id, req.body()));
+                .body(ticketService.staffNote(principal, id, req.body()));
     }
 }

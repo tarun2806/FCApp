@@ -65,6 +65,9 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.GET, "/uploads/products/**").permitAll()
                     // provider webhooks: public path, signature-verified in the handler
                     .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/**").permitAll()
+                    // delivery feedback: public path, authorized by the expiring
+                    // unguessable token in the emailed link (validated in handler)
+                    .requestMatchers("/api/v1/feedback/**").permitAll()
                     // Admin namespace is staff-only at the filter level too —
                     // rejects CUSTOMER tokens before controller validation runs.
                     .requestMatchers("/api/v1/admin/**").hasAnyRole(

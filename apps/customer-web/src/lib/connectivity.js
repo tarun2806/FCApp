@@ -15,23 +15,31 @@ async function probeApi() {
 }
 
 /**
- * useConnectivity() -> { online, checking, lastOk, recheck }
+ * useConnectivity() -> { online, checking, lastOk, cause, recheck }
  * online=false when the browser reports offline OR the API probe fails.
- * Distinguishes nothing further — callers show a banner; API errors carry detail.
+ * cause distinguishes the two so the UI can say "you are offline" vs
+ * "we can't reach the server" — an outlet/backend problem is NOT the
+ * customer's internet connection.
  */
 export function useConnectivity() {
-  const [state, setState] = useState({ online: navigator.onLine !== false, checking: false, lastOk: null });
+  const [state, setState] = useState({ online: navigator.onLine !== false, checking: false, lastOk: null, cause: null });
   const mounted = useRef(true);
 
   const recheck = useCallback(async () => {
     if (navigator.onLine === false) {
-      setState((s) => ({ ...s, online: false, checking: false }));
+      setState((s) => ({ ...s, online: false, checking: false, cause: 'browser' }));
       return false;
     }
     setState((s) => ({ ...s, checking: true }));
     const ok = await probeApi();
     if (mounted.current) {
-      setState((s) => ({ ...s, online: ok, checking: false, lastOk: ok ? Date.now() : s.lastOk }));
+      setState((s) => ({
+        ...s,
+        online: ok,
+        checking: false,
+        cause: ok ? null : 'api',
+        lastOk: ok ? Date.now() : s.lastOk,
+      }));
     }
     return ok;
   }, []);
@@ -42,7 +50,7 @@ export function useConnectivity() {
     // document is still loading can be held by the browser and never settle.
     const kick = setTimeout(recheck, 1500);
     const onOnline = () => recheck();
-    const onOffline = () => setState((s) => ({ ...s, online: false }));
+    const onOffline = () => setState((s) => ({ ...s, online: false, cause: 'browser' }));
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     const iv = setInterval(recheck, PROBE_INTERVAL_MS);

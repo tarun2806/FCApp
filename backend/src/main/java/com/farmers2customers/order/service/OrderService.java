@@ -54,6 +54,7 @@ public class OrderService {
     private final PaymentService paymentService;
     private final NotificationService notificationService;
     private final ObjectMapper objectMapper;
+    private final org.springframework.context.ApplicationEventPublisher eventPublisher;
 
     public OrderService(OrderRepository orderRepository, OrderItemRepository itemRepository,
                         OrderStatusHistoryRepository historyRepository, PaymentRepository paymentRepository,
@@ -61,7 +62,8 @@ public class OrderService {
                         CartItemRepository cartItemRepository, OutletCatalogService outletCatalog,
                         StoreRepository storeRepository, InventoryService inventoryService,
                         PaymentService paymentService, NotificationService notificationService,
-                        ObjectMapper objectMapper) {
+                        ObjectMapper objectMapper,
+                        org.springframework.context.ApplicationEventPublisher eventPublisher) {
         this.orderRepository = orderRepository;
         this.itemRepository = itemRepository;
         this.historyRepository = historyRepository;
@@ -75,6 +77,7 @@ public class OrderService {
         this.paymentService = paymentService;
         this.notificationService = notificationService;
         this.objectMapper = objectMapper;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional(readOnly = true)
@@ -171,6 +174,8 @@ public class OrderService {
             inventoryService.consume(r);
         }
         paymentService.captureCodOnDelivery(o);
+        eventPublisher.publishEvent(new com.farmers2customers.common.event.OrderDeliveredEvent(
+                o.getId(), o.getUserId(), o.getOrderNumber()));
     }
 
     /** Adds available order items back into the user's cart (same outlet required). */

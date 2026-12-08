@@ -5,6 +5,7 @@ import AuditPage from '../pages/AuditPage.jsx';
 import CategoriesPage from '../pages/CategoriesPage.jsx';
 import CouponsPage from '../pages/CouponsPage.jsx';
 import DashboardPage from '../pages/DashboardPage.jsx';
+import DeliveryAreasPage from '../pages/DeliveryAreasPage.jsx';
 import DeliveryPage from '../pages/DeliveryPage.jsx';
 import ImportsPage from '../pages/ImportsPage.jsx';
 import InventoryPage from '../pages/InventoryPage.jsx';
@@ -47,6 +48,7 @@ export const routes = [
       { path: '/orders', element: <OrdersPage /> },
       { path: '/orders/:orderId', element: <OrderDetailPage /> },
       { path: '/delivery', element: <DeliveryPage /> },
+      { path: '/delivery-areas', element: <DeliveryAreasPage /> },
       { path: '/payments', element: <PaymentsPage /> },
       { path: '/coupons', element: <CouponsPage /> },
       { path: '/support', element: <SupportPage /> },

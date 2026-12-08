@@ -1,5 +1,6 @@
 package com.farmers2customers.store.controller;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -21,8 +22,11 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.farmers2customers.common.audit.AuditLogRepository;
 import com.farmers2customers.common.audit.AuditService;
 import com.farmers2customers.common.security.AppUserPrincipal;
+import com.farmers2customers.store.dto.DeliveryZoneInput;
+import com.farmers2customers.store.dto.DeliveryZoneResponse;
 import com.farmers2customers.store.dto.HoursConfigDto;
 import com.farmers2customers.store.dto.HoursUpdateRequest;
 import com.farmers2customers.store.dto.ServiceAreaInput;
@@ -32,6 +36,7 @@ import com.farmers2customers.store.dto.StaffInput;
 import com.farmers2customers.store.dto.StaffResponse;
 import com.farmers2customers.store.dto.StoreAdminDto;
 import com.farmers2customers.store.dto.StoreInput;
+import com.farmers2customers.store.service.DeliveryZoneService;
 import com.farmers2customers.store.service.OutletScopeService;
 import com.farmers2customers.store.service.ServiceAreaService;
 import com.farmers2customers.store.service.StoreManagementService;
@@ -49,15 +54,21 @@ public class StoreAdminController {
 
     private final StoreManagementService storeService;
     private final ServiceAreaService serviceAreaService;
+    private final DeliveryZoneService deliveryZoneService;
     private final OutletScopeService outletScopeService;
     private final AuditService auditService;
+    private final AuditLogRepository auditLogRepository;
 
     public StoreAdminController(StoreManagementService storeService, ServiceAreaService serviceAreaService,
-                                OutletScopeService outletScopeService, AuditService auditService) {
+                                DeliveryZoneService deliveryZoneService,
+                                OutletScopeService outletScopeService, AuditService auditService,
+                                AuditLogRepository auditLogRepository) {
         this.storeService = storeService;
         this.serviceAreaService = serviceAreaService;
+        this.deliveryZoneService = deliveryZoneService;
         this.outletScopeService = outletScopeService;
         this.auditService = auditService;
+        this.auditLogRepository = auditLogRepository;
     }
 
     private void audit(AppUserPrincipal p, String action, String entityType, String entityId, Long storeId) {
@@ -105,10 +116,45 @@ public class StoreAdminController {
                                    @PathVariable Long storeId,
                                    @RequestBody Map<String, Object> body) {
         requireAccess(principal, storeId);
+        String offlineReason = body.get("offlineReason") == null ? null : String.valueOf(body.get("offlineReason"));
+        Instant offlineUntil = parseInstant(body.get("expectedReopenAt"));
         StoreAdminDto updated = storeService.setStatus(storeId, (String) body.get("status"),
-                body.get("acceptingOrders") == null ? null : Boolean.valueOf(body.get("acceptingOrders").toString()));
-        audit(principal, "STORE_STATUS_CHANGED", "store", String.valueOf(storeId), storeId);
+                body.get("acceptingOrders") == null ? null : Boolean.valueOf(body.get("acceptingOrders").toString()),
+                offlineReason, offlineUntil, principal.userId());
+        String details = "{\"operatingStatus\":\"" + updated.operatingStatus() + "\""
+                + (offlineReason != null ? ",\"offlineReason\":\"" + offlineReason.replace("\"", "'") + "\"" : "")
+                + (offlineUntil != null ? ",\"expectedReopenAt\":\"" + offlineUntil + "\"" : "") + "}";
+        auditService.record(new AuditService.AuditEntry(principal.userId(), "USER",
+                "STORE_STATUS_CHANGED", "store", String.valueOf(storeId), storeId, null, null, details));
         return updated;
+    }
+
+    /** Operating-status history for an outlet, sourced from the audit trail. */
+    @GetMapping("/stores/{storeId}/status-history")
+    public List<Map<String, Object>> statusHistory(@AuthenticationPrincipal AppUserPrincipal principal,
+                                                   @PathVariable Long storeId) {
+        requireAccess(principal, storeId);
+        return auditLogRepository.search("store", String.valueOf(storeId), storeId, null,
+                        org.springframework.data.domain.Pageable.ofSize(50))
+                .getContent().stream()
+                .filter(a -> a.getAction() != null && a.getAction().startsWith("STORE_STATUS"))
+                .map(a -> Map.<String, Object>of(
+                        "at", a.getCreatedAt(),
+                        "action", a.getAction(),
+                        "actorId", a.getActorId() == null ? "" : a.getActorId(),
+                        "details", a.getDetailsJson() == null ? "" : a.getDetailsJson()))
+                .toList();
+    }
+
+    private static Instant parseInstant(Object v) {
+        if (v == null) return null;
+        try {
+            return Instant.parse(String.valueOf(v));
+        } catch (Exception e) {
+            throw com.farmers2customers.common.error.ApiException.badRequest(
+                    com.farmers2customers.common.error.ErrorCode.VALIDATION_ERROR,
+                    "expectedReopenAt must be an ISO-8601 timestamp");
+        }
     }
 
     // ---------- service areas ----------
@@ -171,6 +217,67 @@ public class StoreAdminController {
         serviceAreaService.delete(storeId, areaId);
         audit(principal, "SERVICE_AREA_DELETED", "store_service_area",
                 String.valueOf(areaId), storeId);
+    }
+
+    // ---------- delivery zones (polygon boundaries) ----------
+
+    @GetMapping("/stores/{storeId}/delivery-zones")
+    public List<DeliveryZoneResponse> listDeliveryZones(@AuthenticationPrincipal AppUserPrincipal principal,
+                                                        @PathVariable Long storeId) {
+        requireAccess(principal, storeId);
+        return deliveryZoneService.list(storeId);
+    }
+
+    @PostMapping("/stores/{storeId}/delivery-zones")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
+    public ResponseEntity<DeliveryZoneResponse> createDeliveryZone(
+            @AuthenticationPrincipal AppUserPrincipal principal,
+            @PathVariable Long storeId,
+            @Valid @RequestBody DeliveryZoneInput input) {
+        requireAccess(principal, storeId);
+        DeliveryZoneResponse created = deliveryZoneService.create(storeId, input, principal.userId());
+        audit(principal, "DELIVERY_ZONE_CREATED", "delivery_zone",
+                String.valueOf(created.id()), storeId);
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    }
+
+    @PutMapping("/stores/{storeId}/delivery-zones/{zoneId}")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
+    public DeliveryZoneResponse updateDeliveryZone(@AuthenticationPrincipal AppUserPrincipal principal,
+                                                   @PathVariable Long storeId,
+                                                   @PathVariable Long zoneId,
+                                                   @Valid @RequestBody DeliveryZoneInput input) {
+        requireAccess(principal, storeId);
+        DeliveryZoneResponse updated = deliveryZoneService.update(storeId, zoneId, input);
+        audit(principal, "DELIVERY_ZONE_UPDATED", "delivery_zone",
+                String.valueOf(zoneId), storeId);
+        return updated;
+    }
+
+    @PutMapping("/stores/{storeId}/delivery-zones/{zoneId}/status")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
+    public DeliveryZoneResponse setDeliveryZoneStatus(@AuthenticationPrincipal AppUserPrincipal principal,
+                                                      @PathVariable Long storeId,
+                                                      @PathVariable Long zoneId,
+                                                      @RequestBody Map<String, Boolean> body) {
+        requireAccess(principal, storeId);
+        boolean active = body != null && Boolean.TRUE.equals(body.get("active"));
+        DeliveryZoneResponse updated = deliveryZoneService.setActive(storeId, zoneId, active);
+        audit(principal, active ? "DELIVERY_ZONE_ENABLED" : "DELIVERY_ZONE_DISABLED",
+                "delivery_zone", String.valueOf(zoneId), storeId);
+        return updated;
+    }
+
+    @DeleteMapping("/stores/{storeId}/delivery-zones/{zoneId}")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteDeliveryZone(@AuthenticationPrincipal AppUserPrincipal principal,
+                                   @PathVariable Long storeId,
+                                   @PathVariable Long zoneId) {
+        requireAccess(principal, storeId);
+        deliveryZoneService.delete(storeId, zoneId);
+        audit(principal, "DELIVERY_ZONE_DELETED", "delivery_zone",
+                String.valueOf(zoneId), storeId);
     }
 
     @GetMapping("/stores/{storeId}/hours")

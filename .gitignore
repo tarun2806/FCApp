@@ -5,6 +5,7 @@
 
 # Java / Maven
 target/
+backend/uploads/
 
 # Node
 node_modules/

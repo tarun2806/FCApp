@@ -145,6 +145,24 @@ class CartMigrationInventoryWishlistIntegrationTest {
         return v.getId();
     }
 
+    /** SHARED product with no variants — sold at product level (variantId NULL rows). */
+    private long offerSharedProduct(Store store, BigDecimal price, BigDecimal stock) {
+        long catId = categoryRepository.findAll().get(0).getId();
+        String tag = "d5s" + (++counter);
+        Product p = Product.create("SKU-" + tag, "slug-" + tag, "Loose " + tag, catId, "KG");
+        productRepository.save(p);
+        StoreProduct sp = StoreProduct.of(store.getId(), p.getId(), null);
+        sp.setOffered(true);
+        sp.setAvailabilityStatus("IN_STOCK");
+        storeProductRepository.save(sp);
+        priceRepository.save(StoreProductPrice.of(store.getId(), p.getId(), null,
+                price, null, LocalDate.now().minusDays(1), null));
+        StoreInventory inv = StoreInventory.of(store.getId(), p.getId(), null);
+        inv.setQuantityOnHand(stock);
+        inventoryRepository.save(inv);
+        return p.getId();
+    }
+
     // ---------- cart basics ----------
 
     @Test
@@ -192,6 +210,47 @@ class CartMigrationInventoryWishlistIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":0}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items.length()").value(0));
+    }
+
+    @Test
+    void productLevelItem_forVariantlessSharedProduct() throws Exception {
+        String token = customerToken("+919710000010");
+        Store s = activeStore("PLV-" + counter);
+        long productId = offerSharedProduct(s, new BigDecimal("40.00"), new BigDecimal("25"));
+        long addressId = createAddress(token, "9871000010",
+                s.getLatitude().toPlainString(), s.getLongitude().toPlainString());
+        mvc.perform(put("/api/v1/cart/context").header(H, "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"addressId\":" + addressId + "}"))
+                .andExpect(status().isOk());
+
+        // product-scoped endpoint prices the line server-side with variantId null
+        mvc.perform(put("/api/v1/cart/items/product/" + productId).header(H, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":2}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].productId").value(productId))
+                .andExpect(jsonPath("$.items[0].variantId").doesNotExist())
+                .andExpect(jsonPath("$.items[0].unit").value("KG"))
+                .andExpect(jsonPath("$.items[0].unitPrice").value(40.00))
+                .andExpect(jsonPath("$.items[0].lineTotal").value(80.00))
+                .andExpect(jsonPath("$.totals.grandTotal").value(80.00));
+
+        // over stock rejected
+        mvc.perform(put("/api/v1/cart/items/product/" + productId).header(H, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":30}"))
+                .andExpect(status().isBadRequest());
+
+        // delete removes the line
+        mvc.perform(delete("/api/v1/cart/items/product/" + productId).header(H, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(0));
+
+        // variant-bearing products cannot be added at product level
+        long variantId = offerVariant(s, new BigDecimal("10.00"), new BigDecimal("5"));
+        long pid = variantRepository.findById(variantId).orElseThrow().getProductId();
+        mvc.perform(put("/api/v1/cart/items/product/" + pid).header(H, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":1}"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

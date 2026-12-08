@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { useAuth } from '../lib/auth.jsx';
+import { useLoginModal } from '../lib/loginModal.jsx';
 
 const LINKS = [
   ['/orders', 'My orders'],
@@ -13,6 +14,7 @@ const LINKS = [
 
 export default function ProfileMenu() {
   const { user, isAuthed, logout } = useAuth();
+  const { openLogin } = useLoginModal();
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const navigate = useNavigate();
@@ -28,9 +30,10 @@ export default function ProfileMenu() {
 
   if (!isAuthed) {
     return (
-      <Link to="/login" className="rounded-md px-3 py-2 text-sm font-medium hover:bg-brand-soft">
+      <button type="button" onClick={openLogin}
+        className="rounded-md px-3 py-2 text-sm font-medium hover:bg-brand-soft">
         Sign in
-      </Link>
+      </button>
     );
   }
 

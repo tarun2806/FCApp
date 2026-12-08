@@ -169,6 +169,51 @@ variable "redis_num_cache_clusters" {
   default     = 1
 }
 
+variable "razorpay_key_id" {
+  description = "Razorpay key id for online payments (leave empty to keep online checkout disabled)"
+  type        = string
+  default     = ""
+}
+
+variable "razorpay_key_secret" {
+  description = "Razorpay key secret (sensitive; pass via TF_VAR, never commit)"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "razorpay_webhook_secret" {
+  description = "Razorpay webhook signing secret (sensitive)"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "sms_provider" {
+  description = "SMS OTP provider adapter name; 'unavailable' keeps OTP SMS disabled (DLT onboarding required first)"
+  type        = string
+  default     = "unavailable"
+}
+
+variable "sms_sender_id" {
+  description = "DLT-registered SMS sender ID (header)"
+  type        = string
+  default     = ""
+}
+
+variable "sms_dlt_template_id" {
+  description = "DLT-registered OTP template ID"
+  type        = string
+  default     = ""
+}
+
+variable "sms_auth_key" {
+  description = "SMS provider API credential (sensitive; only used once a provider adapter is configured)"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
 locals {
   # Production Redis must run primary+replica for automatic failover.
   redis_clusters = var.environment == "prod" ? max(var.redis_num_cache_clusters, 2) : var.redis_num_cache_clusters

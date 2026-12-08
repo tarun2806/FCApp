@@ -29,6 +29,9 @@ public class SupportTicket {
     @Column(name = "order_id")
     private Long orderId;
 
+    @Column(name = "store_id")
+    private Long storeId;
+
     @Column(nullable = false, length = 200)
     private String subject;
 
@@ -55,12 +58,16 @@ public class SupportTicket {
     @Column(name = "resolved_at")
     private Instant resolvedAt;
 
+    @Column(name = "last_message_at")
+    private Instant lastMessageAt;
+
     protected SupportTicket() {}
 
-    public static SupportTicket of(Long userId, Long orderId, String subject, String category, String priority) {
+    public static SupportTicket of(Long userId, Long orderId, Long storeId, String subject, String category, String priority) {
         SupportTicket t = new SupportTicket();
         t.userId = userId;
         t.orderId = orderId;
+        t.storeId = storeId;
         t.subject = subject;
         t.category = category == null ? "OTHER" : category.toUpperCase();
         t.priority = priority == null ? "NORMAL" : priority.toUpperCase();
@@ -72,6 +79,8 @@ public class SupportTicket {
     public void setTicketNumber(String v) { ticketNumber = v; }
     public Long getUserId() { return userId; }
     public Long getOrderId() { return orderId; }
+    public Long getStoreId() { return storeId; }
+    public void setStoreId(Long v) { storeId = v; }
     public String getSubject() { return subject; }
     public String getCategory() { return category; }
     public String getStatus() { return status; }
@@ -84,4 +93,6 @@ public class SupportTicket {
     public Instant getUpdatedAt() { return updatedAt; }
     public Instant getResolvedAt() { return resolvedAt; }
     public void setResolvedAt(Instant v) { resolvedAt = v; }
+    public Instant getLastMessageAt() { return lastMessageAt; }
+    public void setLastMessageAt(Instant v) { lastMessageAt = v; }
 }

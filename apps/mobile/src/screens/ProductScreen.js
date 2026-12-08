@@ -57,7 +57,7 @@ export default function ProductScreen({ navigation }) {
 
   const handleAdd = async () => {
     if (!variant) return;
-    const ok = await add(variant, quantity);
+    const ok = await add(variant, quantity, undefined, product?.id);
     if (ok) navigation.getParent()?.navigate('Cart');
   };
 
@@ -93,7 +93,7 @@ export default function ProductScreen({ navigation }) {
     <View style={{ flex: 1, backgroundColor: COLORS.canvas }}>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }}>
         {img ? <Image source={{ uri: img }} style={styles.img} resizeMode="cover" />
-          : <View style={[styles.img, styles.imgPlaceholder]}><Text style={{ fontSize: 64 }}>🥬</Text></View>}
+          : <View style={[styles.img, styles.imgPlaceholder]}><Text style={{ fontSize: 64 }}>📦</Text></View>}
 
         <Text style={styles.name}>{product.name}</Text>
         {product.nameKn ? <Text style={styles.nameKn}>{product.nameKn}</Text> : null}

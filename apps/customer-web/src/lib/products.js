@@ -47,11 +47,11 @@ export function useAddToCart() {
   const toast = useToast();
   const [adding, setAdding] = useState(null);
 
-  const add = async (variant, qty = 1) => {
+  const add = async (variant, qty = 1, productId = variant?.productId) => {
     if (!isAuthed) { toast.info('Please sign in to add items'); return false; }
     setAdding(variant.variantId);
     try {
-      await addItem(variant.variantId, qty, { productId: variant.productId, name: variant.productName || variant.name, unitPrice: variant.unitPrice });
+      await addItem(variant.variantId, qty, { productId, name: variant.productName || variant.name, unitPrice: variant.unitPrice });
       await refreshContext();
       toast.toast('Added to cart');
       return true;

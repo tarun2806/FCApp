@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { useCart } from '../lib/cart.jsx';
+import { outletBlockedReason } from '../lib/storeStatus.js';
 
 import { assetUrl, money, qty, variantLabel } from '../lib/format.js';
 
@@ -57,7 +58,7 @@ export function ProductCard({ product, onAdd, adding }) {
           <img src={assetUrl(product.imageUrl)} alt={product.name} className="h-full w-full object-cover" loading="lazy" decoding="async"
             onError={() => setImgFailed(true)} />
         ) : (
-          <div className="flex h-full items-center justify-center text-6xl" aria-hidden>🥬</div>
+          <div className="flex h-full items-center justify-center text-6xl" aria-hidden>📦</div>
         )}
         {discount && <span className="absolute left-2 top-2 rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold text-white">{discount}% off</span>}
       </Link>
@@ -197,3 +198,19 @@ export function Field({ label, error, hint, children, required }) {
 }
 
 export const inputCls = 'h-11 w-full rounded-sm border border-line bg-white px-3 text-base outline-none focus:border-brand focus:ring-2 focus:ring-brand-soft';
+
+/** Outlet operating-status banner: browsing stays available while the outlet
+ *  is offline/paused/closed, but ordering is blocked downstream. */
+export function OutletStatusNotice({ store, storeName, showChangeLocation }) {
+  const reason = outletBlockedReason(store);
+  if (!reason) return null;
+  return (
+    <div className="rounded-md border border-warning/40 bg-warning-soft px-4 py-3 text-sm text-warning" role="alert">
+      <strong>{storeName || store?.name || 'This outlet'} is temporarily unavailable.</strong>{' '}
+      {reason}
+      {showChangeLocation && (
+        <> <Link to="/location" className="font-semibold underline">Check another location</Link></>
+      )}
+    </div>
+  );
+}

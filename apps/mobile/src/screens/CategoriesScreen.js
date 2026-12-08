@@ -46,7 +46,15 @@ export default function CategoriesScreen() {
           onPress={() => navigation.navigate('CategoryProducts', { categoryId: item.id, title: item.name })}>
           <Text style={{ fontSize: 30 }}>{CATEGORY_EMOJI[item.slug] || '🥬'}</Text>
           <Text style={styles.name} numberOfLines={2}>{item.name}</Text>
-          {item.productCount != null ? <Muted>{item.productCount} items</Muted> : null}
+          {item.children?.length > 0 && (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 4, marginTop: 2 }}>
+              {item.children.slice(0, 4).map((s) => (
+                <Pressable key={s.id} onPress={() => navigation.navigate('CategoryProducts', { categoryId: s.id, title: s.name })}>
+                  <Text style={styles.childChip}>{s.name}</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
         </Pressable>
       )}
     />
@@ -60,4 +68,8 @@ const styles = StyleSheet.create({
     alignItems: 'center', paddingVertical: 18, paddingHorizontal: 8, gap: 6,
   },
   name: { fontSize: 13, fontWeight: '600', color: COLORS.ink, textAlign: 'center' },
+  childChip: {
+    fontSize: 11, color: COLORS.brand, backgroundColor: COLORS.brandSoft || '#eef7f0',
+    borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, overflow: 'hidden',
+  },
 });

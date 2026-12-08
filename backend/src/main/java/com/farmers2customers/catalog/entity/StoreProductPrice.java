@@ -37,6 +37,18 @@ public class StoreProductPrice {
     @Column(name = "compare_at", precision = 12, scale = 2)
     private BigDecimal compareAt;
 
+    /** Outlet purchase cost — optional, admin-entered, never auto-derived. */
+    @Column(name = "cost_price", precision = 12, scale = 2)
+    private BigDecimal costPrice;
+
+    /** Competitor/reference price for margin comparison — optional. */
+    @Column(name = "competitor_price", precision = 12, scale = 2)
+    private BigDecimal competitorPrice;
+
+    /** True while the price is a provisional estimate pending business verification. */
+    @Column(name = "is_provisional", nullable = false)
+    private boolean provisional = false;
+
     @Column(nullable = false, length = 3)
     private String currency = "INR";
 
@@ -58,12 +70,21 @@ public class StoreProductPrice {
 
     public static StoreProductPrice of(Long storeId, Long productId, Long variantId,
                                        BigDecimal price, BigDecimal compareAt, LocalDate from, LocalDate to) {
+        return of(storeId, productId, variantId, price, compareAt, null, null, from, to);
+    }
+
+    public static StoreProductPrice of(Long storeId, Long productId, Long variantId,
+                                       BigDecimal price, BigDecimal compareAt,
+                                       BigDecimal costPrice, BigDecimal competitorPrice,
+                                       LocalDate from, LocalDate to) {
         StoreProductPrice p = new StoreProductPrice();
         p.storeId = storeId;
         p.productId = productId;
         p.variantId = variantId;
         p.price = price;
         p.compareAt = compareAt;
+        p.costPrice = costPrice;
+        p.competitorPrice = competitorPrice;
         p.effectiveFrom = from;
         p.effectiveTo = to;
         return p;
@@ -80,6 +101,10 @@ public class StoreProductPrice {
     public Long getVariantId() { return variantId; }
     public BigDecimal getPrice() { return price; }
     public BigDecimal getCompareAt() { return compareAt; }
+    public BigDecimal getCostPrice() { return costPrice; }
+    public BigDecimal getCompetitorPrice() { return competitorPrice; }
+    public boolean isProvisional() { return provisional; }
+    public void setProvisional(boolean v) { provisional = v; }
     public String getCurrency() { return currency; }
     public LocalDate getEffectiveFrom() { return effectiveFrom; }
     public LocalDate getEffectiveTo() { return effectiveTo; }

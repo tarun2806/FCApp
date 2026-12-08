@@ -1,0 +1,68 @@
+name: web
+
+on:
+  push:
+    branches: [main]
+    paths: ["apps/customer-web/**", "apps/admin-web/**", "package.json", "package-lock.json", ".github/workflows/web.yml"]
+  pull_request:
+    paths: ["apps/customer-web/**", "apps/admin-web/**", "package.json", "package-lock.json", ".github/workflows/web.yml"]
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: customer-web unit tests + build
+        working-directory: apps/customer-web
+        run: |
+          npm test
+          npm run build
+      - name: admin-web unit tests + build
+        working-directory: apps/admin-web
+        run: |
+          npm test
+          npm run build
+
+  e2e:
+    # Full Playwright E2E against real backend + disposable MySQL schema.
+    # scripts/e2e.sh brings up f2c-mysql-3308 via docker compose itself? No —
+    # it expects the dev MySQL container; on CI we start compose first.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - run: npm ci
+      - name: Install Playwright browsers
+        working-directory: apps/customer-web
+        run: npx playwright install --with-deps chromium
+      - name: Start MySQL + Redis
+        run: docker compose up -d mysql redis
+      - name: Wait for MySQL
+        run: |
+          for i in $(seq 1 60); do
+            docker exec f2c-mysql-3308 mysqladmin ping -uroot -pf2c-root-password --silent && exit 0
+            sleep 2
+          done
+          echo "MySQL did not become ready" >&2
+          exit 1
+      - name: Run E2E suite
+        run: bash scripts/e2e.sh
+        env:
+          F2C_DB_ROOT_PASSWORD: f2c-root-password
+          F2C_DB_USERNAME: f2c
+          F2C_DB_PASSWORD: f2c-dev-password
+      - if: always()
+        run: docker compose down -v

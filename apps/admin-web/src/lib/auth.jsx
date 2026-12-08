@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
-import { api, refreshSession, resetSessionGate, setAccessToken, setSessionExpiredHandler } from './api.js';
+import { api, isRefreshTransient, refreshSession, resetSessionGate, setAccessToken, setSessionExpiredHandler } from './api.js';
 
 const AuthContext = createContext(null);
 
@@ -14,6 +14,8 @@ function loadStoreId() {
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(false);
+  const [bootFailed, setBootFailed] = useState(false);
+  const [recovering, setRecovering] = useState(false);
   const [stores, setStores] = useState([]);
   const [storeId, setStoreIdState] = useState(loadStoreId);
 
@@ -23,15 +25,35 @@ export function AuthProvider({ children }) {
     setUser(data.user || null);
   }, []);
 
-  // On mount: try silent refresh via httpOnly cookie.
-  useEffect(() => {
-    let cancelled = false;
-    refreshSession()
-      .then((data) => { if (!cancelled && data) applySession(data); })
-      .catch(() => {})
-      .finally(() => { if (!cancelled) setReady(true); });
-    return () => { cancelled = true; };
+  // On mount / retry: try silent refresh via httpOnly cookie. A transient
+  // failure (backend restart, network blip) gets one delayed retry and then a
+  // retryable error screen — only a definitive rejection goes to /login.
+  const restore = useCallback(async () => {
+    let data = await refreshSession().catch(() => null);
+    if (!data && isRefreshTransient()) {
+      await new Promise((r) => setTimeout(r, 1200));
+      data = await refreshSession().catch(() => null);
+    }
+    if (data) {
+      applySession(data);
+      setBootFailed(false);
+    } else {
+      setBootFailed(isRefreshTransient());
+    }
+    setReady(true);
   }, [applySession]);
+
+  useEffect(() => {
+    restore();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const retryBoot = useCallback(() => {
+    if (recovering) return;
+    setRecovering(true);
+    // Keep the error card visible with a busy Retry button while recovery runs.
+    restore().finally(() => setRecovering(false));
+  }, [restore, recovering]);
 
   // Load the caller's accessible outlets once authenticated.
   useEffect(() => {
@@ -80,10 +102,10 @@ export function AuthProvider({ children }) {
   }, []);
 
   const value = useMemo(() => ({
-    user, ready, isAuthed: !!user,
+    user, ready, isAuthed: !!user, bootFailed, recovering, retryBoot,
     stores, storeId, setStoreId,
     staffLogin, logout,
-  }), [user, ready, stores, storeId, staffLogin, logout, setStoreId]);
+  }), [user, ready, bootFailed, recovering, retryBoot, stores, storeId, staffLogin, logout, setStoreId]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

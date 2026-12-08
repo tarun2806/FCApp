@@ -5,7 +5,7 @@ import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { isAllOutlet } from '../lib/roles.js';
 import { useToast } from '../lib/toast.jsx';
-import { Badge, Card, EmptyState, ErrorState, Field, inputCls, PageHeader, Skeleton, statusTone } from '../components/ui.jsx';
+import { Badge, Card, EmptyState, ErrorState, Field, inputCls, Modal, PageHeader, Skeleton, statusTone } from '../components/ui.jsx';
 import ServiceAreasPanel from '../components/ServiceAreasPanel.jsx';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -24,6 +24,9 @@ export default function StoreDetailPage() {
   const [tab, setTab] = useState('profile');
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState(null);
+  const [offlineModal, setOfflineModal] = useState(false);
+  const [offlineForm, setOfflineForm] = useState({ reason: '', reopenAt: '' });
+  const [history, setHistory] = useState(null);
 
   function reload() {
     setErr(null);
@@ -35,6 +38,7 @@ export default function StoreDetailPage() {
       setStore(s);
       setHours(h);
       setSettings(set || {});
+      api(`/admin/stores/${storeId}/status-history`).then(setHistory).catch(() => setHistory([]));
       setForm({
         code: s.code, name: s.name,
         addressLine: [s.addressLine1, s.addressLine2].filter(Boolean).join(', ') || '',
@@ -78,9 +82,17 @@ export default function StoreDetailPage() {
     try {
       await api(`/admin/stores/${storeId}/status`, { method: 'PUT', body: patch });
       toast('Status updated');
+      setOfflineModal(false);
       reload();
     } catch (e) { toastError(e.message); }
   }
+
+  const goOffline = () => setStatus({
+    acceptingOrders: false,
+    offlineReason: offlineForm.reason || null,
+    expectedReopenAt: offlineForm.reopenAt ? new Date(offlineForm.reopenAt).toISOString() : null,
+  });
+  const goOnline = () => setStatus({ acceptingOrders: true });
 
   async function saveHours() {
     if (!hours) return;
@@ -111,20 +123,118 @@ export default function StoreDetailPage() {
         actions={(
           <div className="flex items-center gap-2">
             <Badge tone={statusTone(store.status)}>{store.status}</Badge>
-            {canManage && (
-              <>
-                <button className="btn-secondary" onClick={() => setStatus({ status: store.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE' })}>
-                  {store.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
-                </button>
-                <button className={store.acceptsOrders ? 'btn-secondary' : 'btn-primary'}
-                  onClick={() => setStatus({ acceptingOrders: !store.acceptsOrders })}>
-                  {store.acceptsOrders ? 'Stop accepting orders' : 'Accept orders'}
-                </button>
-              </>
-            )}
+            <Badge tone={store.operatingStatus === 'ONLINE' ? 'green' : 'gray'}>
+              {store.operatingStatus || (store.acceptsOrders ? 'ONLINE' : 'OFFLINE')}
+            </Badge>
           </div>
         )}
       />
+
+      {/* Operating status */}
+      <Card className="mb-4 max-w-2xl p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold">Operating status</h2>
+            <p className="mt-0.5 text-xs text-muted">
+              {store.status !== 'ACTIVE'
+                ? `Lifecycle is ${store.status} — this outlet cannot accept orders until it is ACTIVE.`
+                : store.acceptsOrders
+                  ? 'Online — customers can place orders for delivery here.'
+                  : 'Offline — customers cannot place new orders through this outlet.'}
+            </p>
+            {store.offlineReason && !store.acceptsOrders && (
+              <p className="mt-1 text-xs text-ink-soft">Reason: {store.offlineReason}</p>
+            )}
+            {store.expectedReopenAt && !store.acceptsOrders && (
+              <p className="mt-0.5 text-xs text-ink-soft">
+                Expected back: {new Date(store.expectedReopenAt).toLocaleString('en-IN')}
+              </p>
+            )}
+            {store.operatingChangedAt && (
+              <p className="mt-0.5 text-xs text-muted">
+                Last changed {new Date(store.operatingChangedAt).toLocaleString('en-IN')}
+                {store.operatingChangedBy ? ` by user #${store.operatingChangedBy}` : ''}
+              </p>
+            )}
+          </div>
+          {canManage && store.status === 'ACTIVE' && (
+            store.acceptsOrders ? (
+              <button className="btn-secondary" onClick={() => { setOfflineForm({ reason: '', reopenAt: '' }); setOfflineModal(true); }}>
+                Switch offline
+              </button>
+            ) : (
+              <button className="btn-primary" onClick={goOnline}>
+                Switch online
+              </button>
+            )
+          )}
+          {canManage && store.status !== 'ACTIVE' && (
+            <Badge tone="gray">Not eligible — lifecycle {store.status}</Badge>
+          )}
+        </div>
+
+        {/* Lifecycle control stays separate from the online/offline switch */}
+        {canManage && (
+          <div className="mt-4 border-t border-line pt-3">
+            <p className="mb-2 text-xs font-medium text-ink-soft">Lifecycle status</p>
+            <div className="flex flex-wrap gap-2">
+              {['ACTIVE', 'PAUSED', 'INACTIVE', 'CLOSED'].map((st) => (
+                <button key={st}
+                  className={store.status === st ? 'btn-primary !px-3 !py-1.5 text-xs' : 'btn-secondary !px-3 !py-1.5 text-xs'}
+                  disabled={store.status === st}
+                  onClick={() => setStatus({ status: st })}>
+                  {st}
+                </button>
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-muted">PAUSED/CLOSED/INACTIVE outlets cannot accept orders regardless of the online switch.</p>
+          </div>
+        )}
+      </Card>
+
+      {/* Offline confirmation */}
+      <Modal open={offlineModal} onClose={() => setOfflineModal(false)} title={`Switch ${name} offline`}>
+        <div className="flex flex-col gap-3">
+          <p className="text-sm text-ink-soft">
+            Customers will <strong>not</strong> be able to place new orders through this outlet.
+            Existing orders continue normally. Browsing and order history stay available.
+          </p>
+          <Field label="Reason (optional)" hint="Shown to customers as 'store offline' context.">
+            <input className={inputCls()} value={offlineForm.reason}
+              onChange={(e) => setOfflineForm({ ...offlineForm, reason: e.target.value })}
+              placeholder="e.g. Renovation, stocktake, staff shortage" />
+          </Field>
+          <Field label="Expected reopening (optional)">
+            <input type="datetime-local" className={inputCls()} value={offlineForm.reopenAt}
+              onChange={(e) => setOfflineForm({ ...offlineForm, reopenAt: e.target.value })} />
+          </Field>
+          <div className="flex justify-end gap-2 pt-1">
+            <button className="btn-secondary" onClick={() => setOfflineModal(false)}>Cancel</button>
+            <button className="btn-primary" onClick={goOffline}>Confirm offline</button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Status history */}
+      {history && history.length > 0 && (
+        <Card className="mb-4 max-w-2xl p-5">
+          <h2 className="mb-3 text-sm font-semibold">Status history</h2>
+          <ul className="flex flex-col gap-1.5">
+            {history.map((h, i) => (
+              <li key={i} className="flex items-baseline justify-between gap-3 text-xs">
+                <span className="text-ink-soft">
+                  {h.action?.replace(/_/g, ' ')}
+                  {h.details ? ` — ${h.details}` : ''}
+                </span>
+                <span className="shrink-0 text-muted">
+                  {h.at ? new Date(h.at).toLocaleString('en-IN') : ''}
+                  {h.actorId ? ` · user #${h.actorId}` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       <div className="mb-4 flex gap-1 border-b border-line">
         {['profile', 'areas', 'hours', 'settings'].map((t) => (

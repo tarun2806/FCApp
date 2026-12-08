@@ -1,0 +1,31 @@
+name: mobile
+
+on:
+  push:
+    branches: [main]
+    paths: ["apps/mobile/**", "package.json", "package-lock.json", ".github/workflows/mobile.yml"]
+  pull_request:
+    paths: ["apps/mobile/**", "package.json", "package-lock.json", ".github/workflows/mobile.yml"]
+
+jobs:
+  test-export:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Unit tests
+        run: npm test
+      - name: Expo export (Android bundle validation)
+        run: npm run export:android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobile-export
+          path: apps/mobile/dist
+          retention-days: 7

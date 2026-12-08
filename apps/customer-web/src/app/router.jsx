@@ -24,13 +24,15 @@ import WishlistPage from '../pages/WishlistPage.jsx';
 import SupportPage from '../pages/SupportPage.jsx';
 import NotificationsPage from '../pages/NotificationsPage.jsx';
 import LoginPage from '../pages/LoginPage.jsx';
+import VerifyEmailPage from '../pages/VerifyEmailPage.jsx';
+import FeedbackPage from '../pages/FeedbackPage.jsx';
 import { useAuth } from '../lib/auth.jsx';
 
 function RequireAuth({ children }) {
   const { isAuthed, ready } = useAuth();
   const location = useLocation();
   if (!ready) return <div className="py-20 text-center text-sm text-muted">Loading…</div>;
-  if (!isAuthed) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />;
+  if (!isAuthed) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
   return children;
 }
 
@@ -67,6 +69,8 @@ export const routes = [
       { path: '/profile/delete-account', element: <RequireAuth><DeleteAccountPage /></RequireAuth> },
       { path: '/profile/suggest-products', element: <RequireAuth><SuggestPage /></RequireAuth> },
       { path: '/profile/notification-preferences', element: <RequireAuth><NotificationPrefsPage /></RequireAuth> },
+      { path: '/verify-email', element: <RequireAuth><VerifyEmailPage /></RequireAuth> },
+      { path: '/feedback/:token', element: <FeedbackPage /> },
       { path: '/account/addresses', element: <RequireAuth><AddressesPage /></RequireAuth> },
       { path: '/wishlist', element: <RequireAuth><WishlistPage /></RequireAuth> },
       { path: '/support', element: <RequireAuth><SupportPage /></RequireAuth> },

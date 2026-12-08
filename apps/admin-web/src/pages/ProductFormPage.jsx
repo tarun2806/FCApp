@@ -7,7 +7,7 @@ import { useToast } from '../lib/toast.jsx';
 import { Badge, Card, EmptyState, Field, inputCls, PageHeader, Skeleton, statusTone } from '../components/ui.jsx';
 import { money, qty } from '../lib/format.js';
 
-const BASE_UNITS = ['KG', 'G', 'PIECE', 'BUNCH', 'PACKET', 'CUSTOM'];
+const BASE_UNITS = ['KG', 'G', 'L', 'ML', 'PIECE', 'BUNCH', 'PACKET', 'CUSTOM'];
 const TRACKING = [
   { value: 'PER_VARIANT', label: 'Per variant', hint: 'Each variant (e.g. 250g / 500g) has its own stock count.' },
   { value: 'SHARED', label: 'Shared pool', hint: 'One stock pool in the base unit; variants draw from it (e.g. loose produce sold by weight).' },
@@ -31,6 +31,7 @@ export default function ProductFormPage() {
   const [loading, setLoading] = useState(!isNew);
   const [busy, setBusy] = useState(false);
   const [variantForm, setVariantForm] = useState({ sku: '', name: '', unit: '', unitQuantity: '1', baseUnitQuantity: '1', sortOrder: '' });
+  const [priceCompare, setPriceCompare] = useState(null);
   const fileRef = useRef(null);
 
   useEffect(() => {
@@ -45,6 +46,9 @@ export default function ProductFormPage() {
         });
         setVariants(d.variants || []);
         setImages(d.images || []);
+        api(`/admin/products/${id}/price-comparison`)
+          .then(setPriceCompare)
+          .catch(() => setPriceCompare([])); // outlet-scoped roles get 403 → hide section
       }).catch((e) => toastError(e.message)).finally(() => setLoading(false));
     }
   }, [id, isNew]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -62,7 +66,7 @@ export default function ProductFormPage() {
     setBusy(true);
     const body = {
       categoryId: Number(form.categoryId),
-      sku: form.sku.trim(),
+      sku: form.sku.trim() || null,
       name: form.name.trim(),
       nameKn: form.nameKn.trim() || null,
       description: form.description || null,
@@ -89,7 +93,7 @@ export default function ProductFormPage() {
       const v = await api(`/admin/products/${id}/variants`, {
         method: 'POST',
         body: {
-          sku: variantForm.sku.trim(), name: variantForm.name.trim(),
+          sku: variantForm.sku.trim() || null, name: variantForm.name.trim(),
           unit: variantForm.unit || null,
           unitQuantity: Number(variantForm.unitQuantity),
           baseUnitQuantity: Number(variantForm.baseUnitQuantity),
@@ -149,7 +153,7 @@ export default function ProductFormPage() {
           <form onSubmit={save} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="Name" className="col-span-full"><input required className={inputCls()} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
             <Field label="ಕನ್ನಡ ಹೆಸರು" hint="Optional — shown to customers alongside the English name"><input className={inputCls()} value={form.nameKn} onChange={(e) => setForm({ ...form, nameKn: e.target.value })} /></Field>
-            <Field label="SKU"><input required className={inputCls()} value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value.toUpperCase() })} /></Field>
+            <Field label="SKU" hint="Optional — auto-generated if left blank"><input className={inputCls()} value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value.toUpperCase() })} /></Field>
             <Field label="Category">
               <select required className={inputCls()} value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}>
                 <option value="">Select…</option>
@@ -228,12 +232,46 @@ export default function ProductFormPage() {
               )}
               <form onSubmit={addVariant} className="grid grid-cols-2 gap-2">
                 <input required placeholder="Name (500 g)" className={inputCls()} value={variantForm.name} onChange={(e) => setVariantForm({ ...variantForm, name: e.target.value })} />
-                <input required placeholder="SKU" className={inputCls()} value={variantForm.sku} onChange={(e) => setVariantForm({ ...variantForm, sku: e.target.value.toUpperCase() })} />
+                <input placeholder="SKU (auto if blank)" className={inputCls()} value={variantForm.sku} onChange={(e) => setVariantForm({ ...variantForm, sku: e.target.value })} />
                 <input placeholder="Unit label" className={inputCls()} value={variantForm.unit} onChange={(e) => setVariantForm({ ...variantForm, unit: e.target.value })} />
                 <input type="number" step="any" min="0.001" required placeholder="Qty" title="Sale quantity" className={inputCls()} value={variantForm.unitQuantity} onChange={(e) => setVariantForm({ ...variantForm, unitQuantity: e.target.value })} />
                 <input type="number" step="any" min="0.001" required placeholder={`Base qty (${form.baseUnit})`} className={inputCls()} value={variantForm.baseUnitQuantity} onChange={(e) => setVariantForm({ ...variantForm, baseUnitQuantity: e.target.value })} />
                 <button className="btn-secondary col-span-2" type="submit">Add variant</button>
               </form>
+            </Card>
+          )}
+
+          {!isNew && priceCompare && priceCompare.length > 0 && (
+            <Card className="p-4">
+              <h2 className="mb-2 text-sm font-semibold">Price comparison — all outlets</h2>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="border-b border-line text-left text-muted">
+                      <th className="py-1 pr-2 font-medium">Outlet</th>
+                      <th className="py-1 pr-2 font-medium">Variant</th>
+                      <th className="py-1 pr-2 font-medium text-right">Cost</th>
+                      <th className="py-1 pr-2 font-medium text-right">Price</th>
+                      <th className="py-1 pr-2 font-medium text-right">Margin</th>
+                      <th className="py-1 font-medium text-right">Updated</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {priceCompare.map((r, i) => (
+                      <tr key={i} className="border-b border-line last:border-0">
+                        <td className="py-1 pr-2">{r.storeName}</td>
+                        <td className="py-1 pr-2">{r.variantName}</td>
+                        <td className="py-1 pr-2 text-right font-tabular">{r.costPrice != null ? money(r.costPrice) : '—'}</td>
+                        <td className="py-1 pr-2 text-right font-tabular">{r.sellingPrice != null ? money(r.sellingPrice) : '—'}</td>
+                        <td className="py-1 pr-2 text-right font-tabular">
+                          {r.grossMarginPercent != null ? `${Number(r.grossMarginPercent).toFixed(1)}%` : '—'}
+                        </td>
+                        <td className="py-1 text-right text-muted">{r.priceUpdatedAt ? new Date(r.priceUpdatedAt).toLocaleDateString() : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </Card>
           )}
         </div>

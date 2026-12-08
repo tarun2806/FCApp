@@ -13,12 +13,15 @@ import { verifyRazorpayPayment } from '../lib/payments';
 import { useConnectivity } from '../lib/connectivity';
 import { COLORS, money } from '../lib/format';
 import { Card, EmptyState, ErrorState, Field, H2, Input, Muted, PrimaryButton } from '../components/ui';
+import { outletBlockedReason, useStoreStatus } from '../lib/storeStatus';
 
 export default function CheckoutScreen() {
   const navigation = useNavigation();
   const { isAuthed, user } = useAuth();
   const { cart, refresh } = useCart();
   const conn = useConnectivity();
+  const outlet = useStoreStatus(cart?.storeId);
+  const outletBlocked = outletBlockedReason(outlet);
 
   const [addresses, setAddresses] = useState([]);
   const [addressId, setAddressId] = useState(null);
@@ -103,6 +106,10 @@ export default function CheckoutScreen() {
     // stays available, and no pending-payment order is orphaned.
     if (paymentMethod !== 'COD' && !isRazorpayAvailable()) {
       setPlaceError('Online payment needs an app build with the Razorpay module (not available in Expo Go). Switch to Cash on Delivery or use a development/production build.');
+      return;
+    }
+    if (outletBlocked) {
+      setPlaceError(outletBlocked);
       return;
     }
     if (!conn.online) {
@@ -321,10 +328,11 @@ export default function CheckoutScreen() {
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
           <Input style={{ flex: 1 }} placeholder="Coupon code" autoCapitalize="characters" value={coupon} onChangeText={(v) => setCoupon(v.toUpperCase())} />
         </View>
+        {!!outletBlocked && <Text style={{ color: COLORS.danger, fontSize: 13, marginTop: 10 }}>{outletBlocked}</Text>}
         {!!placeError && <Text style={{ color: COLORS.danger, fontSize: 13, marginTop: 10 }}>{placeError}</Text>}
         <View style={{ marginTop: 12 }}>
           <PrimaryButton title={paying ? 'Complete payment in Razorpay…' : placing ? 'Placing order…' : paymentMethod === 'COD' ? 'Place Order (COD)' : 'Confirm & Pay'}
-            onPress={placeOrder} loading={placing || paying} disabled={!addressId || !quote?.eligible} />
+            onPress={placeOrder} loading={placing || paying} disabled={!addressId || !quote?.eligible || !!outletBlocked} />
         </View>
         {!quote?.eligible && quote?.issues?.length > 0 && <Text style={{ color: COLORS.danger, fontSize: 12, marginTop: 8 }}>{quote.issues[0]}</Text>}
       </Card>

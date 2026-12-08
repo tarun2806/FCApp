@@ -34,12 +34,15 @@ public class UserController {
     private final UserAccountService userAccountService;
     private final ProfileAssembler profileAssembler;
     private final AddressService addressService;
+    private final com.farmers2customers.user.service.EmailVerificationService emailVerificationService;
 
     public UserController(UserAccountService userAccountService, ProfileAssembler profileAssembler,
-                          AddressService addressService) {
+                          AddressService addressService,
+                          com.farmers2customers.user.service.EmailVerificationService emailVerificationService) {
         this.userAccountService = userAccountService;
         this.profileAssembler = profileAssembler;
         this.addressService = addressService;
+        this.emailVerificationService = emailVerificationService;
     }
 
     @GetMapping("/users/me")
@@ -54,6 +57,23 @@ public class UserController {
                 req.marketingConsent());
         return profileAssembler.toProfile(principal.userId());
     }
+
+    /** Sends a verification link to the profile email (optional field). */
+    @PostMapping("/users/me/email/verification")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public void requestEmailVerification(@AuthenticationPrincipal AppUserPrincipal principal) {
+        emailVerificationService.requestVerification(principal.userId());
+    }
+
+    /** Confirms email ownership via the token from the emailed link. */
+    @PostMapping("/users/me/email/verification/confirm")
+    public UserProfileDto confirmEmailVerification(@AuthenticationPrincipal AppUserPrincipal principal,
+                                                   @Valid @RequestBody EmailVerificationConfirmRequest req) {
+        emailVerificationService.confirmVerification(principal.userId(), req.token());
+        return profileAssembler.toProfile(principal.userId());
+    }
+
+    public record EmailVerificationConfirmRequest(@jakarta.validation.constraints.NotBlank String token) {}
 
     @DeleteMapping("/users/me")
     @ResponseStatus(HttpStatus.ACCEPTED)

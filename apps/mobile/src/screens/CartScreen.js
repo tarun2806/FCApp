@@ -73,7 +73,7 @@ export default function CartScreen() {
     <View style={{ flex: 1, backgroundColor: COLORS.canvas }}>
       <FlatList
         data={cart.items}
-        keyExtractor={(i) => String(i.variantId)}
+        keyExtractor={(i) => String(i.variantId ?? `p${i.productId}`)}
         contentContainerStyle={{ padding: 14, paddingBottom: 20, gap: 10 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={COLORS.brand} />}
         ListHeaderComponent={

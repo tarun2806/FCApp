@@ -3,7 +3,7 @@ import { RouterProvider, createBrowserRouter } from 'react-router-dom';
 import { routes } from './router.jsx';
 import { ErrorBoundary } from '../components/ErrorBoundary.jsx';
 
-const router = createBrowserRouter(routes);
+export const router = createBrowserRouter(routes);
 
 export default function App() {
   return (

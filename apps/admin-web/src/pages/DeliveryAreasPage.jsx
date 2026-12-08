@@ -1,0 +1,219 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+
+import { api } from '../lib/api.js';
+import { useAuth } from '../lib/auth.jsx';
+import { useToast } from '../lib/toast.jsx';
+import { Badge, Card, ConfirmButton, EmptyState, ErrorState, Field, inputCls, PageHeader } from '../components/ui.jsx';
+import DeliveryZoneMap from '../components/DeliveryZoneMap.jsx';
+import OutletPicker from '../components/OutletPicker.jsx';
+import { isAllOutlet } from '../lib/roles.js';
+
+const BENGALURU = [12.9716, 77.5946];
+
+/** Admin "Delivery Areas / Service Zones": per-outlet polygon boundaries drawn
+ *  on a map. Zones-win coverage is enforced server-side in store discovery. */
+export default function DeliveryAreasPage() {
+  const { user, storeId, stores, setStoreId } = useAuth();
+  const { toast, error: toastError } = useToast();
+  const canManage = isAllOutlet(user?.roles || []);
+
+  const [zones, setZones] = useState(null);
+  const [err, setErr] = useState(null);
+  const [drawing, setDrawing] = useState(false);
+  const [draft, setDraft] = useState([]);
+  const [editing, setEditing] = useState(null); // zone being edited
+  const [zoneName, setZoneName] = useState('');
+  const [zonePriority, setZonePriority] = useState(0);
+  const [busy, setBusy] = useState(false);
+
+  const store = useMemo(() => stores.find((s) => s.id === storeId) || null, [stores, storeId]);
+  const center = useMemo(() => {
+    if (store?.latitude != null && store?.longitude != null) {
+      return [Number(store.latitude), Number(store.longitude)];
+    }
+    return BENGALURU;
+  }, [store]);
+
+  const load = useCallback(() => {
+    if (!storeId) { setZones([]); return; }
+    setErr(null);
+    api(`/admin/stores/${storeId}/delivery-zones`)
+      .then(setZones)
+      .catch((e) => setErr(e.message));
+  }, [storeId]);
+  useEffect(load, [load]);
+
+  const resetDraw = () => { setDrawing(false); setDraft([]); setEditing(null); setZoneName(''); setZonePriority(0); };
+
+  const onVertex = useCallback(({ lat, lng }) => {
+    setDraft((d) => {
+      const next = [...d, { lat, lng }];
+      // clicking the first vertex again closes the ring visually
+      if (d.length >= 3) {
+        const first = d[0];
+        const dx = (lat - first.lat) * 111000, dy = (lng - first.lng) * 111000 * Math.cos((lat * Math.PI) / 180);
+        if (Math.hypot(dx, dy) < 25) return d; // ignore near-duplicate of first point
+      }
+      return next;
+    });
+  }, []);
+
+  const finishDraw = () => {
+    if (draft.length < 3) {
+      toastError('Draw at least 3 corners, then finish.');
+      return;
+    }
+    setDrawing(false);
+  };
+
+  const geoJsonFromDraft = () => {
+    const ring = [...draft.map((p) => [p.lng, p.lat]), [draft[0].lng, draft[0].lat]];
+    return JSON.stringify({ type: 'Polygon', coordinates: [ring] });
+  };
+
+  const startEdit = (z) => {
+    try {
+      const geo = JSON.parse(z.boundary);
+      const ring = geo?.coordinates?.[0] || [];
+      // drop closing vertex for editing
+      const pts = ring.slice(0, -1).map(([lng, lat]) => ({ lat, lng }));
+      setEditing(z);
+      setZoneName(z.name);
+      setZonePriority(z.priority || 0);
+      setDraft(pts);
+      setDrawing(true);
+    } catch {
+      toastError('Could not read this zone boundary.');
+    }
+  };
+
+  const saveZone = async () => {
+    if (!zoneName.trim()) { toastError('Give the zone a name.'); return; }
+    setBusy(true);
+    try {
+      const body = { name: zoneName.trim(), boundary: geoJsonFromDraft(), priority: zonePriority };
+      if (editing) {
+        await api(`/admin/stores/${storeId}/delivery-zones/${editing.id}`, { method: 'PUT', body });
+        toast('Delivery zone updated');
+      } else {
+        await api(`/admin/stores/${storeId}/delivery-zones`, { method: 'POST', body: { ...body, active: true } });
+        toast('Delivery zone created');
+      }
+      resetDraw();
+      load();
+    } catch (e) {
+      toastError(e.message || 'Could not save the zone.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleZone = async (z) => {
+    try {
+      await api(`/admin/stores/${storeId}/delivery-zones/${z.id}/status`, {
+        method: 'PUT', body: { active: !z.active },
+      });
+      load();
+    } catch (e) { toastError(e.message); }
+  };
+
+  if (!storeId) {
+    return (
+      <div>
+        <PageHeader title="Delivery areas" subtitle="Polygon delivery boundaries per outlet" />
+        <Card>
+          <OutletPicker stores={stores} onPick={setStoreId}
+            hint="Delivery zones are configured per outlet on a map. Pick an outlet to draw its service boundary." />
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <PageHeader
+        title="Delivery areas"
+        subtitle={`${store?.name || 'Outlet'} — draw the exact areas this outlet delivers to. Active zones replace the radius/pincode fallback for this outlet.`}
+        actions={canManage && !drawing && (
+          <button onClick={() => { resetDraw(); setDrawing(true); }}
+            className="h-10 rounded-md bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-dark">
+            + Draw new zone
+          </button>
+        )}
+      />
+
+      {canManage && store && (store.latitude == null || store.longitude == null) && (
+        <p className="mb-3 rounded-md bg-accent-soft px-3 py-2 text-sm text-warning">
+          This outlet has no coordinates yet — zones still work, but set the outlet location in{' '}
+          <a href={`/stores/${store.id}`} className="font-medium underline">Outlets</a> for distance/fee estimates.
+        </p>
+      )}
+
+      <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
+        <div>
+          <DeliveryZoneMap
+            center={center}
+            storeMarker={store?.latitude != null ? center : null}
+            zones={zones || []}
+            draft={draft}
+            drawing={drawing}
+            onVertex={onVertex}
+            onFinishDraw={finishDraw}
+          />
+          {(drawing || draft.length > 0) && (
+            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-line bg-white p-3">
+              <Field label="Zone name"><input className={inputCls} value={zoneName} onChange={(e) => setZoneName(e.target.value)} placeholder="e.g. HSR Layout core" /></Field>
+              <Field label="Priority"><input className={inputCls} type="number" min="0" value={zonePriority} onChange={(e) => setZonePriority(Number(e.target.value) || 0)} /></Field>
+              <div className="flex gap-2 self-end">
+                <button onClick={saveZone} disabled={busy || draft.length < 3}
+                  className="h-10 rounded-md bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-50">
+                  {busy ? 'Saving…' : editing ? 'Save changes' : 'Create zone'}
+                </button>
+                <button onClick={resetDraw} className="h-10 rounded-md border border-line px-4 text-sm font-medium">Cancel</button>
+              </div>
+              <p className="w-full text-xs text-muted">Click the map to add corners ({draft.length} placed). Press “Finish zone” inside the map, then name and save.</p>
+            </div>
+          )}
+        </div>
+
+        <Card>
+          <h2 className="text-sm font-semibold">Zones ({zones?.length ?? '…'})</h2>
+          {err && <div className="mt-2"><ErrorState message={err} /></div>}
+          {!err && zones && zones.length === 0 && (
+            <div className="mt-3"><EmptyState title="No zones yet" hint="Draw a polygon to define where this outlet delivers. Until a zone is active, radius/pincode rules apply." /></div>
+          )}
+          <ul className="mt-3 flex flex-col gap-2">
+            {(zones || []).map((z) => (
+              <li key={z.id} className="rounded-md border border-line p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold">{z.name}</p>
+                    <p className="text-xs text-muted">
+                      priority {z.priority} · updated {z.updatedAt ? new Date(z.updatedAt).toLocaleDateString() : '—'}
+                    </p>
+                  </div>
+                  <Badge tone={z.active ? 'green' : 'gray'}>{z.active ? 'Active' : 'Disabled'}</Badge>
+                </div>
+                {canManage && (
+                  <div className="mt-2 flex gap-2">
+                    <button onClick={() => startEdit(z)} disabled={drawing}
+                      className="text-xs font-medium text-brand hover:underline disabled:opacity-40">Edit</button>
+                    <button onClick={() => toggleZone(z)} disabled={drawing}
+                      className="text-xs font-medium text-ink-soft hover:underline disabled:opacity-40">
+                      {z.active ? 'Disable' : 'Enable'}
+                    </button>
+                    <ConfirmButton label="Delete" confirmLabel="Delete zone?" disabled={drawing}
+                      onConfirm={() => api(`/admin/stores/${storeId}/delivery-zones/${z.id}`, { method: 'DELETE' })
+                        .then(() => { toast('Zone deleted'); load(); })
+                        .catch((e) => toastError(e.message))}
+                      className="text-xs font-medium text-danger hover:underline" />
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </div>
+    </div>
+  );
+}

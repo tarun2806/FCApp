@@ -66,6 +66,20 @@ public class Store {
     @Column(name = "accepts_orders", nullable = false)
     private boolean acceptsOrders = false;
 
+    /** Admin-supplied reason while the outlet is offline (acceptsOrders=false). */
+    @Column(name = "offline_reason", length = 255)
+    private String offlineReason;
+
+    /** Optional expected reopening time while offline. */
+    @Column(name = "offline_until")
+    private Instant offlineUntil;
+
+    @Column(name = "operating_changed_by")
+    private Long operatingChangedBy;
+
+    @Column(name = "operating_changed_at")
+    private Instant operatingChangedAt;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -106,6 +120,14 @@ public class Store {
     public void setPhone(String v) { phone = v; }
     public boolean isAcceptsOrders() { return acceptsOrders; }
     public void setAcceptsOrders(boolean acceptsOrders) { this.acceptsOrders = acceptsOrders; }
+    public String getOfflineReason() { return offlineReason; }
+    public void setOfflineReason(String v) { offlineReason = v; }
+    public Instant getOfflineUntil() { return offlineUntil; }
+    public void setOfflineUntil(Instant v) { offlineUntil = v; }
+    public Long getOperatingChangedBy() { return operatingChangedBy; }
+    public void setOperatingChangedBy(Long v) { operatingChangedBy = v; }
+    public Instant getOperatingChangedAt() { return operatingChangedAt; }
+    public void setOperatingChangedAt(Instant v) { operatingChangedAt = v; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 

@@ -65,7 +65,7 @@ export default function ProductDetailPage() {
 
   const handleAdd = async () => {
     if (!variant) return;
-    const ok = await add(variant, quantity);
+    const ok = await add(variant, quantity, product?.id);
     if (ok) toast.info('Added to cart', { label: 'View cart', onClick: () => {} });
   };
 
@@ -110,7 +110,7 @@ export default function ProductDetailPage() {
       <div className="grid gap-8 md:grid-cols-2">
         <div className="overflow-hidden rounded-lg border border-line bg-white">
           {img ? <img src={img} alt={product.name} className="aspect-square w-full object-cover" onError={() => setImgFailed(true)} />
-            : <div className="flex aspect-square items-center justify-center bg-gradient-to-br from-brand-soft via-canvas to-brand-soft/60 text-8xl" aria-hidden>🥬</div>}
+            : <div className="flex aspect-square items-center justify-center bg-gradient-to-br from-brand-soft via-canvas to-brand-soft/60 text-8xl" aria-hidden>📦</div>}
         </div>
 
         <div className="flex flex-col gap-4">
@@ -186,7 +186,7 @@ export default function ProductDetailPage() {
               return (
                 <Link key={p.productId} to={`/p/${p.slug}?storeId=${storeId}`}
                   className="overflow-hidden rounded-md border border-line bg-white shadow-card hover:border-brand">
-                  <div className="flex aspect-square items-center justify-center bg-gradient-to-br from-brand-soft via-canvas to-brand-soft/60">{p.imageUrl ? <img src={assetUrl(p.imageUrl)} alt={p.name} className="h-full w-full object-cover" loading="lazy" decoding="async" /> : <span className="text-4xl" aria-hidden>🥬</span>}</div>
+                  <div className="flex aspect-square items-center justify-center bg-gradient-to-br from-brand-soft via-canvas to-brand-soft/60">{p.imageUrl ? <img src={assetUrl(p.imageUrl)} alt={p.name} className="h-full w-full object-cover" loading="lazy" decoding="async" /> : <span className="text-4xl" aria-hidden>📦</span>}</div>
                   <div className="p-2.5 sm:p-3">
                     <p className="line-clamp-2 text-sm font-semibold">{p.name}</p>
                     <p className="mt-1 font-tabular text-sm font-bold">{money(v?.unitPrice)}</p>

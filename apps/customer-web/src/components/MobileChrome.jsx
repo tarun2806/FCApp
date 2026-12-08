@@ -3,8 +3,9 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 
 import { useAuth } from '../lib/auth.jsx';
 import { useCart } from '../lib/cart.jsx';
+import { useLoginModal } from '../lib/loginModal.jsx';
+import { useLocationSheet } from '../lib/locationSheet.jsx';
 import { useBrand } from './Layout.jsx';
-import LocationSheet from './LocationSheet.jsx';
 import { useOutletProducts } from '../lib/products.js';
 import { APP_NAME } from '../constants/config.js';
 
@@ -28,8 +29,9 @@ function Icon({ d, size = 22 }) {
 }
 
 export function MobileHeader() {
-  const { location } = useAuth();
-  const [locOpen, setLocOpen] = useState(false);
+  const { location, isAuthed } = useAuth();
+  const { openLogin } = useLoginModal();
+  const { openLocation } = useLocationSheet();
   const { cart } = useCart();
   const brand = useBrand();
   const outletName = cart?.storeName || location?.outletName;
@@ -41,7 +43,7 @@ export function MobileHeader() {
           <span className="text-lg" aria-hidden>🌿</span>
           <span className="text-sm font-bold tracking-tight text-brand">{brand?.brandName || APP_NAME}</span>
         </Link>
-        <button type="button" onClick={() => setLocOpen(true)} className="ml-auto flex min-w-0 items-center gap-1 rounded-full border border-line px-2.5 py-1.5 text-left">
+        <button type="button" onClick={openLocation} className="ml-auto flex min-w-0 items-center gap-1 rounded-full border border-line px-2.5 py-1.5 text-left">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M12 21s-7-5.5-7-11a7 7 0 1 1 14 0c0 5.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
           <span className="min-w-0">
             <span className="block text-[9px] font-medium uppercase tracking-wide text-muted">Delivering to</span>
@@ -49,12 +51,17 @@ export function MobileHeader() {
           </span>
           <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden><path d="m6 9 6 6 6-6"/></svg>
         </button>
-        <Link to="/profile" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand" aria-label="Profile">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>
-        </Link>
+        {isAuthed ? (
+          <Link to="/profile" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand" aria-label="Profile">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>
+          </Link>
+        ) : (
+          <button type="button" onClick={openLogin} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand" aria-label="Sign in">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>
+          </button>
+        )}
       </div>
       <MobileSearchBar />
-      <LocationSheet open={locOpen} onClose={() => setLocOpen(false)} />
     </div>
   );
 }
@@ -119,7 +126,7 @@ export function MobileSearchBar() {
             products.map((p) => (
               <button key={p.productId} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => go(p.name)}
                 className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-brand-soft">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-brand-soft text-lg" aria-hidden>{p.imageUrl ? '' : '🥬'}</span>
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-brand-soft text-lg" aria-hidden>{p.imageUrl ? '' : '📦'}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">{p.name}</span>
                   <span className="block truncate text-xs text-muted">{p.categoryName || p.unitLabel || ''}</span>
@@ -147,6 +154,8 @@ export function MobileSearchBar() {
 
 export function MobileBottomNav() {
   const { itemCount } = useCart();
+  const { isAuthed } = useAuth();
+  const { openLogin } = useLoginModal();
   const loc = useLocation();
   if (NAV_HIDDEN.some((p) => loc.pathname.startsWith(p))) return null;
   return (
@@ -155,10 +164,9 @@ export function MobileBottomNav() {
         {NAV_ITEMS.map((item) => {
           const active = item.end ? loc.pathname === item.to : loc.pathname.startsWith(item.to);
           const badge = item.badge ? itemCount : 0;
-          return (
-            <NavLink key={item.to} to={item.to} end={item.end}
-              className={`relative flex flex-1 flex-col items-center gap-0.5 py-2 text-[10px] font-semibold ${active ? 'text-brand' : 'text-muted'}`}
-              aria-current={active ? 'page' : undefined}>
+          const className = `relative flex flex-1 flex-col items-center gap-0.5 py-2 text-[10px] font-semibold ${active ? 'text-brand' : 'text-muted'}`;
+          const inner = (
+            <>
               <span className="relative">
                 <Icon d={item.icon} />
                 {badge > 0 && (
@@ -166,6 +174,21 @@ export function MobileBottomNav() {
                 )}
               </span>
               {item.label}
+            </>
+          );
+          // Logged-out Profile opens the login popup instead of bouncing to /login.
+          if (item.to === '/profile' && !isAuthed) {
+            return (
+              <button key={item.to} type="button" onClick={openLogin} className={className}>
+                {inner}
+              </button>
+            );
+          }
+          return (
+            <NavLink key={item.to} to={item.to} end={item.end}
+              className={className}
+              aria-current={active ? 'page' : undefined}>
+              {inner}
             </NavLink>
           );
         })}

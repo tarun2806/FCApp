@@ -67,6 +67,24 @@ public class CartController {
         return cartService.removeItem(principal.userId(), variantId);
     }
 
+    /**
+     * Product-level cart item for variantless catalogue products (SHARED stock
+     * tracked at product scope, variantId NULL). Variant-bearing products must
+     * use the variant-keyed endpoints.
+     */
+    @PutMapping("/items/product/{productId}")
+    public CartDto addProductItem(@AuthenticationPrincipal AppUserPrincipal principal,
+                                  @PathVariable Long productId,
+                                  @Valid @RequestBody QuantityRequest req) {
+        return cartService.addProductItem(principal.userId(), productId, req.quantity());
+    }
+
+    @DeleteMapping("/items/product/{productId}")
+    public CartDto removeProductItem(@AuthenticationPrincipal AppUserPrincipal principal,
+                                     @PathVariable Long productId) {
+        return cartService.removeProductItem(principal.userId(), productId);
+    }
+
     @PostMapping("/validate")
     public CartValidationDto validate(@AuthenticationPrincipal AppUserPrincipal principal) {
         return cartService.validate(principal.userId());

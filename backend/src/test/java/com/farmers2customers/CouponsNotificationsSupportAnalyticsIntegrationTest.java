@@ -3,6 +3,7 @@ package com.farmers2customers;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -19,6 +20,7 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.testcontainers.junit.jupiter.Container;
@@ -414,6 +416,117 @@ class CouponsNotificationsSupportAnalyticsIntegrationTest {
         // cross-user ticket access → 404
         mvc.perform(get("/api/v1/support/tickets/" + ticketId).header(H, "Bearer " + other))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void support_chat_twoWay_unread_internalNotes_attachments_scoping() throws Exception {
+        JsonNode ctxNode = readyCart("+919700000208", new BigDecimal("50.00"), new BigDecimal("10"), 1);
+        String token = ctxNode.get("token").asText();
+        placeCod(ctxNode);
+        long orderId = orderIdOf(token);
+        long storeId = ctxNode.get("storeId").asLong();
+
+        // ticket inherits the order's outlet
+        MvcResult r = mvc.perform(post("/api/v1/support/tickets").header(H, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"category\":\"DAMAGED_PRODUCT\",\"subject\":\"Tomatoes crushed\","
+                                + "\"description\":\"Half the box was damaged\",\"orderId\":" + orderId + "}"))
+                .andExpect(status().isCreated()).andReturn();
+        JsonNode view = objectMapper.readTree(r.getResponse().getContentAsString());
+        long ticketId = view.get("ticket").get("id").asLong();
+        assertThat(view.get("ticket").get("storeId").asLong()).isEqualTo(storeId);
+        assertThat(view.get("history").get(0).get("toStatus").asText()).isEqualTo("OPEN");
+
+        String support = staffToken("SUPPORT_STAFF");
+
+        // staff queue shows the ticket with an unread customer message
+        MvcResult q = mvc.perform(get("/api/v1/admin/support/tickets?status=OPEN")
+                        .header(H, "Bearer " + support)).andExpect(status().isOk()).andReturn();
+        JsonNode item = findTicket(objectMapper.readTree(q.getResponse().getContentAsString()), ticketId);
+        assertThat(item.get("unreadCount").asLong()).isGreaterThanOrEqualTo(1);
+        assertThat(item.get("lastMessagePreview").asText()).contains("damaged");
+
+        // staff detail marks read + exposes history
+        mvc.perform(get("/api/v1/admin/support/tickets/" + ticketId).header(H, "Bearer " + support))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.history[0].toStatus").value("OPEN"));
+
+        // internal note: visible to staff, never to the customer
+        mvc.perform(post("/api/v1/admin/support/tickets/" + ticketId + "/notes")
+                        .header(H, "Bearer " + support).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"body\":\"SECRET-NOTE-123\"}"))
+                .andExpect(status().isCreated());
+        mvc.perform(get("/api/v1/support/tickets/" + ticketId).header(H, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.messages[*].body").value(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.hasItem(org.hamcrest.Matchers.containsString("SECRET-NOTE-123")))));
+        mvc.perform(get("/api/v1/admin/support/tickets/" + ticketId).header(H, "Bearer " + support))
+                .andExpect(jsonPath("$.messages[*].body").value(org.hamcrest.Matchers.hasItem("SECRET-NOTE-123")));
+
+        // staff reply with image attachment
+        byte[] png = new byte[]{(byte) 0x89, 'P', 'N', 'G', 1, 2, 3, 4};
+        mvc.perform(multipart("/api/v1/admin/support/tickets/" + ticketId + "/messages")
+                        .file(new MockMultipartFile("file", "proof.png", "image/png", png))
+                        .param("body", "We are checking the damage")
+                        .header(H, "Bearer " + support))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.attachmentUrl").isNotEmpty());
+
+        // invalid attachment type rejected
+        mvc.perform(multipart("/api/v1/admin/support/tickets/" + ticketId + "/messages")
+                        .file(new MockMultipartFile("file", "evil.txt", "text/plain", "x".getBytes()))
+                        .param("body", "bad file")
+                        .header(H, "Bearer " + support))
+                .andExpect(status().isBadRequest());
+
+        // customer polls incrementally and sees the staff reply
+        MvcResult poll = mvc.perform(get("/api/v1/support/tickets/" + ticketId + "/messages")
+                        .param("afterId", "0").header(H, "Bearer " + token))
+                .andExpect(status().isOk()).andReturn();
+        JsonNode msgs = objectMapper.readTree(poll.getResponse().getContentAsString());
+        assertThat(msgs.size()).isEqualTo(2); // description + staff reply (note excluded)
+        assertThat(msgs.get(1).get("attachmentUrl").asText()).contains("/uploads/");
+
+        // WAITING_FOR_CUSTOMER → customer reply moves back to IN_PROGRESS
+        mvc.perform(put("/api/v1/admin/support/tickets/" + ticketId).header(H, "Bearer " + support)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"WAITING_FOR_CUSTOMER\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/v1/support/tickets/" + ticketId + "/messages")
+                        .header(H, "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"body\":\"Any update?\"}"))
+                .andExpect(status().isCreated());
+        assertThat(ticketRepository.findById(ticketId).orElseThrow().getStatus()).isEqualTo("IN_PROGRESS");
+
+        // resolve → customer reopens via dedicated endpoint
+        mvc.perform(put("/api/v1/admin/support/tickets/" + ticketId).header(H, "Bearer " + support)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"RESOLVED\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/v1/support/tickets/" + ticketId + "/reopen")
+                        .header(H, "Bearer " + token).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ticket.status").value("OPEN"));
+
+        // outlet scoping: OUTLET_MANAGER of a different store cannot see the ticket
+        Store other = activeStore("G7-SCOPE-" + counter);
+        String mgr = staffTokenWithStores("OUTLET_MANAGER", java.util.List.of(other.getId()));
+        mvc.perform(get("/api/v1/admin/support/tickets/" + ticketId).header(H, "Bearer " + mgr))
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/api/v1/admin/support/tickets/" + ticketId + "/messages")
+                        .header(H, "Bearer " + mgr).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"body\":\"intrusion\"}"))
+                .andExpect(status().isNotFound());
+
+        // but an OUTLET_MANAGER of the ticket's store can
+        String mgrOk = staffTokenWithStores("OUTLET_MANAGER", java.util.List.of(storeId));
+        mvc.perform(get("/api/v1/admin/support/tickets/" + ticketId).header(H, "Bearer " + mgrOk))
+                .andExpect(status().isOk());
+    }
+
+    private JsonNode findTicket(JsonNode page, long id) {
+        for (JsonNode t : page.get("content")) {
+            if (t.get("id").asLong() == id) return t;
+        }
+        throw new AssertionError("ticket " + id + " not in queue");
     }
 
     // ---------- analytics ----------

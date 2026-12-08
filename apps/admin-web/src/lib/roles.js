@@ -16,6 +16,8 @@ export const NAV = [
   {
     group: 'Sales',
     items: [
+      { to: '/orders', label: 'Orders', roles: [...ALL, 'OUTLET_MANAGER', 'INVENTORY_STAFF', 'ORDER_STAFF', 'SUPPORT_STAFF'] },
+      { to: '/payments', label: 'Payments & refunds', roles: [...ALL, 'FINANCE_STAFF'] },
       { to: '/reports', label: 'Reports & analytics', roles: [...ALL, 'OUTLET_MANAGER', 'INVENTORY_STAFF', 'ORDER_STAFF', 'FINANCE_STAFF'] },
       { to: '/outlets/compare', label: 'Outlet comparison', roles: ALL },
     ],
@@ -36,22 +38,10 @@ export const NAV = [
     ],
   },
   {
-    group: 'Orders',
-    items: [
-      { to: '/orders', label: 'Order queue', roles: [...ALL, 'OUTLET_MANAGER', 'INVENTORY_STAFF', 'ORDER_STAFF', 'SUPPORT_STAFF'] },
-    ],
-  },
-  {
     group: 'Delivery',
     items: [
+      { to: '/delivery-areas', label: 'Delivery areas', roles: [...ALL, 'OUTLET_MANAGER'] },
       { to: '/delivery', label: 'Providers', roles: [...ALL, 'OUTLET_MANAGER'] },
-    ],
-  },
-  {
-    group: 'Payments',
-    items: [
-      { to: '/payments', label: 'Payments & refunds', roles: [...ALL, 'FINANCE_STAFF'] },
-      { to: '/coupons', label: 'Coupons', roles: ALL },
     ],
   },
   {
@@ -62,15 +52,16 @@ export const NAV = [
     ],
   },
   {
-    group: 'Team',
+    group: 'Marketing',
     items: [
-      { to: '/staff', label: 'Staff & permissions', roles: ALL },
-      { to: '/stores', label: 'Outlets', roles: 'staff' },
+      { to: '/coupons', label: 'Coupons', roles: ALL },
     ],
   },
   {
-    group: 'Insights',
+    group: 'Administration',
     items: [
+      { to: '/stores', label: 'Outlets', roles: 'staff' },
+      { to: '/staff', label: 'Staff & permissions', roles: ALL },
       { to: '/audit-logs', label: 'Audit logs', roles: [...ALL, 'OUTLET_MANAGER'] },
     ],
   },
@@ -92,6 +83,15 @@ export const ALL_OUTLET_ROLES = new Set(ALL);
 
 export function isAllOutlet(roles) {
   return (roles || []).some((r) => ALL_OUTLET_ROLES.has(r));
+}
+
+/**
+ * Single source of truth for the effective outlet scope:
+ * - all-outlet roles follow the global switcher (null = consolidated view)
+ * - outlet-scoped staff are pinned to their assigned outlet
+ */
+export function scopeStoreFor(roles, storeId, stores = []) {
+  return isAllOutlet(roles) ? storeId : (storeId ?? stores[0]?.id ?? null);
 }
 
 export function navFor(roles = []) {

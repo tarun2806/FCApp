@@ -69,7 +69,7 @@ export function availBadge(status) {
   return <Badge tone={AVAIL_TONE[s] || 'neutral'}>{AVAILABILITY_LABELS[s] || s}</Badge>;
 }
 
-export function ProductImage({ url, style, emoji = '🥬' }) {
+export function ProductImage({ url, style, emoji = '📦' }) {
   const src = assetUrl(url);
   if (!src) {
     return <View style={[styles.productImage, styles.productImageEmpty, style]}><Text style={{ fontSize: 40 }}>{emoji}</Text></View>;

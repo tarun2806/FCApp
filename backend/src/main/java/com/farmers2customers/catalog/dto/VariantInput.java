@@ -8,7 +8,7 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 public record VariantInput(
-        @NotBlank String sku,
+        String sku,
         @NotBlank String name,
         @Size(max = 30) String unit,
         @NotNull @Positive BigDecimal unitQuantity,

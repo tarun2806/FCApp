@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
-import { isAllOutlet } from '../lib/roles.js';
+import { isAllOutlet, scopeStoreFor } from '../lib/roles.js';
 import { useToast } from '../lib/toast.jsx';
 import { Card, Field, inputCls, PageHeader, Skeleton } from '../components/ui.jsx';
 
@@ -23,14 +23,14 @@ const BRAND_FIELDS = [
 ];
 
 export default function SettingsPage() {
-  const { user, stores, storeId } = useAuth();
+  const { user, stores, storeId, setStoreId } = useAuth();
   const { toast, error: toastError } = useToast();
   const isAdmin = isAllOutlet(user?.roles || []);
   const [tab, setTab] = useState(isAdmin ? 'global' : 'outlet');
   const [global, setGlobal] = useState(null);
   const [outlet, setOutlet] = useState(null);
   const [brand, setBrand] = useState(null);
-  const [scopeStore, setScopeStore] = useState(storeId);
+  const scopeStore = scopeStoreFor(user?.roles || [], storeId, stores);
   const [dirty, setDirty] = useState({});
 
   useEffect(() => {
@@ -105,8 +105,9 @@ export default function SettingsPage() {
       {tab === 'outlet' && (
         <Card className="max-w-xl p-5">
           <div className="mb-3">
-            <Field label="Outlet">
-              <select className={inputCls('!w-full sm:!w-64')} value={scopeStore ?? ''} onChange={(e) => setScopeStore(e.target.value ? Number(e.target.value) : null)}>
+            <Field label="Outlet" hint="Follows the outlet switcher at the top of the dashboard.">
+              <select className={inputCls('!w-full sm:!w-64')} value={storeId ?? ''}
+                onChange={(e) => setStoreId(e.target.value ? Number(e.target.value) : null)}>
                 <option value="">Select outlet…</option>
                 {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>

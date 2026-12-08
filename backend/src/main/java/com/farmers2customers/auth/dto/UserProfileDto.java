@@ -7,5 +7,6 @@ import java.util.Set;
  *  by GET/PATCH /users/me (api-contract §Auth, §users). */
 public record UserProfileDto(Long id, String userType, String fullName,
                              String phone, String email,
-                             Set<String> roles, List<Long> storeIds) {
+                             Set<String> roles, List<Long> storeIds,
+                             Boolean emailVerified) {
 }

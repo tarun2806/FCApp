@@ -7,7 +7,7 @@ import { APP_NAME } from '../constants/config.js';
 import { ConnectivityBanner } from './ConnectivityBanner.jsx';
 
 export function Layout() {
-  const { user, ready, isAuthed, stores, storeId, setStoreId, logout } = useAuth();
+  const { user, ready, isAuthed, bootFailed, recovering, retryBoot, stores, storeId, setStoreId, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
@@ -39,7 +39,30 @@ export function Layout() {
   }
 
   if (!isAuthed) {
-    return <Navigate to="/login" replace />;
+    if (bootFailed) {
+      return (
+        <div className="flex min-h-screen items-center justify-center bg-canvas p-4">
+          <div className="w-full max-w-sm rounded-md border border-line bg-white p-6 text-center shadow-card">
+            <h1 className="text-lg font-semibold">{APP_NAME} Admin</h1>
+            <p className="mt-2 text-sm text-muted">
+              Your session could not be restored — the server may be restarting or unreachable.
+              Your sign-in is usually still valid; try again in a moment.
+            </p>
+            <button onClick={retryBoot} disabled={recovering}
+              className="btn-primary mt-4 flex w-full items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-60">
+              {recovering && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />}
+              {recovering ? 'Restoring session…' : 'Retry'}
+            </button>
+            <button onClick={() => navigate(`/login?next=${encodeURIComponent(location.pathname + location.search)}`)}
+              className="mt-2 w-full text-sm text-muted hover:text-ink">
+              Sign in with a different account
+            </button>
+          </div>
+        </div>
+      );
+    }
+    const dest = location.pathname + location.search;
+    return <Navigate to={`/login?next=${encodeURIComponent(dest)}`} replace />;
   }
 
   const roles = user.roles || [];
@@ -47,7 +70,7 @@ export function Layout() {
   const nav = navFor(roles);
   const selectedStore = stores.find((s) => s.id === storeId) || null;
 
-  const needsOutlet = ['/inventory', '/availability', '/orders', '/reports', '/settings'].some(
+  const needsOutlet = ['/inventory', '/availability', '/orders', '/reports', '/settings', '/delivery-areas'].some(
     (p) => location.pathname.startsWith(p),
   );
 

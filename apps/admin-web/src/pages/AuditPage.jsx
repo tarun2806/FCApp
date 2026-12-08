@@ -6,8 +6,8 @@ import { formatDateTime } from '../lib/format.js';
 import { Badge, Card, EmptyState, ErrorState, Field, inputCls, PageHeader, Pagination, Skeleton, statusTone } from '../components/ui.jsx';
 
 export default function AuditPage() {
-  const { storeId } = useAuth();
-  const [filters, setFilters] = useState({ entityType: '', storeId: '', actorId: '' });
+  const { storeId, stores, setStoreId } = useAuth();
+  const [filters, setFilters] = useState({ entityType: '', actorId: '' });
   const [page, setPage] = useState({ number: 0, totalPages: 0 });
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState(null);
@@ -17,7 +17,7 @@ export default function AuditPage() {
     api('/admin/audit-logs', {
       params: {
         entityType: f.entityType || undefined,
-        storeId: f.storeId || undefined,
+        storeId: storeId || undefined,
         actorId: f.actorId || undefined,
         page: p, size: 25,
       },
@@ -25,11 +25,11 @@ export default function AuditPage() {
       setRows(res.content || []);
       setPage({ number: res.number ?? res.page?.number ?? p, totalPages: res.totalPages ?? res.page?.totalPages ?? 1 });
     }).catch((e) => setErr(e.message));
-  }, [filters]);
+  }, [filters, storeId]);
 
   useEffect(() => { load(0); }, [load]);
 
-  const apply = () => load(0, { ...filters, storeId: storeId || filters.storeId });
+  const apply = () => load(0, filters);
 
   return (
     <div>
@@ -38,8 +38,11 @@ export default function AuditPage() {
         <Field label="Entity type" className="w-44">
           <input className={inputCls()} placeholder="e.g. order" value={filters.entityType} onChange={(e) => setFilters({ ...filters, entityType: e.target.value })} />
         </Field>
-        <Field label="Store ID" className="w-28">
-          <input className={inputCls()} inputMode="numeric" value={filters.storeId} onChange={(e) => setFilters({ ...filters, storeId: e.target.value })} />
+        <Field label="Outlet" className="w-44">
+          <select className={inputCls()} value={storeId ?? ''} onChange={(e) => setStoreId(e.target.value ? Number(e.target.value) : null)}>
+            <option value="">All outlets</option>
+            {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
         </Field>
         <Field label="Actor ID" className="w-28">
           <input className={inputCls()} inputMode="numeric" value={filters.actorId} onChange={(e) => setFilters({ ...filters, actorId: e.target.value })} />

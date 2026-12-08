@@ -5,8 +5,8 @@ import { api } from '../lib/api.js';
 import { EmptyState, ErrorCard, Skeleton } from '../components/ui.jsx';
 
 const CATEGORY_EMOJI = {
-  fruits: '🍎', vegetables: '🥦', flowers: '🌸', sprouts: '🌱',
-  'masala-items': '🧂', 'masala': '🧂',
+  fruits: '🍎', vegetables: '🥦', 'leafy-vegetables': '🥬', flowers: '🌸', sprouts: '🌱',
+  'dairy-products': '🥛', 'masala-items': '🧂', 'masala': '🧂',
 };
 
 export default function CategoriesPage() {
@@ -42,20 +42,30 @@ export default function CategoriesPage() {
         <div className="mt-5"><EmptyState title="No categories yet" body="Categories will appear here once the catalogue is set up." /></div>
       )}
       {state === 'ready' && categories.length > 0 && (
-        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {categories.map((c) => (
-            <Link key={c.id} to={`/c/${c.slug}`}
-              className="flex flex-col items-center gap-2 rounded-md border border-line bg-white p-4 text-center shadow-card transition hover:border-brand">
-              {c.imageUrl ? (
-                <img src={c.imageUrl} alt={c.name} className="h-14 w-14 rounded-full object-cover" loading="lazy" />
-              ) : (
-                <span className="flex h-14 w-14 items-center justify-center rounded-full bg-brand-soft text-3xl" aria-hidden>
-                  {CATEGORY_EMOJI[c.slug] || '🥬'}
-                </span>
+            <div key={c.id} className="flex flex-col rounded-md border border-line bg-white p-4 shadow-card transition hover:border-brand">
+              <Link to={`/c/${c.slug}`} className="flex items-center gap-3">
+                {c.imageUrl ? (
+                  <img src={c.imageUrl} alt={c.name} className="h-12 w-12 rounded-full object-cover" loading="lazy" />
+                ) : (
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-soft text-2xl" aria-hidden>
+                    {CATEGORY_EMOJI[c.slug] || '🥬'}
+                  </span>
+                )}
+                <span className="text-sm font-semibold leading-tight">{c.name}</span>
+              </Link>
+              {c.children?.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-1.5 border-t border-line pt-3">
+                  {c.children.map((s) => (
+                    <Link key={s.id} to={`/c/${s.slug}`}
+                      className="rounded-full border border-line px-2.5 py-1 text-xs text-ink-soft hover:border-brand hover:text-brand">
+                      {s.name}
+                    </Link>
+                  ))}
+                </div>
               )}
-              <span className="text-sm font-semibold leading-tight">{c.name}</span>
-              {c.productCount != null && <span className="text-xs text-muted">{c.productCount} items</span>}
-            </Link>
+            </div>
           ))}
         </div>
       )}

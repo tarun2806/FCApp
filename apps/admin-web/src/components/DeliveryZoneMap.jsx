@@ -1,0 +1,139 @@
+import { useEffect, useRef } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+
+const BENGALURU = [12.9716, 77.5946];
+const PALETTE = ['#1b7a43', '#2563eb', '#b45309', '#7c3aed', '#dc2626', '#0891b2'];
+
+const dotIcon = L.divIcon({
+  className: 'f2c-draw-vertex',
+  html: '<span style="display:block;width:10px;height:10px;border-radius:50%;background:#1b7a43;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4)"></span>',
+  iconSize: [10, 10],
+  iconAnchor: [5, 5],
+});
+
+function zoneStyle(i, active) {
+  const color = PALETTE[i % PALETTE.length];
+  return {
+    color, weight: 2, fillColor: color, fillOpacity: active ? 0.18 : 0.05,
+    dashArray: active ? null : '6 4',
+  };
+}
+
+/**
+ * Leaflet map for admin delivery-zone management.
+ * - Renders each zone's GeoJSON polygon in a distinct color.
+ * - `drawing` mode: map clicks append vertices (shown as dots + live line);
+ *   the page calls finish via the exposed onFinishDraw button inside the map.
+ * - `draft` vertices render as a preview polygon while editing.
+ */
+export default function DeliveryZoneMap({ center, zones = [], draft = [], drawing = false,
+                                         onVertex, onFinishDraw, storeMarker = null }) {
+  const elRef = useRef(null);
+  const mapRef = useRef(null);
+  const layersRef = useRef({ zones: L.layerGroup(), draft: L.layerGroup(), store: L.layerGroup() });
+  const drawingRef = useRef(drawing);
+  const onVertexRef = useRef(onVertex);
+  const onFinishRef = useRef(onFinishDraw);
+  drawingRef.current = drawing;
+  onVertexRef.current = onVertex;
+  onFinishRef.current = onFinishDraw;
+
+  // init once
+  useEffect(() => {
+    if (mapRef.current || !elRef.current) return undefined;
+    const c = center || BENGALURU;
+    const map = L.map(elRef.current).setView(c, 13);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors',
+    }).addTo(map);
+    Object.values(layersRef.current).forEach((l) => l.addTo(map));
+    map.on('click', (e) => {
+      if (drawingRef.current) onVertexRef.current?.({ lat: e.latlng.lat, lng: e.latlng.lng });
+    });
+    mapRef.current = map;
+    return () => { map.remove(); mapRef.current = null; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // recenter when outlet changes
+  useEffect(() => {
+    if (!mapRef.current) return;
+    const c = center || BENGALURU;
+    mapRef.current.setView(c, 13);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [center?.[0], center?.[1]]);
+
+  // store marker
+  useEffect(() => {
+    const g = layersRef.current.store;
+    g.clearLayers();
+    if (storeMarker) {
+      L.marker(storeMarker, {
+        icon: L.divIcon({
+          className: 'f2c-store',
+          html: '<span style="display:block;width:14px;height:14px;border-radius:50%;background:#b45309;border:3px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,.4)"></span>',
+          iconSize: [14, 14], iconAnchor: [7, 7],
+        }),
+      }).addTo(g).bindTooltip('Outlet location');
+    }
+  }, [storeMarker?.[0], storeMarker?.[1]]);
+
+  // zone polygons
+  useEffect(() => {
+    const g = layersRef.current.zones;
+    g.clearLayers();
+    zones.forEach((z, i) => {
+      try {
+        const geo = typeof z.boundary === 'string' ? JSON.parse(z.boundary) : z.boundary;
+        const ring = geo?.coordinates?.[0];
+        if (!Array.isArray(ring)) return;
+        const latlngs = ring.map(([lng, lat]) => [lat, lng]);
+        const poly = L.polygon(latlngs, zoneStyle(i, z.active !== false)).addTo(g);
+        poly.bindTooltip(`${z.name}${z.active === false ? ' (disabled)' : ''}`);
+      } catch { /* skip malformed */ }
+    });
+    if (zones.length > 0 && mapRef.current) {
+      const all = g.getLayers().flatMap((p) => p.getLatLngs()[0] || []);
+      if (all.length) mapRef.current.fitBounds(L.latLngBounds(all).pad(0.15));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [zones]);
+
+  // draft vertices
+  useEffect(() => {
+    const g = layersRef.current.draft;
+    g.clearLayers();
+    draft.forEach((p) => L.marker([p.lat, p.lng], { icon: dotIcon, zIndexOffset: 1000 }).addTo(g));
+    if (draft.length >= 2) {
+      const line = L.polyline(draft.map((p) => [p.lat, p.lng]), { color: '#1b7a43', weight: 2, dashArray: '5 4' }).addTo(g);
+      if (draft.length >= 3) {
+        L.polygon(draft.map((p) => [p.lat, p.lng]), { color: '#1b7a43', weight: 2, fillOpacity: 0.15 }).addTo(g);
+      }
+      void line;
+    }
+  }, [draft]);
+
+  // finish-draw floating button
+  useEffect(() => {
+    if (!mapRef.current) return;
+    const map = mapRef.current;
+    let btn = null;
+    const render = () => {
+      const el = map.getContainer().querySelector('.f2c-finish-draw');
+      if (el) el.remove();
+      if (!drawing) return;
+      btn = L.DomUtil.create('button', 'f2c-finish-draw');
+      btn.type = 'button';
+      btn.textContent = `Finish zone (${draft.length} pts)`;
+      btn.style.cssText = 'position:absolute;z-index:1000;top:10px;left:50%;transform:translateX(-50%);background:#1b7a43;color:#fff;border:0;border-radius:8px;padding:8px 14px;font:600 13px system-ui;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.3)';
+      btn.onclick = (e) => { L.DomEvent.stop(e); onFinishRef.current?.(); };
+      map.getContainer().appendChild(btn);
+    };
+    render();
+    return () => { if (btn) btn.remove(); };
+  }, [drawing, draft.length]);
+
+  return <div ref={elRef} className="h-[420px] w-full overflow-hidden rounded-md border border-line" />;
+}

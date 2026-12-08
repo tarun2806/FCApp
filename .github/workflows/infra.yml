@@ -1,0 +1,25 @@
+name: infrastructure
+
+on:
+  push:
+    branches: [main]
+    paths: ["infrastructure/**", ".github/workflows/infra.yml"]
+  pull_request:
+    paths: ["infrastructure/**", ".github/workflows/infra.yml"]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infrastructure/terraform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.3"
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false
+      - run: terraform validate
+      # terraform plan requires AWS credentials — intentionally not run in CI.
+      # Run plan/apply locally or via a protected deploy workflow with OIDC.

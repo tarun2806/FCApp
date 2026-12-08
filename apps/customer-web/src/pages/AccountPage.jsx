@@ -25,11 +25,13 @@ function Card({ to, title, sub }) {
 }
 
 export default function AccountPage() {
-  const { user, isAuthed, ready, logout } = useAuth();
+  const { user, isAuthed, ready, logout, refreshUser } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
   const [form, setForm] = useState({ fullName: '', email: '', marketingConsent: false });
   const [busy, setBusy] = useState(false);
+  const [verifyBusy, setVerifyBusy] = useState(false);
+  const [verifySent, setVerifySent] = useState(false);
 
   useEffect(() => {
     if (user) setForm({
@@ -55,9 +57,21 @@ export default function AccountPage() {
         email: form.email.trim() || null,
         marketingConsent: form.marketingConsent,
       }});
+      await refreshUser();
+      setVerifySent(false);
       toast.toast('Profile updated');
     } catch (err) { toast.error(err.message); }
     finally { setBusy(false); }
+  };
+
+  const sendVerification = async () => {
+    setVerifyBusy(true);
+    try {
+      await api('/users/me/email/verification', { method: 'POST', body: {} });
+      setVerifySent(true);
+      toast.toast('Verification email sent — check your inbox');
+    } catch (err) { toast.error(err.message); }
+    finally { setVerifyBusy(false); }
   };
 
   const signOut = async () => {
@@ -83,9 +97,26 @@ export default function AccountPage() {
               <input className={inputCls} value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />
             </Field>
             <Field label="Email (optional)">
-              <input className={inputCls} type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+              <input className={inputCls} type="email" value={form.email} onChange={(e) => { setForm({ ...form, email: e.target.value }); setVerifySent(false); }} />
             </Field>
           </div>
+          {form.email.trim() && (
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+              {user?.emailVerified && form.email.trim().toLowerCase() === (user?.email || '').toLowerCase() ? (
+                <span className="rounded-full bg-green-50 px-2.5 py-1 font-medium text-green-700">Verified</span>
+              ) : verifySent ? (
+                <span className="text-muted">Verification email sent — check your inbox and spam folder.</span>
+              ) : (
+                <>
+                  <span className="text-muted">Unverified — needed for email order updates.</span>
+                  <button type="button" onClick={sendVerification} disabled={verifyBusy}
+                    className="font-medium text-brand hover:underline disabled:opacity-50">
+                    {verifyBusy ? 'Sending…' : 'Verify email'}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
           <label className="mt-4 flex cursor-pointer items-center gap-2 text-sm">
             <input type="checkbox" checked={form.marketingConsent} onChange={(e) => setForm({ ...form, marketingConsent: e.target.checked })} className="h-4 w-4 accent-[#1b7a43]" />
             Email me offers and new-product updates

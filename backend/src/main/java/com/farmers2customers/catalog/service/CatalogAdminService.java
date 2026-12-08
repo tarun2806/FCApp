@@ -1,5 +1,7 @@
 package com.farmers2customers.catalog.service;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -17,13 +19,17 @@ import com.farmers2customers.catalog.entity.ProductImage;
 import com.farmers2customers.catalog.entity.ProductVariant;
 import com.farmers2customers.catalog.entity.StoreInventory;
 import com.farmers2customers.catalog.entity.StoreProduct;
+import com.farmers2customers.catalog.entity.StoreProductPrice;
 import com.farmers2customers.catalog.repository.CategoryRepository;
 import com.farmers2customers.catalog.repository.ProductImageRepository;
 import com.farmers2customers.catalog.repository.ProductRepository;
 import com.farmers2customers.catalog.repository.ProductVariantRepository;
 import com.farmers2customers.catalog.repository.StoreInventoryRepository;
+import com.farmers2customers.catalog.repository.StoreProductPriceRepository;
 import com.farmers2customers.catalog.repository.StoreProductRepository;
 import com.farmers2customers.catalog.repository.TaxClassRepository;
+import com.farmers2customers.store.entity.Store;
+import com.farmers2customers.store.repository.StoreRepository;
 import com.farmers2customers.common.error.ApiException;
 import com.farmers2customers.common.error.ErrorCode;
 
@@ -40,12 +46,15 @@ public class CatalogAdminService {
     private final ImageStorageService imageStorage;
     private final StoreProductRepository storeProductRepository;
     private final StoreInventoryRepository storeInventoryRepository;
+    private final StoreProductPriceRepository priceRepository;
+    private final StoreRepository storeRepository;
 
     public CatalogAdminService(CategoryRepository categoryRepository, ProductRepository productRepository,
                                ProductVariantRepository variantRepository, ProductImageRepository imageRepository,
                                TaxClassRepository taxClassRepository, ImageStorageService imageStorage,
                                StoreProductRepository storeProductRepository,
-                               StoreInventoryRepository storeInventoryRepository) {
+                               StoreInventoryRepository storeInventoryRepository,
+                               StoreProductPriceRepository priceRepository, StoreRepository storeRepository) {
         this.categoryRepository = categoryRepository;
         this.productRepository = productRepository;
         this.variantRepository = variantRepository;
@@ -54,6 +63,8 @@ public class CatalogAdminService {
         this.imageStorage = imageStorage;
         this.storeProductRepository = storeProductRepository;
         this.storeInventoryRepository = storeInventoryRepository;
+        this.priceRepository = priceRepository;
+        this.storeRepository = storeRepository;
     }
 
     // ---------- categories ----------
@@ -138,14 +149,16 @@ public class CatalogAdminService {
 
     @Transactional
     public Product createProduct(ProductInput in) {
-        if (productRepository.existsBySku(in.sku())) {
+        String sku = (in.sku() == null || in.sku().isBlank())
+                ? generateSku(in.name()) : in.sku().trim().toUpperCase();
+        if (productRepository.existsBySku(sku)) {
             throw ApiException.conflict(ErrorCode.CONFLICT, "SKU already exists");
         }
         validateCategory(in.categoryId());
         if (in.taxClassId() != null && !taxClassRepository.existsById(in.taxClassId())) {
             throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR, "Tax class not found");
         }
-        Product p = Product.create(in.sku(), uniqueProductSlug(in.name()), in.name(),
+        Product p = Product.create(sku, uniqueProductSlug(in.name()), in.name(),
                 in.categoryId(), in.baseUnit());
         p.setTaxClassId(in.taxClassId());
         if (in.nameKn() != null) p.setNameKn(in.nameKn().isBlank() ? null : in.nameKn().trim());
@@ -163,11 +176,12 @@ public class CatalogAdminService {
         validateCategory(in.categoryId());
         p.setCategoryId(in.categoryId());
         p.setTaxClassId(in.taxClassId());
-        if (in.sku() != null && !in.sku().equals(p.getSku())) {
-            if (productRepository.existsBySku(in.sku())) {
+        if (in.sku() != null && !in.sku().isBlank() && !in.sku().equals(p.getSku())) {
+            String sku = in.sku().trim().toUpperCase();
+            if (productRepository.existsBySku(sku)) {
                 throw ApiException.conflict(ErrorCode.CONFLICT, "SKU already exists");
             }
-            p.setSku(in.sku());
+            p.setSku(sku);
         }
         p.setName(in.name());
         if (in.nameKn() != null) p.setNameKn(in.nameKn().isBlank() ? null : in.nameKn().trim());
@@ -198,16 +212,43 @@ public class CatalogAdminService {
         return slug;
     }
 
+    /** Auto SKU for manually created products: PRD-<slug>-<random>. */
+    private String generateSku(String name) {
+        String base = name == null ? "" : name.toLowerCase()
+                .replaceAll("[^a-z0-9]+", "-").replaceAll("^-+|-+$", "");
+        if (base.isEmpty()) base = "item";
+        if (base.length() > 20) base = base.substring(0, 20);
+        String sku;
+        do {
+            sku = "PRD-" + base.toUpperCase() + "-" + java.util.UUID.randomUUID().toString()
+                    .substring(0, 6).toUpperCase();
+        } while (productRepository.existsBySku(sku));
+        return sku;
+    }
+
+    /** Auto variant SKU: <productSku>-V<random>, guaranteed unique. */
+    private String generateVariantSku(Long productId, String name) {
+        String productSku = productRepository.findById(productId).map(Product::getSku).orElse("PRD");
+        String sku;
+        do {
+            sku = productSku + "-V" + java.util.UUID.randomUUID().toString()
+                    .substring(0, 6).toUpperCase();
+        } while (variantRepository.existsBySku(sku));
+        return sku.length() <= 100 ? sku : sku.substring(0, 100);
+    }
+
     // ---------- variants ----------
 
     @Transactional
     public ProductVariant createVariant(Long productId, VariantInput in) {
         Product p = productRepository.findById(productId)
                 .orElseThrow(() -> ApiException.notFound(ErrorCode.NOT_FOUND, "Product not found"));
-        if (variantRepository.existsBySku(in.sku())) {
+        String sku = (in.sku() == null || in.sku().isBlank())
+                ? generateVariantSku(productId, in.name()) : in.sku().trim().toUpperCase();
+        if (variantRepository.existsBySku(sku)) {
             throw ApiException.conflict(ErrorCode.CONFLICT, "Variant SKU already exists");
         }
-        ProductVariant v = ProductVariant.create(productId, in.name(), in.sku());
+        ProductVariant v = ProductVariant.create(productId, in.name(), sku);
         v.setUnit(in.unit());
         v.setUnitQuantity(in.unitQuantity());
         v.setBaseUnitQuantity(in.baseUnitQuantity());
@@ -248,11 +289,12 @@ public class CatalogAdminService {
         ProductVariant v = variantRepository.findById(variantId)
                 .filter(x -> x.getProductId().equals(productId))
                 .orElseThrow(() -> ApiException.notFound(ErrorCode.NOT_FOUND, "Variant not found"));
-        if (in.sku() != null && !in.sku().equals(v.getSku())) {
-            if (variantRepository.existsBySku(in.sku())) {
+        if (in.sku() != null && !in.sku().isBlank() && !in.sku().equals(v.getSku())) {
+            String sku = in.sku().trim().toUpperCase();
+            if (variantRepository.existsBySku(sku)) {
                 throw ApiException.conflict(ErrorCode.CONFLICT, "Variant SKU already exists");
             }
-            v.setSku(in.sku());
+            v.setSku(sku);
         }
         if (in.name() != null) v.setName(in.name());
         if (in.unit() != null) v.setUnit(in.unit());
@@ -271,6 +313,51 @@ public class CatalogAdminService {
                 .orElseThrow(() -> ApiException.notFound(ErrorCode.NOT_FOUND, "Variant not found"));
         v.setActive(false);
         variantRepository.save(v);
+    }
+
+    // ---------- price comparison ----------
+
+    /**
+     * Cross-outlet price view for one product: every currently-effective
+     * price row (product-level and per-variant) with cost, MRP, competitor
+     * reference, gross margin and last-update timestamp. Restricted to
+     * all-outlet roles at the controller.
+     */
+    public List<java.util.Map<String, Object>> priceComparison(Long productId) {
+        productRepository.findById(productId)
+                .orElseThrow(() -> ApiException.notFound(ErrorCode.NOT_FOUND, "Product not found"));
+        LocalDate today = LocalDate.now();
+        List<StoreProductPrice> rows = priceRepository.findByProductId(productId).stream()
+                .filter(p -> !p.getEffectiveFrom().isAfter(today)
+                        && (p.getEffectiveTo() == null || !p.getEffectiveTo().isBefore(today)))
+                .toList();
+        Map<Long, String> storeNames = storeRepository.findAll().stream()
+                .collect(Collectors.toMap(Store::getId, Store::getName, (a, b) -> a));
+        Map<Long, String> variantNames = variantRepository
+                .findByProductIdOrderBySortOrderAscIdAsc(productId).stream()
+                .collect(Collectors.toMap(ProductVariant::getId, ProductVariant::getName, (a, b) -> a));
+        return rows.stream().map(p -> {
+            java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("storeId", p.getStoreId());
+            m.put("storeName", storeNames.getOrDefault(p.getStoreId(), "Outlet " + p.getStoreId()));
+            m.put("variantId", p.getVariantId());
+            m.put("variantName", p.getVariantId() == null ? "(product)" : variantNames.getOrDefault(p.getVariantId(), "Variant " + p.getVariantId()));
+            m.put("sellingPrice", p.getPrice());
+            m.put("mrp", p.getCompareAt());
+            m.put("costPrice", p.getCostPrice());
+            m.put("competitorPrice", p.getCompetitorPrice());
+            m.put("provisional", p.isProvisional());
+            m.put("grossMarginPercent", marginPercent(p.getPrice(), p.getCostPrice()));
+            m.put("effectiveFrom", p.getEffectiveFrom().toString());
+            m.put("priceUpdatedAt", p.getUpdatedAt() == null ? null : p.getUpdatedAt().toString());
+            return m;
+        }).toList();
+    }
+
+    private static BigDecimal marginPercent(BigDecimal price, BigDecimal cost) {
+        if (price == null || cost == null || price.signum() == 0) return null;
+        return price.subtract(cost).multiply(BigDecimal.valueOf(100))
+                .divide(price, 2, java.math.RoundingMode.HALF_UP);
     }
 
     // ---------- images ----------

@@ -7,11 +7,12 @@ import { useAuth } from '../lib/auth';
 import { useCart } from '../lib/cart';
 import { COLORS, etaLabel, money } from '../lib/format';
 import { Badge, Card, Field, H1, Input, Muted, PrimaryButton } from '../components/ui';
+import MapPicker from '../components/MapPicker';
 
 export default function LocationScreen({ navigation }) {
   const { location, setLocation, isAuthed, user, setAddressId, onboarded, completeOnboarding } = useAuth();
   const { cart, refreshContext } = useCart();
-  const [tab, setTab] = useState('manual');
+  const [tab, setTab] = useState('map');
   const [locating, setLocating] = useState(false);
   const [discovering, setDiscovering] = useState(false);
   const [result, setResult] = useState(null);
@@ -89,7 +90,7 @@ export default function LocationScreen({ navigation }) {
         <Muted>We use this to show the right outlet, prices and delivery fee.</Muted>
 
         <View style={styles.tabs}>
-          {[['manual', 'Enter address'], ['gps', 'Use current location']].map(([k, label]) => (
+          {[['map', 'Pick on map'], ['gps', 'Current location'], ['manual', 'Enter address']].map(([k, label]) => (
             <Pressable key={k} onPress={() => setTab(k)} style={[styles.tab, tab === k && styles.tabActive]}>
               <Text style={[styles.tabText, tab === k && { color: '#fff' }]}>{label}</Text>
             </Pressable>
@@ -97,7 +98,10 @@ export default function LocationScreen({ navigation }) {
         </View>
 
         <Card style={{ marginTop: 12 }}>
-          {tab === 'gps' ? (
+          {tab === 'map' ? (
+            <MapPicker busy={discovering}
+              onConfirm={({ latitude, longitude }) => runDiscovery({ latitude, longitude })} />
+          ) : tab === 'gps' ? (
             <View style={{ gap: 10 }}>
               <Muted>We'll ask for location permission to find the nearest outlet. You can always enter your address instead.</Muted>
               <PrimaryButton title={locating || discovering ? 'Locating…' : 'Detect my location'} onPress={useGps} loading={locating || discovering} />

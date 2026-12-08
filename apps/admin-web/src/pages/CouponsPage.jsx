@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { api } from '../lib/api.js';
+import { useAuth } from '../lib/auth.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { money } from '../lib/format.js';
 import { Badge, Card, EmptyState, Field, inputCls, Modal, PageHeader, Pagination, Skeleton, statusTone } from '../components/ui.jsx';
@@ -12,6 +13,7 @@ const EMPTY = {
 
 export default function CouponsPage() {
   const { toast, error: toastError } = useToast();
+  const { stores } = useAuth();
   const [data, setData] = useState(null);
   const [page, setPage] = useState({ number: 0, totalPages: 0 });
   const [editing, setEditing] = useState(null);
@@ -86,6 +88,7 @@ export default function CouponsPage() {
                 <th className="px-4 py-2.5 font-medium text-right">Value</th>
                 <th className="px-4 py-2.5 font-medium text-right">Min order</th>
                 <th className="px-4 py-2.5 font-medium">Window</th>
+                <th className="px-4 py-2.5 font-medium">Applies to</th>
                 <th className="px-4 py-2.5 font-medium">Status</th>
                 <th className="px-4 py-2.5" />
               </tr>
@@ -102,6 +105,9 @@ export default function CouponsPage() {
                   <td className="px-4 py-2.5 text-right font-tabular">{c.minOrderValue ? money(c.minOrderValue) : '—'}</td>
                   <td className="px-4 py-2.5 text-xs text-ink-soft">
                     {c.startsAt ? new Date(c.startsAt).toLocaleDateString('en-IN') : '…'} → {c.endsAt ? new Date(c.endsAt).toLocaleDateString('en-IN') : 'open'}
+                  </td>
+                  <td className="px-4 py-2.5 text-xs text-ink-soft">
+                    {c.storeId ? (stores.find((s) => s.id === c.storeId)?.name || `Outlet ${c.storeId}`) : 'All outlets'}
                   </td>
                   <td className="px-4 py-2.5"><Badge tone={statusTone(c.active ? 'ACTIVE' : 'INACTIVE')}>{c.active ? 'Active' : 'Inactive'}</Badge></td>
                   <td className="px-4 py-2.5 text-right"><button className="btn-ghost !px-2 !py-1 text-xs" onClick={() => openEdit(c)}>Edit</button></td>
@@ -128,7 +134,12 @@ export default function CouponsPage() {
           </Field>
           <Field label="Max discount (₹)"><input type="number" step="0.01" min="0" className={inputCls()} value={form.maxDiscount} onChange={(e) => setForm({ ...form, maxDiscount: e.target.value })} /></Field>
           <Field label="Min order value (₹)"><input type="number" step="0.01" min="0" className={inputCls()} value={form.minOrderValue} onChange={(e) => setForm({ ...form, minOrderValue: e.target.value })} /></Field>
-          <Field label="Store ID (blank = all)"><input type="number" min="1" className={inputCls()} value={form.storeId} onChange={(e) => setForm({ ...form, storeId: e.target.value })} /></Field>
+          <Field label="Applies to" hint="Blank = all outlets">
+            <select className={inputCls()} value={form.storeId ?? ''} onChange={(e) => setForm({ ...form, storeId: e.target.value })}>
+              <option value="">All outlets</option>
+              {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </Field>
           <Field label="Usage limit"><input type="number" min="1" className={inputCls()} value={form.usageLimit} onChange={(e) => setForm({ ...form, usageLimit: e.target.value })} /></Field>
           <Field label="Per-user limit"><input type="number" min="1" className={inputCls()} value={form.perUserLimit} onChange={(e) => setForm({ ...form, perUserLimit: e.target.value })} /></Field>
           <Field label="Starts at"><input type="datetime-local" className={inputCls()} value={form.startsAt} onChange={(e) => setForm({ ...form, startsAt: e.target.value })} /></Field>

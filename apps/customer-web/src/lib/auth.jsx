@@ -7,6 +7,16 @@ const AuthContext = createContext(null);
 const LS_LOCATION = 'f2c.location';
 const LS_ADDRESS = 'f2c.addressId';
 
+/** Backend OTP contract is E.164 (+91[6-9]XXXXXXXXX). Accept the common
+ *  10-digit local input and normalize; pass anything else through so the
+ *  API returns its own validation error. */
+export function toE164Phone(dest) {
+  const d = (dest || '').trim();
+  if (/^\+91[6-9]\d{9}$/.test(d)) return d;
+  if (/^[6-9]\d{9}$/.test(d)) return `+91${d}`;
+  return d;
+}
+
 function loadLocation() {
   try { return JSON.parse(localStorage.getItem(LS_LOCATION) || 'null'); } catch { return null; }
 }
@@ -46,17 +56,25 @@ export function AuthProvider({ children }) {
 
   // channel: 'SMS' (default, phone) or 'EMAIL' (email)
   const loginWithOtp = useCallback(async (destination, code, channel = 'SMS') => {
-    const body = channel === 'EMAIL' ? { channel, email: destination, code }
-                                    : { channel, phone: destination, code };
+    const dest = channel === 'EMAIL' ? destination : toE164Phone(destination);
+    const body = channel === 'EMAIL' ? { channel, email: dest, code }
+                                    : { channel, phone: dest, code };
     const data = await api('/auth/otp/verify', { method: 'POST', body, auth: false });
     applySession(data);
     return data.user;
   }, [applySession]);
 
   const requestOtp = useCallback((destination, channel = 'SMS') => {
-    const body = channel === 'EMAIL' ? { channel, email: destination }
-                                     : { channel, phone: destination };
+    const dest = channel === 'EMAIL' ? destination : toE164Phone(destination);
+    const body = channel === 'EMAIL' ? { channel, email: dest }
+                                     : { channel, phone: dest };
     return api('/auth/otp/request', { method: 'POST', body, auth: false });
+  }, []);
+
+  const refreshUser = useCallback(async () => {
+    const data = await api('/users/me');
+    setUser(data);
+    return data;
   }, []);
 
   const logout = useCallback(async () => {
@@ -80,8 +98,8 @@ export function AuthProvider({ children }) {
   const value = useMemo(() => ({
     user, ready, isAuthed: !!user,
     location, setLocation, addressId, setAddressId,
-    requestOtp, loginWithOtp, logout,
-  }), [user, ready, location, addressId, requestOtp, loginWithOtp, logout, setLocation, setAddressId]);
+    requestOtp, loginWithOtp, logout, refreshUser,
+  }), [user, ready, location, addressId, requestOtp, loginWithOtp, logout, refreshUser, setLocation, setAddressId]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

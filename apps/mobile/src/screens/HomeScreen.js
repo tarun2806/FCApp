@@ -31,7 +31,8 @@ export default function HomeScreen() {
         api('/categories', { auth: false }).catch(() => ({ content: [] })),
         api(`/stores/${sid}/products`, { auth: false, params: { size: 20, sort: 'name', availability: 'IN_STOCK' } }),
       ]);
-      const catList = (cats.content || []).slice(0, 8);
+      // GET /categories returns a bare array (category tree), not a page.
+      const catList = (Array.isArray(cats) ? cats : (cats.content || [])).slice(0, 8);
       setCategories(catList);
       setProducts(prods.content || []);
       api('/banners', { auth: false }).then((r) => setBanners(Array.isArray(r) ? r : (r?.content || []))).catch(() => {});

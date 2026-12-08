@@ -1,7 +1,9 @@
 import { useSearchParams } from 'react-router-dom';
 
 import { useAddToCart, useOutletProducts } from '../lib/products.js';
-import { ProductGrid, ProductGridSkeleton, EmptyState, ErrorCard } from '../components/ui.jsx';
+import { ProductGrid, ProductGridSkeleton, EmptyState, ErrorCard, OutletStatusNotice } from '../components/ui.jsx';
+import { useStoreStatus } from '../lib/storeStatus.js';
+import { useAuth } from '../lib/auth.jsx';
 import { Link } from 'react-router-dom';
 
 const SORTS = [
@@ -20,6 +22,8 @@ export default function ProductsPage() {
     q: q || undefined, page, size: 24, sort, availability: availability || undefined,
   });
   const { add, adding } = useAddToCart();
+  const { location } = useAuth();
+  const outlet = useStoreStatus(storeId);
   const totalPages = Math.ceil((total || 0) / 24);
   const setParam = (key, value, fallback) => {
     const next = new URLSearchParams(params);
@@ -53,6 +57,7 @@ export default function ProductsPage() {
           </select>
         </div>
       </div>
+      <OutletStatusNotice store={outlet} showChangeLocation={!!location?.storeId && location.storeId === storeId} />
       {state === 'loading' && <ProductGridSkeleton count={12} />}
       {state === 'error' && <ErrorCard error={error} onRetry={retry} />}
       {state === 'ready' && products.length === 0 && (

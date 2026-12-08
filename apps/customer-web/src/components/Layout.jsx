@@ -7,6 +7,8 @@ import { MobileHeader, MobileBottomNav, MobileNavSpacer } from './MobileChrome.j
 import ProfileMenu from './ProfileMenu.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { useCart } from '../lib/cart.jsx';
+import { useLoginModal } from '../lib/loginModal.jsx';
+import { useLocationSheet } from '../lib/locationSheet.jsx';
 import { APP_NAME } from '../constants/config.js';
 
 export function useBrand() {
@@ -19,14 +21,34 @@ export function useBrand() {
 
 export function Header() {
   const { user, isAuthed, location, logout } = useAuth();
+  const { openLogin } = useLoginModal();
+  const { openLocation } = useLocationSheet();
   const { itemCount, cart } = useCart();
   const brand = useBrand();
   const navigate = useNavigate();
   const loc = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [search, setSearch] = useState('');
+  const [categories, setCategories] = useState([]);
+  const [catOpen, setCatOpen] = useState(false);
+  const [catMenuOpen, setCatMenuOpen] = useState(false);
 
-  useEffect(() => setMenuOpen(false), [loc.pathname]);
+  useEffect(() => { setMenuOpen(false); setCatOpen(false); setCatMenuOpen(false); }, [loc.pathname]);
+
+  useEffect(() => {
+    let cancelled = false;
+    api('/categories', { auth: false })
+      .then((r) => { if (!cancelled) setCategories(Array.isArray(r) ? r : (r.content || [])); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!catOpen) return;
+    const onKey = (e) => { if (e.key === 'Escape') setCatOpen(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [catOpen]);
 
   const outletName = cart?.storeName || location?.outletName;
 
@@ -47,10 +69,10 @@ export function Header() {
           <span className="min-w-0 truncate text-sm font-bold tracking-tight text-brand min-[400px]:text-base sm:text-lg">{brand?.brandName || APP_NAME}</span>
         </Link>
 
-        <Link to="/location" className="ml-2 hidden items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs font-medium hover:border-brand sm:flex">
+        <button type="button" onClick={openLocation} className="ml-2 hidden items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs font-medium hover:border-brand sm:flex">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 21s-7-5.5-7-11a7 7 0 1 1 14 0c0 5.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
           <span className="max-w-[140px] truncate">{outletName || location?.label || 'Set location'}</span>
-        </Link>
+        </button>
 
         <form onSubmit={submitSearch} className="mx-auto hidden w-full max-w-md md:block">
           <input
@@ -84,13 +106,34 @@ export function Header() {
           <div className="flex flex-col gap-1 text-sm font-medium">
             <Link to="/" className="rounded-md px-2 py-2 hover:bg-brand-soft">Home</Link>
             <Link to="/products" className="rounded-md px-2 py-2 hover:bg-brand-soft">All products</Link>
-            <Link to="/location" className="rounded-md px-2 py-2 hover:bg-brand-soft">
+            {categories.length > 0 && (
+              <div>
+                <button type="button" onClick={() => setCatMenuOpen(!catMenuOpen)}
+                  className="flex w-full items-center justify-between rounded-md px-2 py-2 hover:bg-brand-soft" aria-expanded={catMenuOpen}>
+                  Shop by category
+                  <span aria-hidden>{catMenuOpen ? '−' : '+'}</span>
+                </button>
+                {catMenuOpen && (
+                  <div className="ml-3 flex flex-col gap-0.5 border-l border-line pl-2">
+                    {categories.map((c) => (
+                      <div key={c.id}>
+                        <Link to={`/c/${c.slug}`} className="block rounded-md px-2 py-1.5 text-sm font-medium hover:bg-brand-soft">{c.name}</Link>
+                        {c.children?.map((s) => (
+                          <Link key={s.id} to={`/c/${s.slug}`} className="block rounded-md px-2 py-1.5 text-sm text-ink-soft hover:bg-brand-soft">{s.name}</Link>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            <button type="button" onClick={() => { setMenuOpen(false); openLocation(); }} className="rounded-md px-2 py-2 text-left hover:bg-brand-soft">
               {outletName || location?.label ? `Delivering to ${outletName || location?.label}` : 'Set delivery location'}
-            </Link>
+            </button>
             <Link to="/wishlist" className="rounded-md px-2 py-2 hover:bg-brand-soft">Wishlist</Link>
             <Link to="/orders" className="rounded-md px-2 py-2 hover:bg-brand-soft">Orders</Link>
             <Link to="/support" className="rounded-md px-2 py-2 hover:bg-brand-soft">Support</Link>
-            {!isAuthed && <Link to="/login" className="rounded-md px-2 py-2 hover:bg-brand-soft">Sign in</Link>}
+            {!isAuthed && <button onClick={() => { setMenuOpen(false); openLogin(); }} className="rounded-md px-2 py-2 text-left hover:bg-brand-soft">Sign in</button>}
             {isAuthed && <button onClick={logout} className="rounded-md px-2 py-2 text-left text-danger hover:bg-danger-soft">Sign out</button>}
           </div>
         </nav>
@@ -100,10 +143,47 @@ export function Header() {
         <div className="border-t border-brand-soft bg-brand-soft/60">
           <div className="mx-auto flex max-w-[1280px] items-center justify-between px-4 py-1.5 text-xs text-brand-dark">
             <span>Delivering from <strong>{outletName}</strong> outlet</span>
-            <Link to="/location" className="font-semibold underline">Change</Link>
+            <button type="button" onClick={openLocation} className="font-semibold underline">Change</button>
           </div>
         </div>
       )}
+
+      {/* Desktop category navigation */}
+      <div className="hidden border-t border-line bg-white md:block">
+        <div className="mx-auto flex max-w-[1280px] items-center gap-1 px-4">
+          {categories.length > 0 && (
+            <div className="relative" onMouseLeave={() => setCatOpen(false)}>
+              <button type="button" onClick={() => setCatOpen(!catOpen)} aria-expanded={catOpen} aria-haspopup="true"
+                className="flex items-center gap-1 px-3 py-2 text-sm font-medium text-ink-soft hover:text-brand">
+                Shop by category
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              {catOpen && (
+                <div className="absolute left-0 top-full z-50 mt-0 w-[560px] rounded-b-md border border-line bg-white p-4 shadow-lg">
+                  <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
+                    {categories.map((c) => (
+                      <div key={c.id}>
+                        <Link to={`/c/${c.slug}`} className="text-sm font-semibold text-brand hover:underline">{c.name}</Link>
+                        {c.children?.length > 0 && (
+                          <ul className="mt-1.5 flex flex-col gap-1">
+                            {c.children.map((s) => (
+                              <li key={s.id}>
+                                <Link to={`/c/${s.slug}`} className="text-xs text-ink-soft hover:text-brand">{s.name}</Link>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  <Link to="/categories" className="mt-3 inline-block border-t border-line pt-3 text-xs font-semibold text-brand hover:underline">View all categories</Link>
+                </div>
+              )}
+            </div>
+          )}
+          <Link to="/products" className="px-3 py-2 text-sm font-medium text-ink-soft hover:text-brand">All products</Link>
+        </div>
+      </div>
     </header>
   );
 }

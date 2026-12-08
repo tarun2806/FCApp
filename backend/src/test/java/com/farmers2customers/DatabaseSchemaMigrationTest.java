@@ -32,7 +32,7 @@ class DatabaseSchemaMigrationTest {
     @Test
     void flywayAppliedAllMigrations() {
         assertThat(count("SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1"))
-                .isEqualTo(24);
+                .isEqualTo(31);
     }
 
     @Test
@@ -66,7 +66,7 @@ class DatabaseSchemaMigrationTest {
     void referenceDataSeeded() {
         assertThat(count("SELECT COUNT(*) FROM roles")).isEqualTo(8);
         assertThat(count("SELECT COUNT(*) FROM stores")).isEqualTo(3);
-        assertThat(count("SELECT COUNT(*) FROM categories")).isEqualTo(5);
+        assertThat(count("SELECT COUNT(*) FROM categories")).isEqualTo(18);
         assertThat(count("SELECT COUNT(*) FROM delivery_providers WHERE is_active = 0")).isEqualTo(4);
         // Outlets stay non-serviceable until business data (coords/hours) is configured.
         // Only Mangammanapalya lacks coordinates at seed time.

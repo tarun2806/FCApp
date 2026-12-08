@@ -6,17 +6,28 @@ import { useAuth } from '../lib/auth.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { money, qty } from '../lib/format.js';
 import { Badge, Card, EmptyState, ErrorState, Field, inputCls, Modal, PageHeader, Pagination, Skeleton, statusTone } from '../components/ui.jsx';
+import OutletPicker from '../components/OutletPicker.jsx';
+
+function marginPct(price, cost) {
+  const p = Number(price); const c = Number(cost);
+  if (!p || p <= 0 || cost == null || isNaN(c)) return '—';
+  return `${(((p - c) / p) * 100).toFixed(1)}%`;
+}
 
 export default function AvailabilityPage() {
-  const { storeId, stores } = useAuth();
+  const { storeId, stores, setStoreId } = useAuth();
   const { toast, error: toastError } = useToast();
   const [q, setQ] = useState('');
   const [page, setPage] = useState({ number: 0, totalPages: 0 });
   const [data, setData] = useState(null);
   const [err, setErr] = useState(null);
   const [pricing, setPricing] = useState(null); // { product, variant }
-  const [priceForm, setPriceForm] = useState({ sellingPrice: '', mrp: '' });
+  const [priceForm, setPriceForm] = useState({ sellingPrice: '', mrp: '', costPrice: '', competitorPrice: '', provisional: false });
   const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [catalog, setCatalog] = useState(null);
+  const [catalogQ, setCatalogQ] = useState('');
+  const [catalogErr, setCatalogErr] = useState(null);
 
   function load(p = page.number) {
     if (!storeId) return;
@@ -44,9 +55,40 @@ export default function AvailabilityPage() {
     } catch (e) { toastError(e.message); }
   }
 
+  function openAdd() {
+    setAdding(true);
+    setCatalogQ('');
+    setCatalogErr(null);
+    searchCatalog('');
+  }
+
+  function searchCatalog(query) {
+    setCatalogErr(null);
+    api('/admin/products', { params: { q: query || undefined, page: 0, size: 20, sort: 'name,asc' } })
+      .then((res) => setCatalog(res.content || res || []))
+      .catch((e) => setCatalogErr(e.message));
+  }
+
+  async function offerProduct(productId) {
+    try {
+      await api(`/admin/stores/${storeId}/products/${productId}/availability`, {
+        method: 'PUT', body: { available: true },
+      });
+      toast('Product offered at outlet');
+      setAdding(false);
+      load();
+    } catch (e) { toastError(e.message); }
+  }
+
   function openPrice(p, v) {
     setPricing({ product: p, variant: v });
-    setPriceForm({ sellingPrice: v.unitPrice ?? '', mrp: v.mrp ?? '' });
+    setPriceForm({
+      sellingPrice: v.unitPrice ?? '',
+      mrp: v.mrp ?? '',
+      costPrice: v.costPrice ?? '',
+      competitorPrice: v.competitorPrice ?? '',
+      provisional: !!v.priceProvisional,
+    });
   }
 
   async function savePrice(e) {
@@ -61,6 +103,9 @@ export default function AvailabilityPage() {
         body: {
           sellingPrice: Number(priceForm.sellingPrice),
           mrp: priceForm.mrp === '' ? null : Number(priceForm.mrp),
+          costPrice: priceForm.costPrice === '' ? null : Number(priceForm.costPrice),
+          competitorPrice: priceForm.competitorPrice === '' ? null : Number(priceForm.competitorPrice),
+          provisional: !!priceForm.provisional,
         },
       });
       toast('Price updated');
@@ -70,7 +115,13 @@ export default function AvailabilityPage() {
   }
 
   if (!storeId) {
-    return <EmptyState title="Select an outlet" hint="Choose an outlet from the switcher above to manage its catalogue." />;
+    return (
+      <div>
+        <PageHeader title="Outlet availability" subtitle="Scope: All outlets — pick one to manage what it sells" />
+        <OutletPicker stores={stores} onPick={setStoreId}
+          hint="Product availability, outlet prices and stock are configured per outlet. Pick an outlet to manage its catalogue." />
+      </div>
+    );
   }
 
   return (
@@ -78,7 +129,12 @@ export default function AvailabilityPage() {
       <PageHeader
         title="Outlet availability"
         subtitle={stores.find((s) => s.id === storeId)?.name || `Outlet ${storeId}`}
-        actions={<input className={inputCls('!w-full sm:!w-56')} placeholder="Filter by name or SKU" value={q} onChange={(e) => setQ(e.target.value)} />}
+        actions={(
+          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+            <input className={inputCls('!w-full sm:!w-56')} placeholder="Filter by name or SKU" value={q} onChange={(e) => setQ(e.target.value)} />
+            <button type="button" className="btn-primary" onClick={openAdd}>Add product</button>
+          </div>
+        )}
       />
       {err ? <ErrorState message={err} onRetry={() => load()} /> : !data ? <Skeleton className="h-96" /> : filtered.length === 0 ? (
         <EmptyState title="No products offered" hint="Enable products from the catalogue to sell them at this outlet." />
@@ -108,6 +164,9 @@ export default function AvailabilityPage() {
                       <th className="py-1.5 pr-3 font-medium">Variant</th>
                       <th className="py-1.5 pr-3 font-medium text-right">Price</th>
                       <th className="py-1.5 pr-3 font-medium text-right">MRP</th>
+                      <th className="py-1.5 pr-3 font-medium text-right">Cost</th>
+                      <th className="py-1.5 pr-3 font-medium text-right">Competitor</th>
+                      <th className="py-1.5 pr-3 font-medium text-right">Margin</th>
                       <th className="py-1.5 pr-3 font-medium text-right">Available</th>
                       <th className="py-1.5 font-medium text-right">Status</th>
                     </tr>
@@ -116,14 +175,18 @@ export default function AvailabilityPage() {
                     {p.variants.map((v, i) => (
                       <tr key={v.variantId ?? `pv-${i}`} className="border-b border-line last:border-0">
                         <td className="py-1.5 pr-3">
-                          {v.variantName || v.variantSku}
+                          {v.name || v.sku || '—'}
                           <span className="ml-1 text-xs text-muted">{v.unit}</span>
                         </td>
                         <td className="py-1.5 pr-3 text-right font-tabular">
                           {v.unitPrice != null ? money(v.unitPrice) : '—'}
+                          {v.priceProvisional && <Badge tone="amber" >provisional</Badge>}
                           <button className="btn-ghost !px-1.5 !py-0.5 ml-1 text-xs" onClick={() => openPrice(p, v)}>edit</button>
                         </td>
                         <td className="py-1.5 pr-3 text-right font-tabular">{v.mrp != null ? money(v.mrp) : '—'}</td>
+                        <td className="py-1.5 pr-3 text-right font-tabular">{v.costPrice != null ? money(v.costPrice) : '—'}</td>
+                        <td className="py-1.5 pr-3 text-right font-tabular">{v.competitorPrice != null ? money(v.competitorPrice) : '—'}</td>
+                        <td className="py-1.5 pr-3 text-right font-tabular">{marginPct(v.unitPrice, v.costPrice)}</td>
                         <td className="py-1.5 pr-3 text-right font-tabular">{v.availableQty != null ? qty(v.availableQty) : '—'}</td>
                         <td className="py-1.5 text-right"><Badge tone={statusTone(v.availabilityStatus)}>{(v.availabilityStatus || '').replace(/_/g, ' ')}</Badge></td>
                       </tr>
@@ -138,10 +201,46 @@ export default function AvailabilityPage() {
         </div>
       )}
 
+      <Modal open={adding} onClose={() => setAdding(false)} title="Add product to this outlet">
+        <div className="space-y-3">
+          <form onSubmit={(e) => { e.preventDefault(); searchCatalog(catalogQ.trim()); }} className="flex gap-2">
+            <input className={inputCls('flex-1')} placeholder="Search catalogue by name or SKU" value={catalogQ} onChange={(e) => setCatalogQ(e.target.value)} />
+            <button type="submit" className="btn-secondary">Search</button>
+          </form>
+          {catalogErr ? <ErrorState message={catalogErr} /> : !catalog ? <Skeleton className="h-40" /> : catalog.length === 0 ? (
+            <EmptyState title="No catalogue products" hint="Create products under Products first." />
+          ) : (
+            <div className="max-h-80 space-y-2 overflow-y-auto">
+              {catalog.map((p) => {
+                const offered = (data || []).some((x) => x.productId === p.id);
+                return (
+                  <div key={p.id} className="flex items-center justify-between gap-3 rounded-md border border-line px-3 py-2 text-sm">
+                    <div className="min-w-0">
+                      <div className="truncate font-medium">{p.name}</div>
+                      <div className="font-mono text-xs text-muted">{p.sku}</div>
+                    </div>
+                    {offered ? <Badge tone="green">Offered</Badge> : (
+                      <button type="button" className="btn-secondary shrink-0" onClick={() => offerProduct(p.id)}>Offer</button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <p className="text-xs text-muted">Offering makes the product visible at this outlet. Set its price and stock afterwards.</p>
+        </div>
+      </Modal>
+
       <Modal open={!!pricing} onClose={() => setPricing(null)} title={`Price — ${pricing?.product?.name || ''} ${pricing?.variant?.variantName || ''}`}>
         <form onSubmit={savePrice} className="space-y-3">
           <Field label="Selling price (₹)"><input type="number" step="0.01" min="0" required className={inputCls()} value={priceForm.sellingPrice} onChange={(e) => setPriceForm({ ...priceForm, sellingPrice: e.target.value })} /></Field>
           <Field label="MRP (₹, optional)"><input type="number" step="0.01" min="0" className={inputCls()} value={priceForm.mrp} onChange={(e) => setPriceForm({ ...priceForm, mrp: e.target.value })} /></Field>
+          <Field label="Purchase cost (₹, optional)"><input type="number" step="0.01" min="0" className={inputCls()} value={priceForm.costPrice} onChange={(e) => setPriceForm({ ...priceForm, costPrice: e.target.value })} /></Field>
+          <Field label="Competitor reference price (₹, optional)"><input type="number" step="0.01" min="0" className={inputCls()} value={priceForm.competitorPrice} onChange={(e) => setPriceForm({ ...priceForm, competitorPrice: e.target.value })} /></Field>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={!!priceForm.provisional} onChange={(e) => setPriceForm({ ...priceForm, provisional: e.target.checked })} />
+            Provisional price — estimate pending business verification
+          </label>
           <p className="text-xs text-muted">Effective immediately; previous price rows are kept as history.</p>
           <div className="flex justify-end gap-2">
             <button type="button" className="btn-secondary" onClick={() => setPricing(null)}>Cancel</button>

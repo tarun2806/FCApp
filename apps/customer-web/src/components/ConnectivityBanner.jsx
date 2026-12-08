@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useConnectivity } from '../lib/connectivity.js';
 
 export function ConnectivityBanner() {
-  const { online, checking, lastOk, recheck } = useConnectivity();
+  const { online, checking, lastOk, cause, recheck } = useConnectivity();
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => { if (online) setDismissed(false); }, [online]);
@@ -16,7 +16,9 @@ export function ConnectivityBanner() {
         <span>
           {checking
             ? 'Checking connection…'
-            : 'You appear to be offline. Browsing may show saved data — checkout and changes need a connection.'}
+            : cause === 'browser'
+              ? 'You appear to be offline. Browsing may show saved data — checkout and changes need a connection.'
+              : 'Can\'t reach the server right now — the site may be restarting. Browsing may show saved data; checkout needs a connection.'}
           {lastOk && !checking && (
             <span className="ml-1 text-muted">Last synced {new Date(lastOk).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</span>
           )}

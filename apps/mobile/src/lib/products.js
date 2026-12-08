@@ -78,12 +78,12 @@ export function useAddToCart() {
   const { refresh, refreshContext, setQuantity } = useCart();
   const [adding, setAdding] = useState(null);
 
-  const add = useCallback(async (variant, qty = 1, onAdded) => {
+  const add = useCallback(async (variant, qty = 1, onAdded, productId = variant?.productId) => {
     if (!isAuthed) { Alert.alert('Sign in required', 'Please sign in to add items to your cart.'); return false; }
     setAdding(variant.variantId);
     try {
       await setQuantity(variant.variantId, qty, {
-        productId: variant.productId, name: variant.productName || variant.name,
+        productId, name: variant.productName || variant.name,
         unitPrice: variant.unitPrice ?? variant.price,
       });
       await refreshContext();

@@ -102,7 +102,7 @@ export default function ImportsPage() {
               <option value="UPDATE_EXISTING">Update existing SKUs</option>
             </select>
           </Field>
-          <Field label="Outlet scope (optional)">
+          <Field label="Stock outlet (optional)" hint="Defaults to your current outlet context; 'None' imports catalogue data only.">
             <select className={inputCls('!w-full sm:!w-56')} value={scopeStore ?? ''} onChange={(e) => setScopeStore(e.target.value ? Number(e.target.value) : null)}>
               <option value="">None (catalogue only)</option>
               {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}

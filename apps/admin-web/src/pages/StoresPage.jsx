@@ -12,12 +12,16 @@ const EMPTY = { code: '', name: '', addressLine: '', area: '', city: 'Bengaluru'
 export default function StoresPage() {
   const { user, stores } = useAuth();
   const { toast, error: toastError } = useToast();
-  const canManage = isAllOutlet(user?.roles || []);
+  const canManage = isAllOutlet(user?.roles || []) || (user?.roles || []).includes('OUTLET_MANAGER');
   const [list, setList] = useState(null);
   const [err, setErr] = useState(null);
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
+  const [opTarget, setOpTarget] = useState(null); // store being switched online/offline
+  const [opMode, setOpMode] = useState('OFFLINE');
+  const [opForm, setOpForm] = useState({ reason: '', reopenAt: '' });
+  const [opBusy, setOpBusy] = useState(false);
 
   const reload = () => api('/admin/stores').then(setList).catch((e) => setErr(e.message));
   useEffect(() => { reload(); }, []);
@@ -45,13 +49,43 @@ export default function StoresPage() {
     } catch (e2) { toastError(e2.message); } finally { setBusy(false); }
   }
 
+  function openOperating(s) {
+    const online = (s.operatingStatus || (s.acceptsOrders ? 'ONLINE' : 'OFFLINE')) === 'ONLINE';
+    setOpTarget(s);
+    setOpMode(online ? 'OFFLINE' : 'ONLINE');
+    setOpForm({ reason: '', reopenAt: '' });
+  }
+
+  async function saveOperating(e) {
+    e.preventDefault();
+    setOpBusy(true);
+    try {
+      const body = { acceptingOrders: opMode === 'ONLINE' };
+      if (opMode === 'OFFLINE') {
+        body.offlineReason = opForm.reason || null;
+        body.expectedReopenAt = opForm.reopenAt ? new Date(opForm.reopenAt).toISOString() : null;
+      }
+      await api(`/admin/stores/${opTarget.id}/status`, { method: 'PUT', body });
+      toast(opMode === 'ONLINE' ? `${opTarget.name} is now ONLINE` : `${opTarget.name} is now OFFLINE`);
+      setOpTarget(null);
+      reload();
+    } catch (e2) { toastError(e2.message); } finally { setOpBusy(false); }
+  }
+
   return (
     <div>
       <PageHeader
         title="Outlets"
-        subtitle={`${list ? list.length : '…'} outlet${list?.length === 1 ? '' : 's'}`}
+        subtitle={list ? `${list.length} outlet${list.length === 1 ? '' : 's'}` : '…'}
         actions={canManage && <button className="btn-primary" onClick={() => setCreating(true)}>New outlet</button>}
       />
+      {list && list.length > 0 && (
+        <div className="mb-4 flex flex-wrap gap-2 text-xs">
+          <Badge tone="green">{list.filter((s) => s.operatingStatus === 'ONLINE').length} online</Badge>
+          <Badge tone="amber">{list.filter((s) => s.operatingStatus === 'OFFLINE').length} offline</Badge>
+          <Badge tone="gray">{list.filter((s) => ['DRAFT', 'PAUSED', 'INACTIVE', 'CLOSED'].includes(s.status)).length} not operating</Badge>
+        </div>
+      )}
       {err ? <ErrorState message={err} onRetry={reload} /> : !list ? <Skeleton className="h-64" /> : list.length === 0 ? (
         <EmptyState title="No outlets" hint="Create your first outlet to start selling." />
       ) : (
@@ -64,7 +98,8 @@ export default function StoresPage() {
                 <th className="px-4 py-2.5 font-medium">Area</th>
                 <th className="px-4 py-2.5 font-medium">Pincode</th>
                 <th className="px-4 py-2.5 font-medium">Status</th>
-                <th className="px-4 py-2.5 font-medium">Accepting orders</th>
+                <th className="px-4 py-2.5 font-medium">Operating</th>
+                {canManage && <th className="px-4 py-2.5 font-medium text-right">Switch</th>}
               </tr>
             </thead>
             <tbody>
@@ -77,13 +112,66 @@ export default function StoresPage() {
                   <td className="px-4 py-2.5 text-ink-soft">{[s.area, s.city].filter(Boolean).join(', ')}</td>
                   <td className="px-4 py-2.5 font-tabular">{s.pincode || '—'}</td>
                   <td className="px-4 py-2.5"><Badge tone={statusTone(s.status)}>{s.status}</Badge></td>
-                  <td className="px-4 py-2.5">{s.acceptsOrders ? <Badge tone="green">Yes</Badge> : <Badge tone="amber">No</Badge>}</td>
+                  <td className="px-4 py-2.5">
+                    <Badge tone={s.operatingStatus === 'ONLINE' ? 'green' : s.operatingStatus === 'OFFLINE' ? 'amber' : 'gray'}>
+                      {s.operatingStatus || (s.acceptsOrders ? 'ONLINE' : 'OFFLINE')}
+                    </Badge>
+                  </td>
+                  {canManage && (
+                    <td className="px-4 py-2.5 text-right">
+                      {s.status === 'ACTIVE' ? (
+                        <button type="button"
+                          className={(s.operatingStatus || (s.acceptsOrders ? 'ONLINE' : 'OFFLINE')) === 'ONLINE' ? 'btn-secondary !px-3 !py-1 text-xs' : 'btn-primary !px-3 !py-1 text-xs'}
+                          onClick={() => openOperating(s)}>
+                          {(s.operatingStatus || (s.acceptsOrders ? 'ONLINE' : 'OFFLINE')) === 'ONLINE' ? 'Switch offline' : 'Switch online'}
+                        </button>
+                      ) : (
+                        <span className="text-xs text-muted">Not eligible</span>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
           </table>
         </Card>
       )}
+
+      {/* Operating status switch */}
+      <Modal open={!!opTarget} onClose={() => setOpTarget(null)}
+        title={opTarget ? `${opMode === 'ONLINE' ? 'Switch online' : 'Switch offline'} — ${opTarget.name}` : ''}>
+        <form onSubmit={saveOperating} className="flex flex-col gap-3">
+          {opMode === 'OFFLINE' ? (
+            <>
+              <p className="text-sm text-ink-soft">
+                Customers will <strong>not</strong> be able to place new orders through this outlet.
+                Existing orders, products, stock and delivery zones are unaffected.
+              </p>
+              <Field label="Reason (optional)">
+                <input className={inputCls()} value={opForm.reason}
+                  onChange={(e) => setOpForm({ ...opForm, reason: e.target.value })}
+                  placeholder="e.g. Renovation, stocktake" />
+              </Field>
+              <Field label="Expected reopening (optional)">
+                <input type="datetime-local" className={inputCls()} value={opForm.reopenAt}
+                  onChange={(e) => setOpForm({ ...opForm, reopenAt: e.target.value })} />
+              </Field>
+            </>
+          ) : (
+            <p className="text-sm text-ink-soft">
+              {opTarget?.status === 'ACTIVE'
+                ? 'This outlet will start accepting new customer orders immediately.'
+                : `Lifecycle status is ${opTarget?.status} — it must be ACTIVE before it can go online.`}
+            </p>
+          )}
+          <div className="flex justify-end gap-2 pt-1">
+            <button type="button" className="btn-secondary" onClick={() => setOpTarget(null)}>Cancel</button>
+            <button type="submit" className={opMode === 'ONLINE' ? 'btn-primary' : 'btn-secondary'} disabled={opBusy || (opMode === 'ONLINE' && opTarget?.status !== 'ACTIVE')}>
+              {opBusy ? 'Saving…' : opMode === 'ONLINE' ? 'Confirm online' : 'Confirm offline'}
+            </button>
+          </div>
+        </form>
+      </Modal>
 
       <Modal open={creating} onClose={() => setCreating(false)} title="New outlet" wide>
         <form onSubmit={create} className="grid grid-cols-1 gap-3 sm:grid-cols-2">

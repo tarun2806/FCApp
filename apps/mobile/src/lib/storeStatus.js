@@ -24,6 +24,11 @@ export function outletBlockedReason(store) {
       : store.status === 'CLOSED' ? 'This outlet is closed.'
       : 'This outlet is not currently operating.';
   }
-  if (store.acceptsOrders === false) return 'This outlet is not accepting orders right now.';
+  if (store.acceptsOrders === false) {
+    const back = store.expectedReopenAt
+      ? ` Expected back ${new Date(store.expectedReopenAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}.`
+      : '';
+    return `Store currently offline — this store is not accepting orders right now. Please check back soon.${back}`;
+  }
   return null;
 }

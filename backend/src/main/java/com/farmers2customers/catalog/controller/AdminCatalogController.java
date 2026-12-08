@@ -109,6 +109,13 @@ public class AdminCatalogController {
         return java.util.Map.of("product", p, "variants", variants, "images", images);
     }
 
+    /** Cross-outlet price comparison for one product (all-outlet roles only). */
+    @GetMapping("/products/{id}/price-comparison")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('ADMIN')")
+    public List<java.util.Map<String, Object>> priceComparison(@PathVariable Long id) {
+        return catalogAdmin.priceComparison(id);
+    }
+
     @PutMapping("/products/{id}")
     @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('ADMIN') or hasRole('OUTLET_MANAGER')")
     public Product updateProduct(@PathVariable Long id, @Valid @RequestBody ProductInput input) {

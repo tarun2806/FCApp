@@ -21,6 +21,8 @@ public interface StoreProductPriceRepository extends JpaRepository<StoreProductP
 
     List<StoreProductPrice> findByStoreIdAndProductId(Long storeId, Long productId);
 
+    List<StoreProductPrice> findByProductId(Long productId);
+
     /** All currently-effective price rows for an outlet, newest effective_from first. */
     @Query("select p from StoreProductPrice p where p.storeId = :storeId "
             + "and p.effectiveFrom <= :today and (p.effectiveTo is null or p.effectiveTo >= :today) "

@@ -88,13 +88,13 @@ test.describe('authentication — UI', () => {
     await expect(page.getByRole('button', { name: /send otp/i })).toBeVisible();
   });
 
-  test('login form rejects bare 10-digit phone (E.164 contract)', async ({ page }) => {
-    // Documents committed-baseline behaviour: the UI strips input to 10 digits
-    // while the API requires +91XXXXXXXXXX. The request must surface an error.
+  test('login form accepts 10-digit phone and advances to OTP step', async ({ page }) => {
+    // The UI collects a bare 10-digit number; auth.jsx normalizes it to the
+    // backend's E.164 contract (+91XXXXXXXXXX) before calling the API.
     await page.goto('/login');
     await page.getByPlaceholder('9876543210').fill('9900000123');
     await page.getByRole('button', { name: /send otp/i }).click();
-    await expect(page.getByText(/valid|error|could not/i).first()).toBeVisible({ timeout: 8000 });
+    await expect(page.getByLabel(/otp/i)).toBeVisible({ timeout: 8000 });
   });
 
   test('login → session persists across reload → logout', async ({ page }) => {

@@ -62,6 +62,10 @@ management:
       enabled: ${F2C_REDIS_HEALTH_ENABLED:false}
 
 f2c:
+  web:
+    # Public base URL of the customer-facing web app — used to build links in
+    # transactional emails (email verification, delivery feedback).
+    customer-url: ${F2C_CUSTOMER_WEB_URL:http://localhost:5173}
   security:
     jwt:
       issuer: f2c-api

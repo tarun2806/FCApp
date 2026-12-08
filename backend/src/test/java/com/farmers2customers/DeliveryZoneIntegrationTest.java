@@ -1,0 +1,378 @@
+package com.farmers2customers;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.mysql.MySQLContainer;
+
+import com.farmers2customers.auth.service.LoggingOtpSender;
+import com.farmers2customers.common.audit.AuditLogRepository;
+import com.farmers2customers.store.entity.StoreUser;
+import com.farmers2customers.store.repository.StoreUserRepository;
+import com.farmers2customers.user.service.UserAccountServiceImpl;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/** Delivery-zone polygons: admin CRUD, validation, and discovery coverage — disposable MySQL. */
+@SpringBootTest(properties = "f2c.security.rate-limit-enabled=false")
+@AutoConfigureMockMvc
+@Testcontainers
+class DeliveryZoneIntegrationTest {
+
+    @Container
+    @ServiceConnection
+    static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.0");
+
+    // Square around central Bengaluru: lng 77.60–77.62, lat 12.90–12.92.
+    private static final String ZONE_SQUARE =
+            "{\"type\":\"Polygon\",\"coordinates\":[[[77.60,12.90],[77.62,12.90],[77.62,12.92],"
+                    + "[77.60,12.92],[77.60,12.90]]]}";
+    // Second, disjoint square east of the first.
+    private static final String ZONE_EAST =
+            "{\"type\":\"Polygon\",\"coordinates\":[[[77.63,12.90],[77.65,12.90],[77.65,12.92],"
+                    + "[77.63,12.92],[77.63,12.90]]]}";
+
+    @Autowired private MockMvc mvc;
+    @Autowired private ObjectMapper objectMapper;
+    @Autowired private LoggingOtpSender otpSender;
+    @Autowired private UserAccountServiceImpl userAccountService;
+    @Autowired private PasswordEncoder passwordEncoder;
+    @Autowired private AuditLogRepository auditLogRepository;
+    @Autowired private StoreUserRepository storeUserRepository;
+
+    private static int counter = 0;
+    private static final String H = "Authorization";
+
+    private String customerToken(String phone) throws Exception {
+        mvc.perform(post("/api/v1/auth/otp/request").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"phone\":\"" + phone + "\"}")).andExpect(status().isOk());
+        String code = otpSender.lastCodeFor(phone);
+        MvcResult r = mvc.perform(post("/api/v1/auth/otp/verify").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"phone\":\"" + phone + "\",\"code\":\"" + code + "\"}"))
+                .andExpect(status().isOk()).andReturn();
+        return objectMapper.readTree(r.getResponse().getContentAsString()).get("accessToken").asText();
+    }
+
+    private String staffToken(String role) throws Exception {
+        String email = "dz" + (++counter) + "@test.local";
+        userAccountService.createStaffUser(email, passwordEncoder.encode("Passw0rd!"), "DZ " + counter, role);
+        return staffLogin(email);
+    }
+
+    private String staffLogin(String email) throws Exception {
+        MvcResult r = mvc.perform(post("/api/v1/auth/staff/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"" + email + "\",\"password\":\"Passw0rd!\"}"))
+                .andExpect(status().isOk()).andReturn();
+        return objectMapper.readTree(r.getResponse().getContentAsString()).get("accessToken").asText();
+    }
+
+    private String staffTokenWithStores(String role, java.util.List<Long> storeIds) throws Exception {
+        String email = "dzm" + (++counter) + "@test.local";
+        userAccountService.createStaffUser(email, passwordEncoder.encode("Passw0rd!"), "DZM " + counter, role);
+        var user = userAccountService.findByEmail(email).orElseThrow();
+        boolean first = true;
+        for (Long sid : storeIds) {
+            storeUserRepository.save(new StoreUser(sid, user.id(), first));
+            first = false;
+        }
+        return staffLogin(email);
+    }
+
+    private long createStore(String adminToken, String code, String extra) throws Exception {
+        String body = "{\"code\":\"" + code + "\",\"name\":\"" + code + " Outlet\",\"city\":\"Bengaluru\","
+                + "\"state\":\"Karnataka\",\"deliveryRadiusKm\":50.0" + (extra != null ? "," + extra : "") + "}";
+        MvcResult r = mvc.perform(post("/api/v1/admin/stores").header(H, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()).andReturn();
+        return objectMapper.readTree(r.getResponse().getContentAsString()).get("id").asLong();
+    }
+
+    private void activateStore(String adminToken, long storeId) throws Exception {
+        mvc.perform(put("/api/v1/admin/stores/" + storeId + "/status").header(H, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"ACTIVE\",\"acceptingOrders\":true}"))
+                .andExpect(status().isOk());
+    }
+
+    private long createZone(String token, long storeId, String name, String boundary) throws Exception {
+        String body = "{\"name\":\"" + name + "\",\"boundary\":" + objectMapper.writeValueAsString(boundary)
+                + ",\"active\":true,\"priority\":0}";
+        MvcResult r = mvc.perform(post("/api/v1/admin/stores/" + storeId + "/delivery-zones")
+                        .header(H, "Bearer " + token).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()).andReturn();
+        return objectMapper.readTree(r.getResponse().getContentAsString()).get("id").asLong();
+    }
+
+    private org.springframework.test.web.servlet.ResultActions discover(double lat, double lng) throws Exception {
+        return mvc.perform(post("/api/v1/store-discovery").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"latitude\":" + lat + ",\"longitude\":" + lng + "}"))
+                .andExpect(status().isOk());
+    }
+
+    /** Returns the discovery outlet entry for a specific store, or null. */
+    private JsonNode outletFor(long storeId, double lat, double lng) throws Exception {
+        MvcResult r = discover(lat, lng).andReturn();
+        JsonNode body = objectMapper.readTree(r.getResponse().getContentAsString());
+        for (JsonNode o : body.get("outlets")) {
+            if (o.get("storeId").asLong() == storeId) return o;
+        }
+        return null;
+    }
+
+    // ---------- CRUD + validation ----------
+
+    @Test
+    void zoneCrud_andCanonicalStorage() throws Exception {
+        String admin = staffToken("SUPER_ADMIN");
+        long storeId = createStore(admin, "Z1-" + counter, null);
+        String base = "/api/v1/admin/stores/" + storeId + "/delivery-zones";
+
+        mvc.perform(get(base).header(H, "Bearer " + admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+
+        long zoneId = createZone(admin, storeId, "Central", ZONE_SQUARE);
+
+        mvc.perform(get(base).header(H, "Bearer " + admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].name").value("Central"))
+                .andExpect(jsonPath("$[0].active").value(true))
+                .andExpect(jsonPath("$[0].boundary").value(org.hamcrest.Matchers.containsString("Polygon")));
+
+        // update name + boundary + priority
+        mvc.perform(put(base + "/" + zoneId).header(H, "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Central North\",\"boundary\":"
+                                + objectMapper.writeValueAsString(ZONE_EAST) + ",\"priority\":5}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Central North"))
+                .andExpect(jsonPath("$.priority").value(5));
+
+        // status toggle
+        mvc.perform(put(base + "/" + zoneId + "/status").header(H, "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(false));
+
+        // zone id belonging to another outlet -> 404
+        long other = createStore(admin, "Z2-" + counter, null);
+        mvc.perform(put("/api/v1/admin/stores/" + other + "/delivery-zones/" + zoneId)
+                        .header(H, "Bearer " + admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"x\",\"boundary\":" + objectMapper.writeValueAsString(ZONE_SQUARE) + "}"))
+                .andExpect(status().isNotFound());
+        mvc.perform(delete(base + "/" + zoneId).header(H, "Bearer " + admin))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void zoneValidation_rejectsMalformedBoundaries() throws Exception {
+        String admin = staffToken("SUPER_ADMIN");
+        long storeId = createStore(admin, "ZV-" + counter, null);
+        String base = "/api/v1/admin/stores/" + storeId + "/delivery-zones";
+
+        java.util.function.BiConsumer<String, Integer> expect = (boundary, code) -> {
+            try {
+                mvc.perform(post(base).header(H, "Bearer " + admin)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"bad\",\"boundary\":"
+                                        + objectMapper.writeValueAsString(boundary) + "}"))
+                        .andExpect(status().isBadRequest());
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        };
+
+        expect.accept("not json", 400);                                            // malformed JSON
+        expect.accept("{\"type\":\"Point\",\"coordinates\":[77.6,12.9]}", 400);      // wrong type
+        expect.accept("{\"type\":\"Polygon\",\"coordinates\":[[[77.6,12.9],[77.7,12.9],[77.7,12.95]]]}", 400); // unclosed
+        expect.accept("{\"type\":\"Polygon\",\"coordinates\":[[[77.6,12.9],[77.62,12.9],[77.62,12.92],[77.6,12.92],[77.6,12.9]],[[77.61,12.91],[77.615,12.91],[77.615,12.915],[77.61,12.915],[77.61,12.91]]]}", 400); // hole
+        expect.accept("{\"type\":\"Polygon\",\"coordinates\":[[[77.6,12.9],[77.7,12.9],[77.7,95],[77.6,12.9]]]}", 400); // lat out of range
+        expect.accept("{\"type\":\"Polygon\",\"coordinates\":[[[77.6,12.9],[77.62,12.92],[77.6,12.92],[77.62,12.9],[77.6,12.9]]]}", 400); // self-intersecting X
+        expect.accept("{\"type\":\"Polygon\",\"coordinates\":[[[77.6,12.9],[77.62,12.9],[77.6,12.9]]]}", 400); // too few positions
+    }
+
+    // ---------- authorization & isolation ----------
+
+    @Test
+    void zones_roles_andOutletIsolation() throws Exception {
+        String admin = staffToken("SUPER_ADMIN");
+        long s1 = createStore(admin, "ZI1-" + counter, null);
+        long s2 = createStore(admin, "ZI2-" + counter, null);
+
+        String customer = customerToken("+919700009002");
+        mvc.perform(get("/api/v1/admin/stores/" + s1 + "/delivery-zones")
+                        .header(H, "Bearer " + customer))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/admin/stores/" + s1 + "/delivery-zones")
+                        .header(H, "Bearer " + customer).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"x\",\"boundary\":" + objectMapper.writeValueAsString(ZONE_SQUARE) + "}"))
+                .andExpect(status().isForbidden());
+
+        // outlet manager scoped to s1: can read/write s1, denied on s2
+        String mgr = staffTokenWithStores("OUTLET_MANAGER", java.util.List.of(s1));
+        mvc.perform(get("/api/v1/admin/stores/" + s1 + "/delivery-zones").header(H, "Bearer " + mgr))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/admin/stores/" + s2 + "/delivery-zones").header(H, "Bearer " + mgr))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/admin/stores/" + s2 + "/delivery-zones")
+                        .header(H, "Bearer " + mgr).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"x\",\"boundary\":" + objectMapper.writeValueAsString(ZONE_SQUARE) + "}"))
+                .andExpect(status().isForbidden());
+
+        // order staff: read allowed within scope, mutations denied
+        String orderStaff = staffTokenWithStores("ORDER_STAFF", java.util.List.of(s1));
+        mvc.perform(get("/api/v1/admin/stores/" + s1 + "/delivery-zones").header(H, "Bearer " + orderStaff))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/v1/admin/stores/" + s1 + "/delivery-zones")
+                        .header(H, "Bearer " + orderStaff).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"x\",\"boundary\":" + objectMapper.writeValueAsString(ZONE_SQUARE) + "}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void zoneMutations_writeAuditEvents() throws Exception {
+        String admin = staffToken("BUSINESS_OWNER");
+        long storeId = createStore(admin, "ZA-" + counter, null);
+        long zoneId = createZone(admin, storeId, "Audited", ZONE_SQUARE);
+
+        mvc.perform(put("/api/v1/admin/stores/" + storeId + "/delivery-zones/" + zoneId + "/status")
+                        .header(H, "Bearer " + admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"active\":false}"))
+                .andExpect(status().isOk());
+        mvc.perform(delete("/api/v1/admin/stores/" + storeId + "/delivery-zones/" + zoneId)
+                        .header(H, "Bearer " + admin))
+                .andExpect(status().isNoContent());
+
+        boolean found = false;
+        for (int i = 0; i < 30 && !found; i++) {
+            Thread.sleep(250);
+            found = auditLogRepository.findAll().stream()
+                    .anyMatch(a -> "delivery_zone".equals(a.getEntityType())
+                            && a.getAction().startsWith("DELIVERY_ZONE_"));
+        }
+        assertThat(found).as("async audit rows for delivery-zone mutations").isTrue();
+    }
+
+    // ---------- discovery coverage ----------
+
+    @Test
+    void discovery_pointInsideZone_isServiceable() throws Exception {
+        String admin = staffToken("SUPER_ADMIN");
+        long storeId = createStore(admin, "ZD-" + counter, null);
+        activateStore(admin, storeId);
+        createZone(admin, storeId, "Core", ZONE_SQUARE);
+
+        // inside the polygon -> this outlet is serviceable with zone reason
+        // (seed outlets may also match — assert on our store's entry specifically)
+        JsonNode inside = outletFor(storeId, 12.91, 77.61);
+        assertThat(inside).as("outlet inside its zone").isNotNull();
+        assertThat(inside.get("reasons").toString())
+                .contains("delivery zone 'Core'");
+
+        // outside every zone -> this outlet not eligible even within its 50 km radius
+        assertThat(outletFor(storeId, 12.95, 77.70)).as("outlet outside its zones").isNull();
+    }
+
+    @Test
+    void discovery_zonesOverrideRadiusAndPincode() throws Exception {
+        String admin = staffToken("SUPER_ADMIN");
+        long storeId = createStore(admin, "ZO-" + counter, "\"pincode\":\"560777\"");
+        activateStore(admin, storeId);
+        createZone(admin, storeId, "Only Here", ZONE_SQUARE);
+
+        // a pincode-only request cannot be polygon-tested -> this outlet excluded
+        // (other outlets may legitimately match the pincode — assert per-store)
+        MvcResult pin = mvc.perform(post("/api/v1/store-discovery").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"pincode\":\"560777\"}"))
+                .andExpect(status().isOk()).andReturn();
+        JsonNode pinBody = objectMapper.readTree(pin.getResponse().getContentAsString());
+        boolean pinHasStore = false;
+        for (JsonNode o : pinBody.get("outlets")) {
+            if (o.get("storeId").asLong() == storeId) pinHasStore = true;
+        }
+        assertThat(pinHasStore).as("pincode-only request skips zoned outlet").isFalse();
+
+        // coords inside polygon -> serviceable via zone
+        assertThat(outletFor(storeId, 12.905, 77.605)).as("coords inside zone").isNotNull();
+
+        // coords inside polygon's bounding box but outside the ring
+        assertThat(outletFor(storeId, 12.91, 77.625)).as("coords outside ring").isNull();
+    }
+
+    @Test
+    void discovery_disabledZone_fallsBackToRadius() throws Exception {
+        String admin = staffToken("SUPER_ADMIN");
+        // store with coords + 50 km radius so radius path covers the point
+        long storeId = createStore(admin, "ZF-" + counter,
+                "\"latitude\":12.91,\"longitude\":77.61");
+        activateStore(admin, storeId);
+        long zoneId = createZone(admin, storeId, "Temp", ZONE_EAST);
+
+        // point inside east zone -> this outlet serviceable via zone
+        JsonNode viaZone = outletFor(storeId, 12.91, 77.64);
+        assertThat(viaZone).isNotNull();
+        assertThat(viaZone.get("reasons").toString()).contains("delivery zone 'Temp'");
+
+        // disable the only zone -> radius fallback takes over (50 km covers everything nearby)
+        mvc.perform(put("/api/v1/admin/stores/" + storeId + "/delivery-zones/" + zoneId + "/status")
+                        .header(H, "Bearer " + admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"active\":false}"))
+                .andExpect(status().isOk());
+        JsonNode viaRadius = outletFor(storeId, 12.95, 77.70);
+        assertThat(viaRadius).as("radius fallback after zone disabled").isNotNull();
+        assertThat(viaRadius.get("reasons").toString()).contains("delivery radius");
+    }
+
+    @Test
+    void discovery_multipleZonesAndOverlappingOutlets() throws Exception {
+        String admin = staffToken("SUPER_ADMIN");
+        long s1 = createStore(admin, "ZM1-" + counter, null);
+        long s2 = createStore(admin, "ZM2-" + counter, null);
+        activateStore(admin, s1);
+        activateStore(admin, s2);
+
+        // s1 has two zones covering the same point -> still one outlet entry
+        createZone(admin, s1, "North", ZONE_SQUARE);
+        createZone(admin, s1, "South", ZONE_SQUARE);
+        // s2's zone overlaps s1's -> both outlets eligible, deterministic order
+        createZone(admin, s2, "Overlap", ZONE_SQUARE);
+
+        // both overlapping outlets are eligible for the shared point
+        assertThat(outletFor(s1, 12.91, 77.61)).as("s1 in overlap").isNotNull();
+        assertThat(outletFor(s2, 12.91, 77.61)).as("s2 in overlap").isNotNull();
+        // s1's two zones produce a single outlet entry
+        MvcResult r = discover(12.91, 77.61).andReturn();
+        JsonNode body = objectMapper.readTree(r.getResponse().getContentAsString());
+        long s1Count = 0;
+        for (JsonNode o : body.get("outlets")) {
+            if (o.get("storeId").asLong() == s1) s1Count++;
+        }
+        assertThat(s1Count).as("one outlet entry despite two zones").isEqualTo(1);
+
+        // edit s2's zone away -> only s1 remains eligible at this point
+        MvcResult zones = mvc.perform(get("/api/v1/admin/stores/" + s2 + "/delivery-zones")
+                        .header(H, "Bearer " + admin)).andReturn();
+        JsonNode z = objectMapper.readTree(zones.getResponse().getContentAsString()).get(0);
+        mvc.perform(put("/api/v1/admin/stores/" + s2 + "/delivery-zones/" + z.get("id").asLong())
+                        .header(H, "Bearer " + admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Moved\",\"boundary\":" + objectMapper.writeValueAsString(ZONE_EAST) + "}"))
+                .andExpect(status().isOk());
+        assertThat(outletFor(s2, 12.91, 77.61)).as("s2 after zone moved").isNull();
+        assertThat(outletFor(s1, 12.91, 77.61)).as("s1 still eligible").isNotNull();
+    }
+}

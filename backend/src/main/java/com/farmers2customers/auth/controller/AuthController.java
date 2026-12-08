@@ -61,7 +61,9 @@ public class AuthController {
     public ResponseEntity<Map<String, Object>> requestOtp(@Valid @RequestBody OtpRequestDto dto,
                                                           HttpServletRequest request) {
         String channel = channel(dto.channel());
-        String destination = OtpService.CHANNEL_EMAIL.equals(channel) ? dto.email() : dto.phone();
+        // Customer sign-in is mobile-number OTP only; email is a profile
+        // field, never a login identity.
+        String destination = dto.phone();
         int expiresIn = otpService.requestOtp(channel, destination, clientIp(request), userAgent(request));
         // Always 200 — never reveal whether the destination is registered.
         return ResponseEntity.ok(Map.of("expiresInSeconds", expiresIn));
@@ -71,11 +73,9 @@ public class AuthController {
     public ResponseEntity<TokenResponse> verifyOtp(@Valid @RequestBody OtpVerifyDto dto,
                                                    HttpServletRequest request, HttpServletResponse response) {
         String channel = channel(dto.channel());
-        String destination = OtpService.CHANNEL_EMAIL.equals(channel) ? dto.email() : dto.phone();
+        String destination = dto.phone();
         otpService.verifyOtp(channel, destination, dto.code(), clientIp(request), userAgent(request));
-        var user = OtpService.CHANNEL_EMAIL.equals(channel)
-                ? userAccountService.findOrCreateCustomerByEmail(destination)
-                : userAccountService.findOrCreateCustomerByPhone(destination);
+        var user = userAccountService.findOrCreateCustomerByPhone(destination);
         TokenService.IssuedTokens tokens = tokenService.issuePair(user, userAgent(request), clientIp(request));
         setRefreshCookie(response, tokens.refreshToken());
         return ResponseEntity.ok(TokenResponse.of(tokens.accessToken(), tokens.refreshToken(),
@@ -138,18 +138,27 @@ public class AuthController {
                 + (securityProperties.isCookieSecure() ? "; Secure" : ""));
     }
 
-    /** Defaults to SMS so existing {phone}-only clients keep working unchanged. */
+    /**
+     * Customer OTP channel. Only SMS (mobile number) is accepted — email OTP
+     * login was removed; email remains an optional profile/communication
+     * field verified through a separate flow.
+     */
     private static String channel(String raw) {
         if (raw == null || raw.isBlank()) {
             return OtpService.CHANNEL_SMS;
         }
         String c = raw.trim().toUpperCase();
-        if (!OtpService.CHANNEL_SMS.equals(c) && !OtpService.CHANNEL_EMAIL.equals(c)) {
+        if (OtpService.CHANNEL_SMS.equals(c)) {
+            return c;
+        }
+        if (OtpService.CHANNEL_EMAIL.equals(c)) {
             throw com.farmers2customers.common.error.ApiException
                     .badRequest(com.farmers2customers.common.error.ErrorCode.VALIDATION_ERROR,
-                            "channel must be SMS or EMAIL");
+                            "Email sign-in is not supported. Sign in with your mobile number.");
         }
-        return c;
+        throw com.farmers2customers.common.error.ApiException
+                .badRequest(com.farmers2customers.common.error.ErrorCode.VALIDATION_ERROR,
+                        "channel must be SMS");
     }
 
     private String clientIp(HttpServletRequest request) {

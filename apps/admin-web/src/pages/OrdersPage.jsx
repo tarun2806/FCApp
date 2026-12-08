@@ -5,11 +5,12 @@ import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { formatDateTime, money, ORDER_STATUS_LABELS } from '../lib/format.js';
 import { Badge, Card, EmptyState, ErrorState, PageHeader, Pagination, Skeleton, statusTone } from '../components/ui.jsx';
+import OutletPicker from '../components/OutletPicker.jsx';
 
 const STATUSES = ['', 'PLACED', 'CONFIRMED', 'PICKING', 'PACKED', 'READY_FOR_DISPATCH', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED', 'FAILED'];
 
 export default function OrdersPage() {
-  const { storeId, stores } = useAuth();
+  const { storeId, stores, setStoreId } = useAuth();
   const [status, setStatus] = useState('');
   const [page, setPage] = useState({ number: 0, totalPages: 0 });
   const [rows, setRows] = useState(null);
@@ -29,7 +30,13 @@ export default function OrdersPage() {
   useEffect(() => { load(0); }, [load]);
 
   if (!storeId) {
-    return <EmptyState title="Select an outlet" hint={stores.length ? 'Choose an outlet from the switcher above to see its order queue.' : 'You don\'t have access to any outlets.'} />;
+    return (
+      <div>
+        <PageHeader title="Order queue" subtitle="Scope: All outlets — pick one to work its orders" />
+        <OutletPicker stores={stores} onPick={setStoreId}
+          hint="Orders are fulfilled per outlet. Pick an outlet to see its queue — the choice applies across the dashboard." />
+      </div>
+    );
   }
 
   return (

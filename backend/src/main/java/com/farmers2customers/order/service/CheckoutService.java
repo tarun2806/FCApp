@@ -434,6 +434,16 @@ public class CheckoutService {
             throw ApiException.conflict(ErrorCode.CONFLICT,
                     "Cart is not active (status: " + cart.getStatus() + ")");
         }
+        // Authoritative operating-status gate under a row lock: SELECT ... FOR
+        // UPDATE waits for any in-flight admin status change and holds the row
+        // until commit, so an OFFLINE transition cannot slip between the check
+        // and order creation. compute() repeats the check on the quote path.
+        Store lockedStore = storeRepository.findWithLockById(cart.getStoreId()).orElse(null);
+        if (lockedStore == null || lockedStore.getStatus() != Store.Status.ACTIVE
+                || !lockedStore.isAcceptsOrders()) {
+            throw ApiException.conflict(ErrorCode.CONFLICT,
+                    "Selected outlet is not accepting orders");
+        }
         QuoteComputation q = compute(userId, req.couponCode(), req.slotId());
         if (!q.issues().isEmpty()) {
             throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,

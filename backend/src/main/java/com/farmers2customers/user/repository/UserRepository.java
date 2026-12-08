@@ -1,5 +1,7 @@
 package com.farmers2customers.user.repository;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -17,6 +19,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
     boolean existsByEmailIgnoreCase(String email);
 
     boolean existsByRolesCode(String roleCode);
+
+    /** Staff directory: users holding any of the given role codes. */
+    List<User> findByRoles_CodeIn(Collection<String> roleCodes);
 
     @Query("select u from User u left join fetch u.roles where u.id = :id")
     Optional<User> findByIdWithRoles(@Param("id") Long id);

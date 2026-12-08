@@ -6,21 +6,23 @@ import { useToast } from '../lib/toast.jsx';
 import { Field, inputCls } from '../components/ui.jsx';
 import { ApiError } from '../lib/api.js';
 
+const INDIAN_MOBILE = /^[6-9]\d{9}$/;
+
 export default function LoginPage() {
   const { requestOtp, loginWithOtp, isAuthed } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [step, setStep] = useState('phone'); // phone | otp
-  const [channel, setChannel] = useState('SMS'); // SMS | EMAIL
   const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [expiresIn, setExpiresIn] = useState(null);
 
   const redirect = params.get('next') || '/';
+  const phoneE164 = `+91${phone}`;
+  const phoneValid = INDIAN_MOBILE.test(phone);
 
   // Already signed in — leave via effect, not during render (navigate()
   // in render triggers a React "Cannot update while rendering" warning).
@@ -34,11 +36,10 @@ export default function LoginPage() {
     e.preventDefault();
     setError(''); setBusy(true);
     try {
-      const dest = channel === 'EMAIL' ? email.trim() : phone.trim();
-      const res = await requestOtp(dest, channel);
+      const res = await requestOtp(phoneE164, 'SMS');
       setExpiresIn(res?.expiresInSeconds);
       setStep('otp');
-      toast.info(`OTP sent to ${dest}`);
+      toast.info(`OTP sent to +91 ${phone}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not send OTP. Try again.');
     } finally { setBusy(false); }
@@ -47,8 +48,7 @@ export default function LoginPage() {
   const resend = async () => {
     setError(''); setBusy(true);
     try {
-      const dest = channel === 'EMAIL' ? email.trim() : phone.trim();
-      const res = await requestOtp(dest, channel);
+      const res = await requestOtp(phoneE164, 'SMS');
       setExpiresIn(res?.expiresInSeconds);
       setCode('');
       toast.info('A new OTP was sent');
@@ -61,8 +61,7 @@ export default function LoginPage() {
     e.preventDefault();
     setError(''); setBusy(true);
     try {
-      const dest = channel === 'EMAIL' ? email.trim() : phone.trim();
-      await loginWithOtp(dest, code.trim(), channel);
+      await loginWithOtp(phoneE164, code.trim(), 'SMS');
       toast.toast('Signed in');
       navigate(redirect, { replace: true });
     } catch (err) {
@@ -76,33 +75,28 @@ export default function LoginPage() {
         <h1 className="text-2xl font-bold">{step === 'phone' ? 'Sign in to Farmers2Customers' : 'Enter OTP'}</h1>
         <p className="mt-1 text-sm text-ink-soft">
           {step === 'phone'
-            ? (channel === 'EMAIL' ? 'We will email you a one-time password.' : 'We will send a one-time password to your mobile.')
-            : `Sent to ${channel === 'EMAIL' ? email : phone}`}
+            ? "We'll send a one-time password to your mobile."
+            : `Sent to +91 ${phone}`}
         </p>
       </div>
 
       {step === 'phone' ? (
-        <form onSubmit={sendOtp} className="flex flex-col gap-4 rounded-lg border border-line bg-white p-6 shadow-card">
-          <div className="flex rounded-md border border-line p-1 text-sm">
-            {['SMS', 'EMAIL'].map((c) => (
-              <button key={c} type="button" onClick={() => { setChannel(c); setError(''); }}
-                className={`flex-1 rounded px-3 py-1.5 font-medium ${channel === c ? 'bg-brand text-white' : 'text-ink-soft'}`}>
-                {c === 'SMS' ? 'Mobile OTP' : 'Email OTP'}
-              </button>
-            ))}
-          </div>
-          {channel === 'SMS' ? (
-            <Field label="Mobile number" required error={error}>
-              <input className={inputCls} inputMode="tel" placeholder="9876543210" value={phone}
-                onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} required />
-            </Field>
-          ) : (
-            <Field label="Email address" required error={error}>
-              <input className={inputCls} type="email" placeholder="you@example.com" value={email}
-                onChange={(e) => setEmail(e.target.value)} required />
-            </Field>
+        <form onSubmit={sendOtp} className="flex flex-col gap-4 rounded-lg border border-line bg-white p-6 shadow-card" noValidate>
+          <Field label="Mobile number" required error={error}>
+            <div className="flex gap-2">
+              <span className="flex h-11 w-[7.5rem] shrink-0 items-center justify-center rounded-sm border border-line bg-canvas px-3 text-sm font-medium text-ink-soft">
+                +91
+              </span>
+              <input className={`${inputCls} rounded-lg`} inputMode="tel" autoComplete="tel-national"
+                placeholder="9876543210" value={phone}
+                onChange={(e) => { setPhone(e.target.value.replace(/\D/g, '').slice(0, 10)); setError(''); }}
+                required />
+            </div>
+          </Field>
+          {!phoneValid && phone.length > 0 && (
+            <p className="-mt-2 text-xs text-danger">Enter a valid 10-digit Indian mobile number.</p>
           )}
-          <button disabled={busy || (channel === 'SMS' ? phone.length !== 10 : !email.includes('@'))}
+          <button disabled={busy || !phoneValid}
             className="h-11 rounded-md bg-brand font-semibold text-white hover:bg-brand-dark disabled:opacity-50">
             {busy ? 'Sending…' : 'Send OTP'}
           </button>
@@ -110,10 +104,11 @@ export default function LoginPage() {
       ) : (
         <form onSubmit={verify} className="flex flex-col gap-4 rounded-lg border border-line bg-white p-6 shadow-card">
           <Field label="6-digit OTP" required hint={expiresIn ? `Valid for ${Math.floor(expiresIn / 60)} minutes` : undefined}>
-            <input className={`${inputCls} text-center text-2xl tracking-[0.5em]`} inputMode="numeric"
+            <input className={`${inputCls} rounded-lg text-center text-2xl tracking-[0.5em]`} inputMode="numeric"
               placeholder="••••••" value={code} maxLength={6}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} required autoFocus />
+              onChange={(e) => { setCode(e.target.value.replace(/\D/g, '')); setError(''); }} required autoFocus />
           </Field>
+          {error && <p className="-mt-2 text-xs text-danger">{error}</p>}
           <button disabled={busy || code.length !== 6} className="h-11 rounded-md bg-brand font-semibold text-white hover:bg-brand-dark disabled:opacity-50">
             {busy ? 'Verifying…' : 'Verify & sign in'}
           </button>
@@ -123,14 +118,14 @@ export default function LoginPage() {
               Resend OTP
             </button>
             <button type="button" onClick={() => { setStep('phone'); setError(''); setCode(''); }} className="text-sm text-brand hover:underline">
-              {channel === 'EMAIL' ? 'Change email' : 'Change number'}
+              Change number
             </button>
           </div>
         </form>
       )}
 
       <p className="text-center text-xs text-muted">
-        By continuing you agree to our terms. <Link to="/support" className="text-brand">Need help?</Link>
+        By continuing you agree to our <Link to="/terms" className="text-brand">terms</Link>. <Link to="/support" className="text-brand">Need help?</Link>
       </p>
     </div>
   );

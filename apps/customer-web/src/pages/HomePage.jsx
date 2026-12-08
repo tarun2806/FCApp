@@ -6,10 +6,11 @@ import { discoverStore, firstActiveStore } from '../lib/browseOutlet.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useCart } from '../lib/cart.jsx';
 import { useToast } from '../lib/toast.jsx';
-import { ProductGrid, ProductGridSkeleton, EmptyState, ErrorCard } from '../components/ui.jsx';
+import { ProductGrid, ProductGridSkeleton, EmptyState, ErrorCard, OutletStatusNotice } from '../components/ui.jsx';
 import BannerCarousel from '../components/BannerCarousel.jsx';
 import ProductRail from '../components/ProductRail.jsx';
 import { useBrand } from '../components/Layout.jsx';
+import { outletBlockedReason, useStoreStatus } from '../lib/storeStatus.js';
 
 const CATEGORY_EMOJI = {
   fruits: '🍎', vegetables: '🥦', flowers: '🌸', sprouts: '🌱',
@@ -30,6 +31,8 @@ export default function HomePage() {
   const [state, setState] = useState('loading'); // loading | ready | error | empty
   const [error, setError] = useState(null);
   const [adding, setAdding] = useState(null);
+  const outlet = useStoreStatus(storeId);
+  const outletBlocked = outletBlockedReason(outlet);
 
   // Resolve browsing outlet: saved location's store, else recommended discovery, else first active store.
   useEffect(() => {
@@ -65,12 +68,14 @@ export default function HomePage() {
           api(`/stores/${sid}/products`, { auth: false, params: { size: 20, sort: 'name' } }),
         ]);
         if (cancelled) return;
-        setCategories((cats.content || []).slice(0, 6));
+        // GET /categories returns a bare array (category tree), not a page.
+        const catList = Array.isArray(cats) ? cats : (cats.content || []);
+        setCategories(catList.slice(0, 6));
         const list = prods.content || [];
         setProducts(list);
         setState(list.length ? 'ready' : 'empty');
         // Category rails: top categories with their own product fetch.
-        const railCats = (cats.content || []).slice(0, 3);
+        const railCats = catList.slice(0, 3);
         const railData = await Promise.all(railCats.map(async (c) => {
           try {
             const r = await api(`/stores/${sid}/products`, { auth: false, params: { categoryId: c.id, size: 10, sort: 'name' } });
@@ -86,6 +91,7 @@ export default function HomePage() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleAdd = async (variant) => {
+    if (outletBlocked) { toast.error(outletBlocked); return; }
     if (!isAuthed) { toast.info('Please sign in to add items', { label: 'Sign in', onClick: () => {} }); return; }
     setAdding(variant.variantId);
     try {
@@ -112,12 +118,16 @@ export default function HomePage() {
         </Link>
       </section>
 
+      {/* Outlet operating status — browsing stays available, ordering does not */}
+      <OutletStatusNotice store={outlet} storeName={storeName}
+        showChangeLocation={!!location?.storeId && location.storeId === storeId} />
+
       {/* Categories */}
       {categories.length > 0 && (
         <section>
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-lg font-semibold">Shop by category</h2>
-            <Link to="/products" className="inline-flex items-center py-2 text-sm font-medium text-brand hover:underline">View all</Link>
+            <Link to="/categories" className="inline-flex items-center py-2 text-sm font-medium text-brand hover:underline">View all</Link>
           </div>
           <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-2">
             {categories.map((c) => (

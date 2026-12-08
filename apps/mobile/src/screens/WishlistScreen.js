@@ -58,7 +58,7 @@ export default function WishlistScreen() {
       renderItem={({ item }) => (
         <Card onPress={() => navigation.navigate('Product', { slug: item.productSlug })}>
           <View style={{ flexDirection: 'row', gap: 12 }}>
-            <View style={styles.thumb}><Text style={{ fontSize: 28 }}>🥬</Text></View>
+            <View style={styles.thumb}><Text style={{ fontSize: 28 }}>📦</Text></View>
             <View style={{ flex: 1 }}>
               <Text style={{ fontWeight: '700', color: COLORS.ink }} numberOfLines={2}>{item.productName}</Text>
               <Muted>{item.variantName || ''}</Muted>

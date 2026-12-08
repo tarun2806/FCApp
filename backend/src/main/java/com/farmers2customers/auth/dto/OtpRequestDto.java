@@ -4,9 +4,9 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 /**
- * OTP request. {@code channel} is SMS (default) or EMAIL. The destination is
- * {@code phone} for SMS or {@code email} for EMAIL; channel/destination
- * consistency is validated in OtpService.
+ * OTP request. Customer sign-in is SMS (mobile number) only — {@code channel}
+ * defaults to SMS and EMAIL is rejected by the controller. The destination is
+ * {@code phone}; channel/destination consistency is validated in OtpService.
  */
 public record OtpRequestDto(
         String channel,

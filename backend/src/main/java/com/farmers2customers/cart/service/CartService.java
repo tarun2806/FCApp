@@ -155,6 +155,60 @@ public class CartService {
         return toDto(cart);
     }
 
+    /**
+     * Product-scoped cart line for variantless products. Only SHARED-tracking
+     * products without active variants are sellable at product level —
+     * PER_VARIANT products must pick a variant first.
+     */
+    public CartDto addProductItem(Long userId, Long productId, BigDecimal qty) {
+        if (qty == null || qty.signum() < 0) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR, "quantity must be >= 0");
+        }
+        Product product = productRepository.findById(productId)
+                .filter(Product::isActive)
+                .orElseThrow(() -> ApiException.notFound(ErrorCode.NOT_FOUND, "Product not found"));
+        boolean hasVariants = variantRepository
+                .findByProductIdAndActiveTrueOrderBySortOrderAscIdAsc(productId).stream().findFirst().isPresent();
+        if (product.isTrackByVariant() || hasVariants) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
+                    "This product requires a variant selection");
+        }
+        Cart cart = getOrCreate(userId);
+        if (qty.signum() == 0) {
+            itemRepository.findByCartIdAndProductIdAndVariantIdIsNull(cart.getId(), productId)
+                    .ifPresent(itemRepository::delete);
+            return toDto(cart);
+        }
+        if (cart.getStoreId() == null) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
+                    "Delivery context not set — call PUT /cart/context first");
+        }
+        OutletCatalogService.VariantView view = outletCatalog.viewFor(cart.getStoreId(), productId, null);
+        if ("NOT_OFFERED".equals(view.status()) || "INACTIVE".equals(view.status())) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
+                    "Item is not available at the selected outlet");
+        }
+        if (view.availableQty() != null && qty.compareTo(view.availableQty()) > 0) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
+                    "Requested quantity exceeds available stock (" + view.availableQty() + ")");
+        }
+        CartItem item = itemRepository
+                .findByCartIdAndProductIdAndVariantIdIsNull(cart.getId(), productId)
+                .orElseGet(() -> CartItem.of(cart.getId(), productId, null, qty));
+        item.setQuantity(qty);
+        itemRepository.save(item);
+        return toDto(cart);
+    }
+
+    public CartDto removeProductItem(Long userId, Long productId) {
+        Cart cart = requireCartOrEmpty(userId);
+        if (cart != null) {
+            itemRepository.findByCartIdAndProductIdAndVariantIdIsNull(cart.getId(), productId)
+                    .ifPresent(itemRepository::delete);
+        }
+        return toDto(cart);
+    }
+
     public CartDto removeItem(Long userId, Long variantId) {
         Cart cart = requireCartOrEmpty(userId);
         if (cart != null) {

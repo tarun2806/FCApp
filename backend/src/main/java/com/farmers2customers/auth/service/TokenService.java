@@ -273,7 +273,7 @@ public class TokenService {
         return ApiException.unauthorized(ErrorCode.TOKEN_INVALID, "Invalid or expired refresh token");
     }
 
-    static String sha256Hex(String input) {
+    public static String sha256Hex(String input) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             return HexFormat.of().formatHex(digest.digest(input.getBytes(StandardCharsets.UTF_8)));

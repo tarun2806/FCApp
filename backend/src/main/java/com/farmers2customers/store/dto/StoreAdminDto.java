@@ -19,7 +19,17 @@ public record StoreAdminDto(
         BigDecimal longitude,
         String phone,
         boolean acceptsOrders,
+        String offlineReason,
+        Instant expectedReopenAt,
+        Instant operatingChangedAt,
+        Long operatingChangedBy,
         List<Long> staffIds,
         Instant createdAt,
         Instant updatedAt) {
+    /** Derived customer-facing operating state: ONLINE only when lifecycle is ACTIVE and acceptsOrders. */
+    @com.fasterxml.jackson.annotation.JsonProperty
+    public String operatingStatus() {
+        if (!"ACTIVE".equals(status)) return status;
+        return acceptsOrders ? "ONLINE" : "OFFLINE";
+    }
 }

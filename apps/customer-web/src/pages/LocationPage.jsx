@@ -6,6 +6,7 @@ import { useAuth } from '../lib/auth.jsx';
 import { useCart } from '../lib/cart.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { Field, inputCls, ErrorCard } from '../components/ui.jsx';
+import MapPicker from '../components/MapPicker.jsx';
 import { money, etaLabel } from '../lib/format.js';
 
 export default function LocationPage() {
@@ -13,13 +14,13 @@ export default function LocationPage() {
   const { cart, refreshContext } = useCart();
   const toast = useToast();
   const navigate = useNavigate();
-  const [tab, setTab] = useState('manual');
+  const [tab, setTab] = useState('map');
   const [locating, setLocating] = useState(false);
   const [discovering, setDiscovering] = useState(false);
   const [result, setResult] = useState(null);
   const [geoError, setGeoError] = useState('');
   const [error, setError] = useState(null);
-  const [form, setForm] = useState({ line1: '', area: '', city: 'Bengaluru', state: 'Karnataka', pincode: '', contactName: user?.fullName || '', contactPhone: user?.phone || '' });
+  const [form, setForm] = useState({ line1: '', line2: '', landmark: '', area: '', city: 'Bengaluru', state: 'Karnataka', pincode: '', contactName: user?.fullName || '', contactPhone: user?.phone || '' });
   const [manualAddressId, setManualAddressId] = useState(null);
 
   const runDiscovery = async (payload) => {
@@ -91,16 +92,23 @@ export default function LocationPage() {
       <p className="mt-1 text-sm text-ink-soft">We use this to show the right outlet, prices and delivery fee.</p>
 
       <div className="mt-5 flex gap-2">
-        {['gps', 'manual'].map((t) => (
+        {['map', 'gps', 'manual'].map((t) => (
           <button key={t} onClick={() => setTab(t)}
             className={`h-10 rounded-full px-4 text-sm font-medium ${tab === t ? 'bg-brand text-white' : 'border border-line bg-white text-ink-soft'}`}>
-            {t === 'gps' ? 'Use current location' : 'Enter address manually'}
+            {t === 'map' ? 'Pick on map' : t === 'gps' ? 'Use current location' : 'Enter address manually'}
           </button>
         ))}
       </div>
 
       <div className="mt-4 rounded-lg border border-line bg-white p-5 shadow-card">
-        {tab === 'gps' ? (
+        {tab === 'map' ? (
+          <MapPicker busy={discovering}
+            onConfirm={async ({ latitude, longitude, address }) => {
+              setResult(null);
+              await runDiscovery({ latitude, longitude });
+              if (address) setForm((f) => ({ ...f, line1: address.split(',')[0] || f.line1, area: address }));
+            }} />
+        ) : tab === 'gps' ? (
           <div className="flex flex-col items-start gap-3">
             <p className="text-sm text-ink-soft">We'll use your browser location to find the nearest outlet.</p>
             <button onClick={useGps} disabled={locating || discovering}
@@ -123,6 +131,7 @@ export default function LocationPage() {
               <div className="sm:col-span-2"><Field label="Contact phone" required hint="10-digit Indian mobile"><input className={inputCls} inputMode="tel" pattern="[6-9][0-9]{9}" title="10-digit Indian mobile starting 6-9" value={form.contactPhone} onChange={(e) => setForm({ ...form, contactPhone: e.target.value.replace(/\D/g, '').slice(0, 10) })} required /></Field></div>
             )}
             <div className="sm:col-span-2"><Field label="Address line" required><input className={inputCls} value={form.line1} onChange={(e) => setForm({ ...form, line1: e.target.value })} placeholder="House no, street" required /></Field></div>
+            <Field label="Landmark / delivery instructions"><input className={inputCls} value={form.landmark} onChange={(e) => setForm({ ...form, landmark: e.target.value })} placeholder="Near the blue gate…" /></Field>
             <Field label="Area / locality"><input className={inputCls} value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} /></Field>
             <Field label="State" required><input className={inputCls} value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} required /></Field>
             <Field label="Pincode" required><input className={inputCls} inputMode="numeric" pattern="[1-9][0-9]{5}" maxLength={6} title="6-digit pincode" value={form.pincode} onChange={(e) => setForm({ ...form, pincode: e.target.value.replace(/\D/g, '') })} required /></Field>
@@ -174,6 +183,19 @@ export default function LocationPage() {
                 </div>
               )}
             </>
+          ) : result.unavailableOutlets?.length > 0 ? (
+            <div>
+              <p className="font-semibold">Outlets serve your area, but none can take orders right now</p>
+              <p className="mt-1 text-sm text-ink-soft">They're temporarily unavailable — please check back soon.</p>
+              <ul className="mt-3 flex flex-col gap-1.5">
+                {result.unavailableOutlets.map((o) => (
+                  <li key={o.storeId} className="rounded-md border border-line bg-canvas/60 px-3 py-2 text-sm">
+                    <span className="font-medium">{o.name}</span>
+                    {o.area ? ` · ${o.area}` : ''} — <span className="text-ink-soft">{o.reason}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : (
             <div className="text-center">
               <p className="text-3xl">📍</p>

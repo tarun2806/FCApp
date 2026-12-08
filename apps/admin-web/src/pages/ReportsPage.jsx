@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
-import { isAllOutlet } from '../lib/roles.js';
+import { scopeStoreFor } from '../lib/roles.js';
 import { money, qty } from '../lib/format.js';
 import { Badge, Card, EmptyState, ErrorState, Field, inputCls, PageHeader, Skeleton, statusTone } from '../components/ui.jsx';
 
@@ -19,11 +19,11 @@ const REPORTS = [
 export default function ReportsPage() {
   const { user, stores, storeId } = useAuth();
   const roles = user?.roles || [];
-  const isAdmin = isAllOutlet(roles);
   const [report, setReport] = useState('sales');
   const [from, setFrom] = useState(isoDaysAgo(29));
   const [to, setTo] = useState(isoDaysAgo(0));
-  const [scopeStore, setScopeStore] = useState(isAdmin ? storeId : (storeId ?? stores[0]?.id ?? null));
+  const scopeStore = scopeStoreFor(roles, storeId, stores);
+  const scopeName = scopeStore ? (stores.find((s) => s.id === scopeStore)?.name || `Outlet ${scopeStore}`) : 'All outlets';
   const [data, setData] = useState(null);
   const [err, setErr] = useState(null);
 
@@ -44,7 +44,7 @@ export default function ReportsPage() {
 
   return (
     <div>
-      <PageHeader title="Reports & analytics" subtitle="Outlet-scoped unless you have all-outlet access" />
+      <PageHeader title="Reports & analytics" subtitle={`Scope: ${scopeName} — change it with the outlet switcher above`} />
       <Card className="mb-4 flex flex-wrap items-end gap-3 p-3">
         <div className="flex gap-1.5">
           {REPORTS.map((r) => (
@@ -54,14 +54,6 @@ export default function ReportsPage() {
             </button>
           ))}
         </div>
-        {isAdmin && (
-          <Field label="Outlet">
-            <select className={inputCls('!w-full sm:!w-48')} value={scopeStore ?? ''} onChange={(e) => setScopeStore(e.target.value ? Number(e.target.value) : null)}>
-              <option value="">All outlets</option>
-              {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-          </Field>
-        )}
         {report !== 'inventory' && (
           <>
             <Field label="From"><input type="date" className={inputCls('!w-auto')} value={from} onChange={(e) => setFrom(e.target.value)} /></Field>

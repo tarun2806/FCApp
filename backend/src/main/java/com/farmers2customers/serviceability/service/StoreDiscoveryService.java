@@ -14,9 +14,12 @@ import com.farmers2customers.serviceability.dto.StoreDiscoveryRequest;
 import com.farmers2customers.serviceability.dto.StoreDiscoveryResponse;
 import com.farmers2customers.serviceability.dto.StoreDiscoveryResponse.Location;
 import com.farmers2customers.serviceability.dto.StoreDiscoveryResponse.Outlet;
+import com.farmers2customers.store.entity.DeliveryZone;
 import com.farmers2customers.store.entity.Store;
 import com.farmers2customers.store.entity.StoreServiceArea;
 import com.farmers2customers.store.entity.StoreSetting;
+import com.farmers2customers.store.geo.PolygonGeometry;
+import com.farmers2customers.store.repository.DeliveryZoneRepository;
 import com.farmers2customers.store.repository.StoreRepository;
 import com.farmers2customers.store.repository.StoreServiceAreaRepository;
 import com.farmers2customers.store.repository.StoreSettingRepository;
@@ -39,17 +42,20 @@ public class StoreDiscoveryService {
 
     private final StoreRepository storeRepository;
     private final StoreServiceAreaRepository serviceAreaRepository;
+    private final DeliveryZoneRepository deliveryZoneRepository;
     private final StoreSettingRepository settingRepository;
     private final StoreManagementService storeManagementService;
     private final AddressService addressService;
 
     public StoreDiscoveryService(StoreRepository storeRepository,
                                  StoreServiceAreaRepository serviceAreaRepository,
+                                 DeliveryZoneRepository deliveryZoneRepository,
                                  StoreSettingRepository settingRepository,
                                  StoreManagementService storeManagementService,
                                  AddressService addressService) {
         this.storeRepository = storeRepository;
         this.serviceAreaRepository = serviceAreaRepository;
+        this.deliveryZoneRepository = deliveryZoneRepository;
         this.settingRepository = settingRepository;
         this.storeManagementService = storeManagementService;
         this.addressService = addressService;
@@ -65,12 +71,17 @@ public class StoreDiscoveryService {
         List<Outlet> outlets = new ArrayList<>();
         List<StoreDiscoveryResponse.UnavailableOutlet> unavailable = new ArrayList<>();
         for (Store s : storeRepository.findAllByOrderByNameAsc()) {
-            if (s.getStatus() != Store.Status.ACTIVE || !s.isAcceptsOrders()) {
+            // Coverage is evaluated for every outlet first: unavailableOutlets
+            // must only list outlets that actually serve this location, so a
+            // customer can tell "no outlet here" apart from "outlet offline".
+            Coverage cov = coverage(s, loc);
+            if (cov == null) {
+                continue;
+            }
+            String blocked = blockedReason(s);
+            if (blocked != null) {
                 unavailable.add(new StoreDiscoveryResponse.UnavailableOutlet(s.getId(), s.getCode(),
-                        s.getName(), s.getArea(),
-                        s.getStatus() != Store.Status.ACTIVE
-                                ? "Outlet is " + s.getStatus().name().toLowerCase()
-                                : "Outlet is not accepting orders"));
+                        s.getName(), s.getArea(), blocked));
                 continue;
             }
             Boolean openNow = storeManagementService.openNow(s.getId());
@@ -79,40 +90,14 @@ public class StoreDiscoveryService {
                         s.getName(), s.getArea(), "Outlet is currently closed"));
                 continue; // explicitly closed now — not eligible
             }
-            BigDecimal distance = null;
-            BigDecimal radius = radiusFor(s.getId());
-            boolean coordMatch = false;
-            if (loc.lat != null && loc.lng != null && s.getLatitude() != null && s.getLongitude() != null) {
-                distance = BigDecimal.valueOf(StoreManagementService.haversineKm(
-                        loc.lat, loc.lng, s.getLatitude(), s.getLongitude()));
-                coordMatch = radius != null
-                        ? distance.compareTo(radius) <= 0
-                        : true; // no radius configured: coordinate match only
-            }
-            // Pincode service areas are a fallback/exception path: consulted
-            // whenever coordinates did not already qualify the outlet.
-            boolean pincodeMatched = false;
-            if (!coordMatch && loc.pincode != null) {
-                pincodeMatched = serviceAreaRepository.findByStoreIdAndActiveTrue(s.getId()).stream()
-                        .anyMatch(a -> a.getPincode() != null && loc.pincode.equals(a.getPincode().trim()));
-            }
-            if (!coordMatch && !pincodeMatched) {
-                continue;
-            }
 
-            List<String> reasons = new ArrayList<>();
-            if (coordMatch && distance != null) {
-                reasons.add("Within delivery radius (" + distance.setScale(1, java.math.RoundingMode.HALF_UP) + " km)");
-            }
-            if (pincodeMatched) {
-                reasons.add("Service area covers pincode " + loc.pincode);
-            }
+            List<String> reasons = new ArrayList<>(cov.reasons());
             if (openNow == null) {
                 reasons.add("Operating hours not configured");
             }
             BigDecimal fee = settingDecimal(s.getId(), "delivery_fee");
             Integer eta = settingInt(s.getId(), "eta_minutes");
-            outlets.add(new Outlet(s.getId(), s.getCode(), s.getName(), s.getArea(), distance, eta, fee,
+            outlets.add(new Outlet(s.getId(), s.getCode(), s.getName(), s.getArea(), cov.distance(), eta, fee,
                     openNow, 0, false, reasons));
         }
 
@@ -129,6 +114,84 @@ public class StoreDiscoveryService {
         return new StoreDiscoveryResponse(!ranked.isEmpty(),
                 new Location(loc.lat, loc.lng, loc.resolvedAddress), ranked,
                 ranked.isEmpty() ? null : ranked.get(0).storeId(), List.copyOf(unavailable));
+    }
+
+    /** Coverage result for one outlet at the resolved location. */
+    private record Coverage(BigDecimal distance, List<String> reasons) {}
+
+    /**
+     * Does this outlet's configured coverage contain the customer location?
+     * Returns null when it does not serve the location at all. Active polygon
+     * zones are the authoritative boundary when configured; otherwise the
+     * service radius (coordinates) or service-area pincode applies.
+     */
+    private Coverage coverage(Store s, ResolvedLocation loc) {
+        BigDecimal distance = null;
+        BigDecimal radius = radiusFor(s.getId());
+        boolean coordMatch = false;
+        String zoneMatchName = null;
+        if (loc.lat != null && loc.lng != null && s.getLatitude() != null && s.getLongitude() != null) {
+            distance = BigDecimal.valueOf(StoreManagementService.haversineKm(
+                    loc.lat, loc.lng, s.getLatitude(), s.getLongitude()));
+            coordMatch = radius != null
+                    ? distance.compareTo(radius) <= 0
+                    : true; // no radius configured: coordinate match only
+        }
+        List<DeliveryZone> activeZones = deliveryZoneRepository.findByStoreIdAndActiveTrue(s.getId());
+        boolean pincodeMatched = false;
+        if (!activeZones.isEmpty()) {
+            coordMatch = false;
+            if (loc.lat != null && loc.lng != null) {
+                double lat = loc.lat.doubleValue(), lng = loc.lng.doubleValue();
+                for (DeliveryZone z : activeZones) {
+                    if (PolygonGeometry.contains(z.getBoundaryJson(), lng, lat)) {
+                        coordMatch = true;
+                        zoneMatchName = z.getName();
+                        break;
+                    }
+                }
+            }
+        } else if (!coordMatch && loc.pincode != null) {
+            // Pincode service areas are a fallback/exception path: consulted
+            // whenever coordinates did not already qualify the outlet.
+            pincodeMatched = serviceAreaRepository.findByStoreIdAndActiveTrue(s.getId()).stream()
+                    .anyMatch(a -> a.getPincode() != null && loc.pincode.equals(a.getPincode().trim()));
+        }
+        if (!coordMatch && !pincodeMatched) {
+            return null;
+        }
+        List<String> reasons = new ArrayList<>();
+        if (zoneMatchName != null) {
+            reasons.add("Within delivery zone '" + zoneMatchName + "'");
+        } else if (coordMatch && distance != null) {
+            reasons.add("Within delivery radius (" + distance.setScale(1, java.math.RoundingMode.HALF_UP) + " km)");
+        }
+        if (pincodeMatched) {
+            reasons.add("Service area covers pincode " + loc.pincode);
+        }
+        return new Coverage(distance, reasons);
+    }
+
+    /**
+     * Why an outlet cannot accept orders right now, or null when it can.
+     * Includes the admin-supplied offline reason/reopen time so customers see
+     * the real explanation instead of a generic failure.
+     */
+    private String blockedReason(Store s) {
+        if (s.getStatus() != Store.Status.ACTIVE) {
+            return "Outlet is " + s.getStatus().name().toLowerCase();
+        }
+        if (!s.isAcceptsOrders()) {
+            StringBuilder sb = new StringBuilder("Outlet is not accepting orders");
+            if (s.getOfflineReason() != null && !s.getOfflineReason().isBlank()) {
+                sb.append(" — ").append(s.getOfflineReason().trim());
+            }
+            if (s.getOfflineUntil() != null) {
+                sb.append("; expected back ").append(s.getOfflineUntil());
+            }
+            return sb.toString();
+        }
+        return null;
     }
 
     /** Coordinate-form alias for GET /serviceability. */

@@ -101,7 +101,7 @@ public class StoreManagementService {
         }
         return new StorePublicDto(s.getId(), s.getCode(), s.getName(), s.getArea(), s.getCity(),
                 distance, s.getStatus() == Store.Status.ACTIVE ? openNow(s.getId()) : null,
-                s.getStatus().name(), s.isAcceptsOrders());
+                s.getStatus().name(), s.isAcceptsOrders(), s.getOfflineUntil());
     }
 
     // ---------- admin: stores ----------
@@ -152,16 +152,51 @@ public class StoreManagementService {
 
     @Transactional
     public StoreAdminDto setStatus(Long id, String status, Boolean acceptingOrders) {
+        return setStatus(id, status, acceptingOrders, null, null, null);
+    }
+
+    /**
+     * Lifecycle + operating-status update. ONLINE requires lifecycle ACTIVE —
+     * an outlet can never accept orders while DRAFT/PAUSED/CLOSED/INACTIVE.
+     * Offline metadata (reason, expected reopening) is cleared when the outlet
+     * goes back online or its lifecycle leaves ACTIVE.
+     */
+    @Transactional
+    public StoreAdminDto setStatus(Long id, String status, Boolean acceptingOrders,
+                                   String offlineReason, Instant offlineUntil, Long actorId) {
         Store s = requireStore(id);
+        Store.Status newLifecycle = s.getStatus();
         if (status != null) {
             try {
-                s.setStatus(Store.Status.valueOf(status));
+                newLifecycle = Store.Status.valueOf(status);
             } catch (IllegalArgumentException e) {
                 throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR, "Invalid status: " + status);
             }
         }
+        boolean newAccepts = acceptingOrders != null ? acceptingOrders : s.isAcceptsOrders();
+        // ONLINE requires lifecycle ACTIVE — but only reject an explicit
+        // online request; a lifecycle change alone keeps the stored
+        // acceptsOrders flag so reactivation restores the prior state.
+        if (Boolean.TRUE.equals(acceptingOrders) && newLifecycle != Store.Status.ACTIVE) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
+                    "Outlet must be ACTIVE to accept orders — current lifecycle: " + newLifecycle);
+        }
+        if (offlineUntil != null && offlineUntil.isBefore(Instant.now())) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
+                    "Expected reopening time must be in the future");
+        }
+        s.setStatus(newLifecycle);
+        s.setAcceptsOrders(newAccepts);
+        if (newAccepts || newLifecycle != Store.Status.ACTIVE) {
+            s.setOfflineReason(null);
+            s.setOfflineUntil(null);
+        } else {
+            s.setOfflineReason(offlineReason == null || offlineReason.isBlank() ? null : offlineReason.trim());
+            s.setOfflineUntil(offlineUntil);
+        }
         if (acceptingOrders != null) {
-            s.setAcceptsOrders(acceptingOrders);
+            s.setOperatingChangedBy(actorId);
+            s.setOperatingChangedAt(Instant.now());
         }
         return toAdmin(storeRepository.save(s), staffUserIds(id));
     }
@@ -196,7 +231,8 @@ public class StoreManagementService {
         return new StoreAdminDto(s.getId(), s.getCode(), s.getName(), s.getStatus().name(),
                 s.getAddressLine1(), s.getAddressLine2(), s.getArea(), s.getCity(), s.getState(),
                 s.getPincode(), s.getLatitude(), s.getLongitude(), s.getPhone(), s.isAcceptsOrders(),
-                staffIds, s.getCreatedAt(), s.getUpdatedAt());
+                s.getOfflineReason(), s.getOfflineUntil(), s.getOperatingChangedAt(),
+                s.getOperatingChangedBy(), staffIds, s.getCreatedAt(), s.getUpdatedAt());
     }
 
     // ---------- admin: hours / holidays / slots / settings ----------

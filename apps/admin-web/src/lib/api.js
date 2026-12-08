@@ -39,11 +39,27 @@ let refreshing = null;
 let sessionDead = false;        // definitive failure (400/401/403) — latched until next login
 let refreshBlockedUntil = 0;    // 429 cooldown honoring Retry-After
 let expiredNotified = false;
+let refreshTransient = false;   // last refresh attempt failed transiently (network/5xx)
+
+const REQUEST_TIMEOUT_MS = 30_000;
+const REFRESH_TIMEOUT_MS = 15_000;
+
+// Combines the client-side timeout with an optional caller abort signal.
+// Without a timeout a hung connection would leave `refreshing` pending
+// forever and the app stuck on the boot spinner.
+function requestSignal(timeoutMs, callerSignal) {
+  const timeout = typeof AbortSignal !== 'undefined' && AbortSignal.timeout
+    ? AbortSignal.timeout(timeoutMs) : null;
+  if (!callerSignal) return timeout;
+  if (!timeout) return callerSignal;
+  return typeof AbortSignal.any === 'function' ? AbortSignal.any([timeout, callerSignal]) : callerSignal;
+}
 
 function notifySessionExpired() {
   if (expiredNotified) return;
   expiredNotified = true;
   accessToken = null;
+  try { sessionStorage.setItem('f2c.admin.sessionExpired', '1'); } catch { /* storage unavailable */ }
   if (onSessionExpired) onSessionExpired();
 }
 
@@ -53,20 +69,29 @@ export function resetSessionGate() {
   sessionDead = false;
   refreshBlockedUntil = 0;
   expiredNotified = false;
+  refreshTransient = false;
 }
 
 export function isRefreshRateLimited() {
   return !sessionDead && Date.now() < refreshBlockedUntil;
 }
 
+// True when the most recent refresh attempt failed for a transient reason
+// (network error, timeout, 5xx) rather than a definitive auth rejection.
+export function isRefreshTransient() {
+  return !sessionDead && !isRefreshRateLimited() && refreshTransient;
+}
+
 async function tryRefresh() {
   if (sessionDead || Date.now() < refreshBlockedUntil) return null;
   if (!refreshing) {
+    refreshTransient = false;
     refreshing = fetch(`${API_BASE_URL}/auth/refresh`, {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: '{}',
+      signal: requestSignal(REFRESH_TIMEOUT_MS),
     })
       .then(async (res) => {
         const text = await res.text().catch(() => '');
@@ -79,7 +104,9 @@ async function tryRefresh() {
         if (!res.ok) {
           // 400 = no refresh credential presented; 401/403 = rejected. All
           // definitive — latch so subsequent 401s don't hammer the limiter.
+          // Anything else (5xx, unexpected) is transient: keep the session.
           if (res.status === 400 || res.status === 401 || res.status === 403) sessionDead = true;
+          else refreshTransient = true;
           return null;
         }
         const data = text ? JSON.parse(text) : null;
@@ -87,7 +114,7 @@ async function tryRefresh() {
         expiredNotified = false;
         return data;
       })
-      .catch(() => null)
+      .catch(() => { refreshTransient = true; return null; })
       .finally(() => { refreshing = null; });
   }
   return refreshing;
@@ -154,30 +181,36 @@ function invalidateAfterMutation(path) {
  * api(path, opts) — JSON client.
  * opts: method, body (object), params (object), auth (bool, default true), idemKey.
  */
-export async function api(path, { method = 'GET', body, params, auth = true, idemKey } = {}) {
+export async function api(path, { method = 'GET', body, params, auth = true, idemKey, signal } = {}) {
   const url = new URL(`${API_BASE_URL}${path}`);
   if (params) {
     for (const [k, v] of Object.entries(params)) {
       if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
     }
   }
+  const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
   const headers = { Accept: 'application/json' };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
   if (auth && accessToken) headers.Authorization = `Bearer ${accessToken}`;
   if (idemKey) headers['Idempotency-Key'] = idemKey;
+  const payload = body === undefined ? undefined : (isForm ? body : JSON.stringify(body));
 
   const cacheable = method === 'GET';
   const ckey = cacheable ? `f2c.adminCache.${path}${url.search}` : null;
 
   let res;
+  const reqSignal = requestSignal(REQUEST_TIMEOUT_MS, signal);
   try {
     res = await fetch(url, {
       method,
       headers,
       credentials: 'include',
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: payload,
+      signal: reqSignal,
     });
   } catch (e) {
+    // Caller-initiated abort is not a connectivity failure — propagate it.
+    if (e?.name === 'AbortError' && signal?.aborted) throw e;
     if (ckey) {
       const cached = readCache(ckey);
       if (cached != null) {
@@ -192,7 +225,7 @@ export async function api(path, { method = 'GET', body, params, auth = true, ide
     const refreshed = await tryRefresh();
     if (refreshed) {
       headers.Authorization = `Bearer ${accessToken}`;
-      res = await fetch(url, { method, headers, credentials: 'include', body: body !== undefined ? JSON.stringify(body) : undefined });
+      res = await fetch(url, { method, headers, credentials: 'include', body: payload, signal: reqSignal });
       if (res.status === 401) {
         // Fresh token still rejected — the session is unusable.
         notifySessionExpired();
@@ -201,9 +234,14 @@ export async function api(path, { method = 'GET', body, params, auth = true, ide
     } else if (isRefreshRateLimited()) {
       // Transient limiter response — keep the session, surface a retryable error.
       throw new ApiError(429, 'RATE_LIMITED', 'Too many requests. Please wait a moment and try again.');
-    } else {
+    } else if (sessionDead) {
       notifySessionExpired();
       throw new ApiError(401, 'UNAUTHENTICATED', 'Session expired. Please sign in again.');
+    } else {
+      // Refresh failed transiently (network/5xx) — the session may still be
+      // valid. Keep the user signed in and surface a retryable error.
+      throw new ApiError(0, 'REFRESH_UNAVAILABLE',
+        'Could not verify your session. Check your connection and try again.');
     }
   }
 

@@ -5,8 +5,28 @@ import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useCart } from '../lib/cart.jsx';
 import { useToast } from '../lib/toast.jsx';
+import { requestCurrentPosition } from '../lib/geo.js';
+import MapPicker from './MapPicker.jsx';
 
-/** Mobile bottom-sheet location picker: GPS, saved addresses, manual entry. */
+const LABEL_STYLES = {
+  Home: 'bg-brand-soft text-brand-dark',
+  Work: 'bg-accent-soft text-warning',
+  Other: 'bg-canvas text-ink-soft',
+};
+
+function PinArt() {
+  return (
+    <svg width="44" height="44" viewBox="0 0 48 48" fill="none" aria-hidden>
+      <circle cx="24" cy="24" r="22" fill="#e8f5ec" />
+      <path d="M24 10c-6.6 0-11 4.5-11 10.2 0 7.6 11 17.8 11 17.8s11-10.2 11-17.8C35 14.5 30.6 10 24 10z" fill="#1b7a43" />
+      <circle cx="24" cy="20.5" r="4" fill="#fff" />
+    </svg>
+  );
+}
+
+/** Delivery-location picker: bottom sheet on mobile, centered modal on
+ *  desktop. GPS (permission-aware), share-with-friend, saved addresses and
+ *  location search — all resolving outlets through /store-discovery. */
 export default function LocationSheet({ open, onClose }) {
   const { isAuthed, location, setLocation, setAddressId } = useAuth();
   const { refreshContext } = useCart();
@@ -14,117 +34,227 @@ export default function LocationSheet({ open, onClose }) {
   const navigate = useNavigate();
   const [addresses, setAddresses] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [geo, setGeo] = useState('idle'); // idle | locating | denied | unavailable | timeout | error
+  const [geoMsg, setGeoMsg] = useState('');
+  const [shareMsg, setShareMsg] = useState('');
   const [error, setError] = useState('');
+  const [mapOpen, setMapOpen] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    setError('');
+    setError(''); setGeo('idle'); setGeoMsg(''); setShareMsg(''); setMapOpen(false);
+    document.body.style.overflow = 'hidden';
     if (isAuthed) {
       api('/addresses', { auth: true }).then((r) => setAddresses(r.content || r || [])).catch(() => setAddresses([]));
+    } else {
+      setAddresses([]);
     }
-  }, [open, isAuthed]);
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = '';
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open, isAuthed, onClose]);
 
   if (!open) return null;
 
-  const discoverByCoords = async (lat, lng) => {
+  const applyDiscovery = async (res, { addressId = null, latitude = null, longitude = null, label = null } = {}) => {
+    if (res.serviceable && res.recommendedStoreId) {
+      const outlet = res.outlets.find((o) => o.storeId === res.recommendedStoreId) || res.outlets[0];
+      if (addressId) setAddressId?.(addressId);
+      setLocation({
+        storeId: outlet.storeId, outletName: outlet.name,
+        label: label || outlet.area || outlet.name, addressId,
+        latitude, longitude,
+      });
+      await refreshContext();
+      toast.toast(`Delivering from ${outlet.name}`);
+      onClose();
+      return true;
+    }
+    if (res.unavailableOutlets?.length > 0) {
+      const names = res.unavailableOutlets.map((o) => o.name).join(', ');
+      setError(`Outlets serve your area (${names}) but are temporarily unavailable — please check back soon.`);
+    } else {
+      setError("Sorry, we don't deliver to this location yet.");
+    }
+    return false;
+  };
+
+  const discoverByCoords = async (lat, lng, label = null) => {
     setBusy(true); setError('');
     try {
       const res = await api('/store-discovery', { method: 'POST', auth: isAuthed, body: { latitude: lat, longitude: lng } });
-      if (res.serviceable && res.recommendedStoreId) {
-        const outlet = res.outlets.find((o) => o.storeId === res.recommendedStoreId) || res.outlets[0];
-        setLocation({ storeId: outlet.storeId, outletName: outlet.name, label: outlet.area || outlet.name, latitude: lat, longitude: lng });
-        await refreshContext();
-        toast.toast(`Delivering from ${outlet.name}`);
-        onClose();
-      } else {
-        setError("We don't deliver to this location yet.");
-      }
+      await applyDiscovery(res, { latitude: lat, longitude: lng, label });
     } catch (e) { setError(e.message || 'Could not detect outlets.'); }
     finally { setBusy(false); }
   };
 
-  const useGps = () => {
-    if (!navigator.geolocation) { setError('Location is not supported here — enter an address instead.'); return; }
-    setBusy(true); setError('');
-    navigator.geolocation.getCurrentPosition(
-      (pos) => discoverByCoords(pos.coords.latitude, pos.coords.longitude),
-      () => { setBusy(false); setError('Location access was declined — enter an address instead.'); },
-      { timeout: 10000 },
-    );
+  const useGps = async () => {
+    setGeo('locating'); setGeoMsg(''); setError('');
+    const res = await requestCurrentPosition();
+    if (res.status !== 'ok') {
+      setGeo(res.status === 'error' ? 'error' : res.status);
+      setGeoMsg(res.message);
+      return;
+    }
+    setGeo('idle');
+    await discoverByCoords(res.latitude, res.longitude);
   };
 
   const pickAddress = async (addr) => {
     setBusy(true); setError('');
     try {
-      setAddressId?.(addr.id);
       const res = await api('/store-discovery', { method: 'POST', auth: true, body: { addressId: addr.id } });
-      if (res.serviceable && res.recommendedStoreId) {
-        const outlet = res.outlets.find((o) => o.storeId === res.recommendedStoreId) || res.outlets[0];
-        setLocation({ storeId: outlet.storeId, outletName: outlet.name, label: addr.area || addr.line1 || outlet.name, addressId: addr.id });
-        await refreshContext();
-        toast.toast(`Delivering from ${outlet.name}`);
-        onClose();
-      } else {
-        setError("We don't deliver to this address yet.");
-      }
+      const summary = [addr.area, addr.city, addr.pincode].filter(Boolean).join(', ');
+      await applyDiscovery(res, { addressId: addr.id, label: summary || addr.label });
     } catch (e) { setError(e.message || 'Could not check this address.'); }
     finally { setBusy(false); }
   };
 
-  const goManual = () => { onClose(); navigate('/location'); };
+  const shareAddress = async () => {
+    setShareMsg(''); setError('');
+    const url = `${window.location.origin}/location`;
+    const text = 'Set your delivery location on Farmers2Customers to see fresh products near you.';
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'Farmers2Customers delivery location', text, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      setShareMsg('Link copied — send it to your friend.');
+    } catch (e) {
+      if (e?.name === 'AbortError') return; // user dismissed the share sheet
+      try {
+        await navigator.clipboard.writeText(url);
+        setShareMsg('Link copied — send it to your friend.');
+      } catch {
+        setShareMsg(url);
+      }
+    }
+  };
+
+  const goSearch = () => { onClose(); navigate('/location'); };
+  const goAddresses = () => { onClose(); navigate('/account/addresses'); };
+
+  const shownAddresses = addresses.slice(0, 3);
 
   return (
-    <div className="fixed inset-0 z-[60] md:hidden" role="dialog" aria-modal="true" aria-label="Delivery location">
-      <button className="absolute inset-0 bg-black/40" onClick={onClose} aria-label="Close" />
-      <div className="absolute inset-x-0 bottom-0 max-h-[80vh] overflow-y-auto rounded-t-2xl bg-white pb-[env(safe-area-inset-bottom)]">
-        <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-line" />
-        <div className="flex items-center justify-between px-4 pb-2 pt-3">
-          <h2 className="text-base font-bold">Delivery location</h2>
-          <button onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-brand-soft" aria-label="Close">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 6l12 12M18 6 6 18"/></svg>
-          </button>
+    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/40 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label="Set your delivery location">
+      <button className="absolute inset-0" onClick={onClose} aria-label="Dismiss" tabIndex={-1} />
+      <div className="relative flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl bg-white pb-[env(safe-area-inset-bottom)] shadow-pop sm:rounded-2xl">
+        <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-line sm:hidden" />
+        <button onClick={onClose} className="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-brand-soft" aria-label="Close">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+
+        <div className="flex flex-col items-center px-6 pb-4 pt-5 text-center">
+          <PinArt />
+          <h2 className="mt-3 text-lg font-bold">Set your delivery location</h2>
+          <p className="mt-1 text-sm text-muted">Choose your location to find fresh products available near you.</p>
         </div>
 
-        {location?.label && (
-          <p className="mx-4 mb-3 rounded-md bg-brand-soft px-3 py-2 text-xs text-brand-dark">
-            Currently delivering to <strong>{location.label}</strong>
-          </p>
-        )}
-        {error && <p className="mx-4 mb-3 rounded-md bg-danger-soft px-3 py-2 text-xs text-danger">{error}</p>}
-
-        <div className="flex flex-col gap-2 px-4 pb-4">
-          <button onClick={useGps} disabled={busy}
-            className="flex items-center gap-3 rounded-md border border-line bg-white p-3.5 text-left hover:border-brand disabled:opacity-50">
-            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-soft text-lg">📍</span>
-            <span>
-              <span className="block text-sm font-semibold">{busy ? 'Checking…' : 'Use current location'}</span>
-              <span className="block text-xs text-muted">Find the nearest serving outlet</span>
-            </span>
-          </button>
-
-          {isAuthed && addresses.length > 0 && (
-            <div>
-              <p className="mb-1.5 mt-2 text-[11px] font-semibold uppercase tracking-wide text-muted">Saved addresses</p>
-              <div className="flex flex-col gap-2">
-                {addresses.map((a) => (
-                  <button key={a.id} onClick={() => pickAddress(a)} disabled={busy}
-                    className={`rounded-md border p-3 text-left ${location?.addressId === a.id ? 'border-brand bg-brand-soft' : 'border-line bg-white hover:border-brand'} disabled:opacity-50`}>
-                    <span className="block text-sm font-semibold">{a.label || 'Address'}{a.isDefault ? ' · Default' : ''}</span>
-                    <span className="block truncate text-xs text-ink-soft">{[a.line1, a.area, a.city].filter(Boolean).join(', ')}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
+        <div className="flex-1 overflow-y-auto px-4 pb-4">
+          {location?.label && (
+            <p className="mb-3 rounded-md bg-brand-soft px-3 py-2 text-xs text-brand-dark">
+              Currently delivering to <strong>{location.label}</strong>
+            </p>
           )}
+          {error && <p className="mb-3 rounded-md bg-danger-soft px-3 py-2 text-xs text-danger">{error}</p>}
+          {shareMsg && <p className="mb-3 rounded-md bg-brand-soft px-3 py-2 text-xs text-brand-dark">{shareMsg}</p>}
 
-          <button onClick={goManual}
-            className="flex items-center gap-3 rounded-md border border-line bg-white p-3.5 text-left hover:border-brand">
-            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-accent-soft text-lg">✏️</span>
-            <span>
-              <span className="block text-sm font-semibold">Enter address manually</span>
-              <span className="block text-xs text-muted">Pincode, area or full address</span>
-            </span>
-          </button>
+          <div className="flex flex-col gap-2">
+            {/* Option 1 — current location */}
+            <div className="rounded-md border border-line bg-white p-3.5">
+              <div className="flex items-center gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1b7a43" strokeWidth="1.8" aria-hidden><path d="M12 21s-7-5.5-7-11a7 7 0 1 1 14 0c0 5.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold">Use my Current Location</span>
+                  <span className="block text-xs text-muted">We only ask once — used to find outlets near you</span>
+                </span>
+                <button onClick={useGps} disabled={busy || geo === 'locating'}
+                  className="h-9 shrink-0 rounded-md bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-50">
+                  {geo === 'locating' || busy ? 'Locating…' : 'Enable'}
+                </button>
+              </div>
+              {geo !== 'idle' && geoMsg && (
+                <p className="mt-2 text-xs text-warning">{geoMsg}</p>
+              )}
+            </div>
+
+            {/* Option 2 — share with a friend */}
+            <button onClick={shareAddress}
+              className="flex items-center gap-3 rounded-md border border-line bg-white p-3.5 text-left hover:border-brand">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#e7f6ec]">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#128c4b" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1.1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5z"/><path d="M8.5 12h7M8.5 15.5h4.5"/></svg>
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold">Request address from a friend</span>
+                <span className="block text-xs text-muted">Share a link to set or confirm a delivery address</span>
+              </span>
+            </button>
+
+            {/* Saved addresses */}
+            {isAuthed && shownAddresses.length > 0 && (
+              <div>
+                <div className="mb-1.5 mt-2 flex items-center justify-between">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Saved addresses</p>
+                  {addresses.length > shownAddresses.length && (
+                    <button onClick={goAddresses} className="text-xs font-medium text-brand hover:underline">See all</button>
+                  )}
+                </div>
+                <div className="flex flex-col gap-2">
+                  {shownAddresses.map((a) => (
+                    <button key={a.id} onClick={() => pickAddress(a)} disabled={busy}
+                      className={`rounded-md border p-3 text-left ${location?.addressId === a.id ? 'border-brand bg-brand-soft' : 'border-line bg-white hover:border-brand'} disabled:opacity-50`}>
+                      <span className="flex items-center gap-2">
+                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${LABEL_STYLES[a.label] || LABEL_STYLES.Other}`}>
+                          {a.label || 'Other'}
+                        </span>
+                        {a.isDefault && <span className="text-[10px] font-semibold text-muted">Default</span>}
+                      </span>
+                      <span className="mt-1 block truncate text-sm font-medium">{[a.line1, a.area].filter(Boolean).join(', ') || a.city}</span>
+                      <span className="block truncate text-xs text-ink-soft">{[a.area, a.city, a.pincode].filter(Boolean).join(', ')}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Select on map */}
+            <button onClick={() => setMapOpen((v) => !v)}
+              className="flex items-center gap-3 rounded-md border border-line bg-white p-3.5 text-left hover:border-brand">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1b7a43" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold">{mapOpen ? 'Hide map' : 'Select on map'}</span>
+                <span className="block text-xs text-muted">Pin your exact delivery spot</span>
+              </span>
+            </button>
+
+            {mapOpen && (
+              <div className="rounded-md border border-line bg-white p-3">
+                <MapPicker busy={busy}
+                  onConfirm={({ latitude, longitude, address }) => discoverByCoords(latitude, longitude, address)} />
+              </div>
+            )}
+
+            {/* Search */}
+            <button onClick={goSearch}
+              className="mt-1 flex items-center gap-3 rounded-md border border-line bg-white p-3.5 text-left hover:border-brand">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-soft">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#b45309" strokeWidth="1.8" strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold">Search your Location</span>
+                <span className="block text-xs text-muted">Area, street, landmark or PIN code</span>
+              </span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

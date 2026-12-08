@@ -9,6 +9,7 @@ import { useToast } from '../lib/toast.jsx';
 import { EmptyState, ErrorCard, Field, inputCls } from '../components/ui.jsx';
 import { money } from '../lib/format.js';
 import { savePendingPayment } from '../lib/pendingPayment.js';
+import { outletBlockedReason, useStoreStatus } from '../lib/storeStatus.js';
 
 export default function CheckoutPage() {
   const { isAuthed, user } = useAuth();
@@ -29,6 +30,8 @@ export default function CheckoutPage() {
   const [placing, setPlacing] = useState(false);
   const [placeError, setPlaceError] = useState('');
   const { online } = useConnectivity();
+  const outlet = useStoreStatus(cart?.storeId);
+  const outletBlocked = outletBlockedReason(outlet);
   // One idempotency key per quote — retries of the SAME order attempt reuse it
   // so a lost response can't create a duplicate order.
   const idemRef = useRef({ body: null, key: null });
@@ -76,6 +79,7 @@ export default function CheckoutPage() {
   };
 
   const placeOrder = async () => {
+    if (outletBlocked) { setPlaceError(outletBlocked); return; }
     if (!online) { setPlaceError('You are offline — reconnect before placing your order.'); return; }
     setPlacing(true); setPlaceError('');
     try {
@@ -199,8 +203,9 @@ export default function CheckoutPage() {
           </div>
 
           {placeError && <p className="mt-3 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">{placeError}</p>}
+          {outletBlocked && <p className="mt-3 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">{outletBlocked}</p>}
           {!online && <p className="mt-3 rounded-md bg-warning-soft px-3 py-2 text-sm text-warning">You're offline — checkout requires a connection.</p>}
-          <button onClick={placeOrder} disabled={placing || !online || !addressId || !quote?.eligible}
+          <button onClick={placeOrder} disabled={placing || !online || !!outletBlocked || !addressId || !quote?.eligible}
             className="mt-4 h-12 w-full rounded-md bg-brand font-semibold text-white hover:bg-brand-dark disabled:opacity-50">
             {placing ? 'Placing order…' : paymentMethod === 'COD' ? 'Place Order (COD)' : 'Confirm & Pay'}
           </button>

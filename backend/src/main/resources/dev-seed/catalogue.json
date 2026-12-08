@@ -1,0 +1,1796 @@
+{
+ "generatedFor": "dev only",
+ "products": [
+  {
+   "sku": "FRU-001",
+   "name": "Apple",
+   "slug": "apple",
+   "nameKn": "ಸೇಬು",
+   "categorySlug": "regular-fruits",
+   "baseUnit": "KG",
+   "price": 185,
+   "mrp": 230,
+   "variants": [
+    {
+     "name": "1 piece",
+     "unit": "pc",
+     "price": 16,
+     "mrp": 20,
+     "baseUnitQty": 0.1
+    },
+    {
+     "name": "500 g",
+     "unit": "pack",
+     "price": 95,
+     "mrp": 120,
+     "baseUnitQty": 0.5
+    },
+    {
+     "name": "1 kg",
+     "unit": "kg",
+     "price": 185,
+     "mrp": 230,
+     "baseUnitQty": 1
+    }
+   ],
+   "stock": {
+    "1": 60,
+    "2": 0,
+    "3": 0
+   },
+   "offer": {
+    "3": false
+   },
+   "image": "apple.jpg"
+  },
+  {
+   "sku": "FRU-002",
+   "name": "Banana",
+   "slug": "banana",
+   "nameKn": "ಬಾಳೆಹಣ್ಣು",
+   "categorySlug": "regular-fruits",
+   "baseUnit": "DOZEN",
+   "price": 65,
+   "mrp": 80,
+   "variants": [],
+   "stock": {
+    "1": 35,
+    "2": 21,
+    "3": 11
+   },
+   "offer": {
+    "3": true
+   },
+   "image": "banana.jpg"
+  },
+  {
+   "sku": "FRU-003",
+   "name": "Mango",
+   "slug": "mango",
+   "nameKn": "ಮಾವು",
+   "categorySlug": "seasonal-fruits",
+   "baseUnit": "KG",
+   "price": 120,
+   "mrp": 150,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 18
+   },
+   "offer": {
+    "3": true
+   },
+   "image": "mango.jpg"
+  },
+  {
+   "sku": "FRU-004",
+   "name": "Pineapple",
+   "slug": "pineapple",
+   "nameKn": "ಅನಾನಸ್",
+   "categorySlug": "seasonal-fruits",
+   "baseUnit": "PIECE",
+   "price": 50,
+   "mrp": 65,
+   "variants": [],
+   "stock": {
+    "1": 90,
+    "2": 54,
+    "3": 27
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "FRU-005",
+   "name": "Chikoo / Sapota",
+   "slug": "chikoo-sapota",
+   "nameKn": "ಸಪೋಟ",
+   "categorySlug": "seasonal-fruits",
+   "baseUnit": "KG",
+   "price": 85,
+   "mrp": 110,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 18
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "FRU-006",
+   "name": "Dragon Fruit",
+   "slug": "dragon-fruit",
+   "nameKn": "ಡ್ರ್ಯಾಗನ್ ಹಣ್ಣು",
+   "categorySlug": "exotic-fruits",
+   "baseUnit": "KG",
+   "price": 210,
+   "mrp": 260,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 18
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "FRU-007",
+   "name": "Green Grapes",
+   "slug": "green-grapes",
+   "nameKn": "ಹಸಿರು ದ್ರಾಕ್ಷಿ",
+   "categorySlug": "regular-fruits",
+   "baseUnit": "KG",
+   "price": 140,
+   "mrp": 175,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 0
+   },
+   "offer": {
+    "3": true
+   },
+   "image": "green-grapes.jpg"
+  },
+  {
+   "sku": "FRU-008",
+   "name": "Black Grapes",
+   "slug": "black-grapes",
+   "nameKn": "ಕಪ್ಪು ದ್ರಾಕ್ಷಿ",
+   "categorySlug": "regular-fruits",
+   "baseUnit": "KG",
+   "price": 165,
+   "mrp": 200,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 18
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "FRU-009",
+   "name": "Papaya",
+   "slug": "papaya",
+   "nameKn": "ಪಪ್ಪಾಯಿ",
+   "categorySlug": "seasonal-fruits",
+   "baseUnit": "KG",
+   "price": 70,
+   "mrp": 90,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 18
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "FRU-010",
+   "name": "Orange",
+   "slug": "orange",
+   "nameKn": "ಕಿತ್ತಳೆ",
+   "categorySlug": "citrus-fruits",
+   "baseUnit": "KG",
+   "price": 75,
+   "mrp": 95,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 0,
+    "3": 18
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "FRU-011",
+   "name": "Mosambi",
+   "slug": "mosambi",
+   "nameKn": "ಮೂಸಂಬಿ",
+   "categorySlug": "citrus-fruits",
+   "baseUnit": "KG",
+   "price": 55,
+   "mrp": 70,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 18
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "FRU-012",
+   "name": "Pomegranate",
+   "slug": "pomegranate",
+   "nameKn": "ದಾಳಿಂಬೆ",
+   "categorySlug": "regular-fruits",
+   "baseUnit": "KG",
+   "price": 135,
+   "mrp": 170,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 18
+   },
+   "offer": {
+    "3": true
+   },
+   "image": "pomegranate.jpg"
+  },
+  {
+   "sku": "FRU-013",
+   "name": "Avocado / Butter Fruit",
+   "slug": "avocado-butter-fruit",
+   "nameKn": "ಬೆಣ್ಣೆಹಣ್ಣು",
+   "categorySlug": "exotic-fruits",
+   "baseUnit": "KG",
+   "price": 240,
+   "mrp": 300,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 0
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "FRU-014",
+   "name": "Guava",
+   "slug": "guava",
+   "nameKn": "ಸೀಬೆಹಣ್ಣು",
+   "categorySlug": "seasonal-fruits",
+   "baseUnit": "KG",
+   "price": 65,
+   "mrp": 85,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 18
+   },
+   "offer": {
+    "3": false
+   },
+   "image": null
+  },
+  {
+   "sku": "FRU-015",
+   "name": "Amla",
+   "slug": "amla",
+   "nameKn": "ನೆಲ್ಲಿಕಾಯಿ",
+   "categorySlug": "seasonal-fruits",
+   "baseUnit": "KG",
+   "price": 95,
+   "mrp": 120,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 18
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "FRU-016",
+   "name": "Lemon",
+   "slug": "lemon",
+   "nameKn": "ನಿಂಬೆಹಣ್ಣು",
+   "categorySlug": "citrus-fruits",
+   "baseUnit": "KG",
+   "price": 75,
+   "mrp": 95,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 18
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "DAI-001",
+   "name": "Milk",
+   "slug": "milk",
+   "nameKn": null,
+   "categorySlug": "dairy-products",
+   "baseUnit": "LTR",
+   "price": 58,
+   "mrp": 68,
+   "variants": [
+    {
+     "name": "500 ml",
+     "unit": "pack",
+     "price": 30,
+     "mrp": 35,
+     "baseUnitQty": 0.5
+    },
+    {
+     "name": "1 litre",
+     "unit": "ltr",
+     "price": 58,
+     "mrp": 68,
+     "baseUnitQty": 1
+    }
+   ],
+   "stock": {
+    "1": 45,
+    "2": 27,
+    "3": 14
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "DAI-002",
+   "name": "Curd",
+   "slug": "curd",
+   "nameKn": null,
+   "categorySlug": "dairy-products",
+   "baseUnit": "CUP",
+   "price": 48,
+   "mrp": 60,
+   "variants": [],
+   "stock": {
+    "1": 50,
+    "2": 30,
+    "3": 15
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "DAI-003",
+   "name": "Paneer",
+   "slug": "paneer",
+   "nameKn": null,
+   "categorySlug": "dairy-products",
+   "baseUnit": "PACK",
+   "price": 110,
+   "mrp": 140,
+   "variants": [],
+   "stock": {
+    "1": 110,
+    "2": 0,
+    "3": 0
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "FLO-001",
+   "name": "Button Rose",
+   "slug": "button-rose",
+   "nameKn": "ಕೆಂಪು ಗುಲಾಬಿ",
+   "categorySlug": "flowers",
+   "baseUnit": "BUNCH",
+   "price": 30,
+   "mrp": 40,
+   "variants": [],
+   "stock": {
+    "1": 70,
+    "2": 42,
+    "3": 21
+   },
+   "offer": {
+    "3": true
+   },
+   "image": "button-rose.jpg"
+  },
+  {
+   "sku": "FLO-002",
+   "name": "Jasmine / Mallige",
+   "slug": "jasmine-mallige",
+   "nameKn": "ಮಲ್ಲಿಗೆ",
+   "categorySlug": "flowers",
+   "baseUnit": "BUNCH",
+   "price": 40,
+   "mrp": 55,
+   "variants": [],
+   "stock": {
+    "1": 70,
+    "2": 42,
+    "3": 21
+   },
+   "offer": {
+    "3": true
+   },
+   "image": "jasmine-mallige.jpg"
+  },
+  {
+   "sku": "FLO-003",
+   "name": "Crossandra / Kanakambara",
+   "slug": "crossandra-kanakambara",
+   "nameKn": "ಕಿತ್ತಳೆ ಕನಕಾಂಬರ",
+   "categorySlug": "flowers",
+   "baseUnit": "BUNCH",
+   "price": 45,
+   "mrp": 60,
+   "variants": [],
+   "stock": {
+    "1": 70,
+    "2": 42,
+    "3": 21
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "FLO-004",
+   "name": "Lotus",
+   "slug": "lotus",
+   "nameKn": null,
+   "categorySlug": "flowers",
+   "baseUnit": "BUNCH",
+   "price": 65,
+   "mrp": 85,
+   "variants": [],
+   "stock": {
+    "1": 70,
+    "2": 42,
+    "3": 21
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "FLO-005",
+   "name": "Chrysanthemum / Shamantike",
+   "slug": "chrysanthemum-shamantike",
+   "nameKn": "ಹಳದಿ ಸೇವಂತಿಗೆ",
+   "categorySlug": "flowers",
+   "baseUnit": "BUNCH",
+   "price": 40,
+   "mrp": 55,
+   "variants": [],
+   "stock": {
+    "1": 70,
+    "2": 42,
+    "3": 21
+   },
+   "offer": {
+    "3": true
+   },
+   "image": "chrysanthemum-shamantike.jpg"
+  },
+  {
+   "sku": "VEG-001",
+   "name": "Carrot",
+   "slug": "carrot",
+   "nameKn": "ಗಜ್ಜರಿ",
+   "categorySlug": "root-vegetables",
+   "baseUnit": "KG",
+   "price": 45,
+   "mrp": 60,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 0
+   },
+   "offer": {
+    "3": true
+   },
+   "image": "carrot.jpg"
+  },
+  {
+   "sku": "VEG-002",
+   "name": "Beans",
+   "slug": "beans",
+   "nameKn": null,
+   "categorySlug": "beans-and-legumes",
+   "baseUnit": "KG",
+   "price": 60,
+   "mrp": 80,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 18
+   },
+   "offer": {
+    "3": true
+   },
+   "image": "beans.jpg"
+  },
+  {
+   "sku": "VEG-003",
+   "name": "Beetroot",
+   "slug": "beetroot",
+   "nameKn": "ಬೀಟ್ರೂಟ್",
+   "categorySlug": "root-vegetables",
+   "baseUnit": "KG",
+   "price": 55,
+   "mrp": 75,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 18
+   },
+   "offer": {
+    "3": false
+   },
+   "image": null
+  },
+  {
+   "sku": "VEG-004",
+   "name": "Ladies Finger / Okra",
+   "slug": "ladies-finger-okra",
+   "nameKn": "ತಾಜಾ Tender",
+   "categorySlug": "green-vegetables",
+   "baseUnit": "KG",
+   "price": 55,
+   "mrp": 75,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 0,
+    "3": 18
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "VEG-005",
+   "name": "Capsicum",
+   "slug": "capsicum",
+   "nameKn": "ಹಸಿರು ಕ್ಯಾಪ್ಸಿಕಂ",
+   "categorySlug": "green-vegetables",
+   "baseUnit": "KG",
+   "price": 50,
+   "mrp": 70,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 18
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "VEG-006",
+   "name": "Bitter Gourd",
+   "slug": "bitter-gourd",
+   "nameKn": "ಹಾಗಲಕಾಯಿ",
+   "categorySlug": "gourds",
+   "baseUnit": "KG",
+   "price": 40,
+   "mrp": 55,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 18
+   },
+   "offer": {
+    "3": true
+   },
+   "image": "bitter-gourd.jpg"
+  },
+  {
+   "sku": "VEG-007",
+   "name": "Snake Gourd",
+   "slug": "snake-gourd",
+   "nameKn": "ಪಡುವಲಕಾಯಿ",
+   "categorySlug": "gourds",
+   "baseUnit": "KG",
+   "price": 35,
+   "mrp": 50,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 0
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "VEG-008",
+   "name": "Green Peas",
+   "slug": "green-peas",
+   "nameKn": "ಬಟಾಣಿ",
+   "categorySlug": "beans-and-legumes",
+   "baseUnit": "KG",
+   "price": 85,
+   "mrp": 110,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 18
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "VEG-009",
+   "name": "Banana Stem",
+   "slug": "banana-stem",
+   "nameKn": "ಬಾಳೆದಿಂಡು",
+   "categorySlug": "green-vegetables",
+   "baseUnit": "KG",
+   "price": 40,
+   "mrp": 55,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 18
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "VEG-010",
+   "name": "Sweet Potato",
+   "slug": "sweet-potato",
+   "nameKn": "ಸಿಹಿ ಗೆಣಸು",
+   "categorySlug": "root-vegetables",
+   "baseUnit": "KG",
+   "price": 45,
+   "mrp": 60,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 18
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "VEG-011",
+   "name": "Onion",
+   "slug": "onion",
+   "nameKn": "ಈರುಳ್ಳಿ",
+   "categorySlug": "root-vegetables",
+   "baseUnit": "KG",
+   "price": 35,
+   "mrp": 50,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 18
+   },
+   "offer": {
+    "3": true
+   },
+   "image": "onion.jpg"
+  },
+  {
+   "sku": "VEG-012",
+   "name": "Radish",
+   "slug": "radish",
+   "nameKn": "ಮೂಲಂಗಿ",
+   "categorySlug": "root-vegetables",
+   "baseUnit": "KG",
+   "price": 40,
+   "mrp": 55,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 18
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "VEG-013",
+   "name": "Bajji Chilli",
+   "slug": "bajji-chilli",
+   "nameKn": null,
+   "categorySlug": "green-vegetables",
+   "baseUnit": "KG",
+   "price": 95,
+   "mrp": 120,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 0,
+    "3": 0
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "VEG-014",
+   "name": "Big Chilli",
+   "slug": "big-chilli",
+   "nameKn": null,
+   "categorySlug": "green-vegetables",
+   "baseUnit": "KG",
+   "price": 75,
+   "mrp": 95,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 18
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "VEG-015",
+   "name": "Green Chilli",
+   "slug": "green-chilli",
+   "nameKn": "ಹಸಿಮೆಣಸಿನಕಾಯಿ",
+   "categorySlug": "green-vegetables",
+   "baseUnit": "KG",
+   "price": 60,
+   "mrp": 80,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 18
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "VEG-016",
+   "name": "Drumstick",
+   "slug": "drumstick",
+   "nameKn": "ನುಗ್ಗೆಕಾಯಿ",
+   "categorySlug": "green-vegetables",
+   "baseUnit": "KG",
+   "price": 65,
+   "mrp": 85,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 18
+   },
+   "offer": {
+    "3": false
+   },
+   "image": null
+  },
+  {
+   "sku": "VEG-017",
+   "name": "Ginger",
+   "slug": "ginger",
+   "nameKn": "ಶುಂಠಿ",
+   "categorySlug": "root-vegetables",
+   "baseUnit": "KG",
+   "price": 85,
+   "mrp": 110,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 18
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "VEG-018",
+   "name": "Garlic",
+   "slug": "garlic",
+   "nameKn": "ಬೆಳ್ಳುಳ್ಳಿ",
+   "categorySlug": "root-vegetables",
+   "baseUnit": "KG",
+   "price": 150,
+   "mrp": 190,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 18
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "VEG-019",
+   "name": "Ridge Gourd",
+   "slug": "ridge-gourd",
+   "nameKn": "ಹೀರೆಕಾಯಿ",
+   "categorySlug": "gourds",
+   "baseUnit": "KG",
+   "price": 35,
+   "mrp": 50,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 0
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "VEG-020",
+   "name": "Brinjal",
+   "slug": "brinjal",
+   "nameKn": "ಬದನೆಕಾಯಿ",
+   "categorySlug": "green-vegetables",
+   "baseUnit": "KG",
+   "price": 30,
+   "mrp": 45,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 18
+   },
+   "offer": {
+    "3": true
+   },
+   "image": "brinjal.jpg"
+  },
+  {
+   "sku": "VEG-021",
+   "name": "Coconut",
+   "slug": "coconut",
+   "nameKn": "ತೆಂಗಿನಕಾಯಿ",
+   "categorySlug": "green-vegetables",
+   "baseUnit": "PIECE",
+   "price": 32,
+   "mrp": 45,
+   "variants": [],
+   "stock": {
+    "1": 90,
+    "2": 54,
+    "3": 27
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "VEG-022",
+   "name": "Cauliflower",
+   "slug": "cauliflower",
+   "nameKn": "ಹೂಕೋಸು",
+   "categorySlug": "green-vegetables",
+   "baseUnit": "PIECE",
+   "price": 45,
+   "mrp": 60,
+   "variants": [],
+   "stock": {
+    "1": 90,
+    "2": 0,
+    "3": 27
+   },
+   "offer": {
+    "3": true
+   },
+   "image": "cauliflower.jpg"
+  },
+  {
+   "sku": "VEG-023",
+   "name": "Cabbage",
+   "slug": "cabbage",
+   "nameKn": "ಎಲೆಕೋಸು",
+   "categorySlug": "green-vegetables",
+   "baseUnit": "PIECE",
+   "price": 35,
+   "mrp": 50,
+   "variants": [],
+   "stock": {
+    "1": 90,
+    "2": 54,
+    "3": 27
+   },
+   "offer": {
+    "3": true
+   },
+   "image": "cabbage.jpg"
+  },
+  {
+   "sku": "VEG-024",
+   "name": "Tonde Kai / Ivy Gourd",
+   "slug": "tonde-kai-ivy-gourd",
+   "nameKn": "ತೊಂಡೆಕಾಯಿ",
+   "categorySlug": "gourds",
+   "baseUnit": "KG",
+   "price": 45,
+   "mrp": 60,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 18
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "VEG-025",
+   "name": "Gorikai / Cluster Beans",
+   "slug": "gorikai-cluster-beans",
+   "nameKn": "ಗೋರಿಕಾಯಿ",
+   "categorySlug": "beans-and-legumes",
+   "baseUnit": "KG",
+   "price": 55,
+   "mrp": 75,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 0
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "VEG-026",
+   "name": "Native Corn",
+   "slug": "native-corn",
+   "nameKn": "ಸಿಹಿ ಮೆಕ್ಕೆಜೋಳ",
+   "categorySlug": "corn-and-maize",
+   "baseUnit": "PIECE",
+   "price": 30,
+   "mrp": 45,
+   "variants": [],
+   "stock": {
+    "1": 90,
+    "2": 54,
+    "3": 27
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "VEG-027",
+   "name": "Sweet Corn",
+   "slug": "sweet-corn",
+   "nameKn": "ಸಿಹಿ ಮೆಕ್ಕೆಜೋಳ",
+   "categorySlug": "corn-and-maize",
+   "baseUnit": "KG",
+   "price": 85,
+   "mrp": 110,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 18
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "VEG-028",
+   "name": "Mushroom",
+   "slug": "mushroom",
+   "nameKn": "ಅಣಬೆ",
+   "categorySlug": "mushrooms",
+   "baseUnit": "KG",
+   "price": 220,
+   "mrp": 280,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 18
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "VEG-029",
+   "name": "Peeled Garlic",
+   "slug": "peeled-garlic",
+   "nameKn": "ಬೆಳ್ಳುಳ್ಳಿ",
+   "categorySlug": "ready-to-use-vegetables",
+   "baseUnit": "PACK",
+   "price": 170,
+   "mrp": 210,
+   "variants": [],
+   "stock": {
+    "1": 110,
+    "2": 66,
+    "3": 33
+   },
+   "offer": {
+    "3": false
+   },
+   "image": null
+  },
+  {
+   "sku": "VEG-030",
+   "name": "Baby Corn",
+   "slug": "baby-corn",
+   "nameKn": "ಬೇಬಿ ಕಾರ್ನ್",
+   "categorySlug": "corn-and-maize",
+   "baseUnit": "KG",
+   "price": 160,
+   "mrp": 200,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 36,
+    "3": 18
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "VEG-031",
+   "name": "Broccoli",
+   "slug": "broccoli",
+   "nameKn": "ಬ್ರೊಕೊಲಿ",
+   "categorySlug": "green-vegetables",
+   "baseUnit": "KG",
+   "price": 130,
+   "mrp": 170,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 0,
+    "3": 0
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "LEA-001",
+   "name": "Coriander",
+   "slug": "coriander",
+   "nameKn": null,
+   "categorySlug": "leafy-vegetables",
+   "baseUnit": "BUNCH",
+   "price": 15,
+   "mrp": 25,
+   "variants": [],
+   "stock": {
+    "1": 70,
+    "2": 42,
+    "3": 21
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "LEA-002",
+   "name": "Curry Leaves",
+   "slug": "curry-leaves",
+   "nameKn": "ಕರಿಬೇವು",
+   "categorySlug": "leafy-vegetables",
+   "baseUnit": "BUNCH",
+   "price": 30,
+   "mrp": 45,
+   "variants": [],
+   "stock": {
+    "1": 70,
+    "2": 42,
+    "3": 21
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "LEA-003",
+   "name": "Spinach",
+   "slug": "spinach",
+   "nameKn": "ಪಾಲಕ್ ಸೊಪ್ಪು",
+   "categorySlug": "leafy-vegetables",
+   "baseUnit": "BUNCH",
+   "price": 25,
+   "mrp": 40,
+   "variants": [],
+   "stock": {
+    "1": 70,
+    "2": 42,
+    "3": 21
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "LEA-004",
+   "name": "Spring Onion",
+   "slug": "spring-onion",
+   "nameKn": "ಸ್ಪ್ರಿಂಗ್ ಆನಿಯನ್",
+   "categorySlug": "leafy-vegetables",
+   "baseUnit": "BUNCH",
+   "price": 20,
+   "mrp": 30,
+   "variants": [],
+   "stock": {
+    "1": 70,
+    "2": 42,
+    "3": 21
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "LEA-005",
+   "name": "Gongura",
+   "slug": "gongura",
+   "nameKn": null,
+   "categorySlug": "leafy-vegetables",
+   "baseUnit": "BUNCH",
+   "price": 35,
+   "mrp": 50,
+   "variants": [],
+   "stock": {
+    "1": 70,
+    "2": 42,
+    "3": 21
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "LEA-006",
+   "name": "Mint Leaves / Pudina",
+   "slug": "mint-leaves-pudina",
+   "nameKn": "ಪುದೀನಾ",
+   "categorySlug": "leafy-vegetables",
+   "baseUnit": "BUNCH",
+   "price": 25,
+   "mrp": 40,
+   "variants": [],
+   "stock": {
+    "1": 70,
+    "2": 42,
+    "3": 0
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "LEA-007",
+   "name": "Dill Leaves / Sabbasige",
+   "slug": "dill-leaves-sabbasige",
+   "nameKn": "ಸಬ್ಬಸಿಗೆ ಸೊಪ್ಪು",
+   "categorySlug": "leafy-vegetables",
+   "baseUnit": "BUNCH",
+   "price": 25,
+   "mrp": 40,
+   "variants": [],
+   "stock": {
+    "1": 70,
+    "2": 42,
+    "3": 21
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "LEA-008",
+   "name": "Fenugreek Leaves / Mentya",
+   "slug": "fenugreek-leaves-mentya",
+   "nameKn": "ಮೆಂತ್ಯ ಸೊಪ್ಪು",
+   "categorySlug": "leafy-vegetables",
+   "baseUnit": "BUNCH",
+   "price": 25,
+   "mrp": 40,
+   "variants": [],
+   "stock": {
+    "1": 70,
+    "2": 42,
+    "3": 21
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "LEA-009",
+   "name": "Amaranthus Leaves / Dantu",
+   "slug": "amaranthus-leaves-dantu",
+   "nameKn": "ತಾಜಾ Dantu Soppu",
+   "categorySlug": "leafy-vegetables",
+   "baseUnit": "BUNCH",
+   "price": 25,
+   "mrp": 40,
+   "variants": [],
+   "stock": {
+    "1": 70,
+    "2": 0,
+    "3": 21
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "SPR-001",
+   "name": "Fenugreek Sprouts",
+   "slug": "fenugreek-sprouts",
+   "nameKn": "ಮೆಂತ್ಯ ಮೊಳಕೆ",
+   "categorySlug": "sprouts",
+   "baseUnit": "PACK",
+   "price": 35,
+   "mrp": 50,
+   "variants": [],
+   "stock": {
+    "1": 110,
+    "2": 66,
+    "3": 33
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "SPR-002",
+   "name": "Pea Sprouts",
+   "slug": "pea-sprouts",
+   "nameKn": null,
+   "categorySlug": "sprouts",
+   "baseUnit": "PACK",
+   "price": 35,
+   "mrp": 50,
+   "variants": [],
+   "stock": {
+    "1": 110,
+    "2": 66,
+    "3": 33
+   },
+   "offer": {
+    "3": false
+   },
+   "image": null
+  },
+  {
+   "sku": "SPR-003",
+   "name": "Green Gram / Mung Sprouts",
+   "slug": "green-gram-mung-sprouts",
+   "nameKn": "ಹೆಸರುಕಾಳು ಮೊಳಕೆ",
+   "categorySlug": "sprouts",
+   "baseUnit": "PACK",
+   "price": 30,
+   "mrp": 45,
+   "variants": [],
+   "stock": {
+    "1": 110,
+    "2": 66,
+    "3": 0
+   },
+   "offer": {
+    "3": true
+   },
+   "image": "green-gram-mung-sprouts.jpg"
+  },
+  {
+   "sku": "SPR-004",
+   "name": "Lentil Sprouts",
+   "slug": "lentil-sprouts",
+   "nameKn": "ಮಸೂರ ಬೇಳೆ ಮೊಳಕೆ",
+   "categorySlug": "sprouts",
+   "baseUnit": "PACK",
+   "price": 38,
+   "mrp": 55,
+   "variants": [],
+   "stock": {
+    "1": 110,
+    "2": 66,
+    "3": 33
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "SPR-005",
+   "name": "Radish Sprouts",
+   "slug": "radish-sprouts",
+   "nameKn": "ಮೂಲಂಗಿ ಮೊಳಕೆ",
+   "categorySlug": "sprouts",
+   "baseUnit": "PACK",
+   "price": 42,
+   "mrp": 60,
+   "variants": [],
+   "stock": {
+    "1": 110,
+    "2": 66,
+    "3": 33
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "MAS-001",
+   "name": "Turmeric Powder",
+   "slug": "turmeric-powder",
+   "nameKn": null,
+   "categorySlug": "masala-items",
+   "baseUnit": "PACK",
+   "price": 60,
+   "mrp": 80,
+   "variants": [],
+   "stock": {
+    "1": 110,
+    "2": 66,
+    "3": 33
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "MAS-002",
+   "name": "Chilli Powder",
+   "slug": "chilli-powder",
+   "nameKn": null,
+   "categorySlug": "masala-items",
+   "baseUnit": "PACK",
+   "price": 75,
+   "mrp": 100,
+   "variants": [],
+   "stock": {
+    "1": 110,
+    "2": 66,
+    "3": 33
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "MAS-003",
+   "name": "Coriander Powder",
+   "slug": "coriander-powder",
+   "nameKn": null,
+   "categorySlug": "masala-items",
+   "baseUnit": "PACK",
+   "price": 65,
+   "mrp": 85,
+   "variants": [],
+   "stock": {
+    "1": 110,
+    "2": 66,
+    "3": 33
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "MAS-004",
+   "name": "Mustard Seeds",
+   "slug": "mustard-seeds",
+   "nameKn": null,
+   "categorySlug": "masala-items",
+   "baseUnit": "PACK",
+   "price": 55,
+   "mrp": 75,
+   "variants": [],
+   "stock": {
+    "1": 110,
+    "2": 0,
+    "3": 0
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "MAS-005",
+   "name": "Cumin Seeds",
+   "slug": "cumin-seeds",
+   "nameKn": null,
+   "categorySlug": "masala-items",
+   "baseUnit": "PACK",
+   "price": 95,
+   "mrp": 125,
+   "variants": [],
+   "stock": {
+    "1": 110,
+    "2": 66,
+    "3": 33
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "MAS-006",
+   "name": "Fennel Seeds",
+   "slug": "fennel-seeds",
+   "nameKn": null,
+   "categorySlug": "masala-items",
+   "baseUnit": "PACK",
+   "price": 85,
+   "mrp": 110,
+   "variants": [],
+   "stock": {
+    "1": 110,
+    "2": 66,
+    "3": 33
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "MAS-007",
+   "name": "Fenugreek Seeds",
+   "slug": "fenugreek-seeds",
+   "nameKn": null,
+   "categorySlug": "masala-items",
+   "baseUnit": "PACK",
+   "price": 60,
+   "mrp": 80,
+   "variants": [],
+   "stock": {
+    "1": 110,
+    "2": 66,
+    "3": 33
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "MAS-008",
+   "name": "Cardamom",
+   "slug": "cardamom",
+   "nameKn": null,
+   "categorySlug": "masala-items",
+   "baseUnit": "PACK",
+   "price": 140,
+   "mrp": 180,
+   "variants": [],
+   "stock": {
+    "1": 110,
+    "2": 66,
+    "3": 33
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "MAS-009",
+   "name": "Cloves",
+   "slug": "cloves",
+   "nameKn": null,
+   "categorySlug": "masala-items",
+   "baseUnit": "PACK",
+   "price": 150,
+   "mrp": 190,
+   "variants": [],
+   "stock": {
+    "1": 110,
+    "2": 66,
+    "3": 33
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "MAS-010",
+   "name": "Cinnamon",
+   "slug": "cinnamon",
+   "nameKn": null,
+   "categorySlug": "masala-items",
+   "baseUnit": "PACK",
+   "price": 90,
+   "mrp": 120,
+   "variants": [],
+   "stock": {
+    "1": 110,
+    "2": 66,
+    "3": 0
+   },
+   "offer": {
+    "3": false
+   },
+   "image": null
+  },
+  {
+   "sku": "MAS-011",
+   "name": "Black Pepper",
+   "slug": "black-pepper",
+   "nameKn": null,
+   "categorySlug": "masala-items",
+   "baseUnit": "PACK",
+   "price": 180,
+   "mrp": 230,
+   "variants": [],
+   "stock": {
+    "1": 110,
+    "2": 66,
+    "3": 33
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "MAS-012",
+   "name": "Tamarind",
+   "slug": "tamarind",
+   "nameKn": "ಹುಣಸೆಹಣ್ಣು",
+   "categorySlug": "masala-items",
+   "baseUnit": "PACK",
+   "price": 65,
+   "mrp": 85,
+   "variants": [],
+   "stock": {
+    "1": 110,
+    "2": 66,
+    "3": 33
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "MAS-013",
+   "name": "Dry Red Chilli",
+   "slug": "dry-red-chilli",
+   "nameKn": "ಒಣ ಮೆಣಸಿನಕಾಯಿ",
+   "categorySlug": "masala-items",
+   "baseUnit": "KG",
+   "price": 240,
+   "mrp": 300,
+   "variants": [],
+   "stock": {
+    "1": 60,
+    "2": 0,
+    "3": 18
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "MAS-014",
+   "name": "Bay Leaf",
+   "slug": "bay-leaf",
+   "nameKn": null,
+   "categorySlug": "masala-items",
+   "baseUnit": "PACK",
+   "price": 45,
+   "mrp": 60,
+   "variants": [],
+   "stock": {
+    "1": 110,
+    "2": 66,
+    "3": 33
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "MAS-015",
+   "name": "Garam Masala",
+   "slug": "garam-masala",
+   "nameKn": null,
+   "categorySlug": "masala-items",
+   "baseUnit": "PACK",
+   "price": 95,
+   "mrp": 125,
+   "variants": [],
+   "stock": {
+    "1": 110,
+    "2": 66,
+    "3": 33
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "MAS-016",
+   "name": "Sambar Powder",
+   "slug": "sambar-powder",
+   "nameKn": null,
+   "categorySlug": "masala-items",
+   "baseUnit": "PACK",
+   "price": 75,
+   "mrp": 100,
+   "variants": [],
+   "stock": {
+    "1": 110,
+    "2": 66,
+    "3": 0
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "MAS-017",
+   "name": "Rasam Powder",
+   "slug": "rasam-powder",
+   "nameKn": null,
+   "categorySlug": "masala-items",
+   "baseUnit": "PACK",
+   "price": 75,
+   "mrp": 100,
+   "variants": [],
+   "stock": {
+    "1": 110,
+    "2": 66,
+    "3": 33
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  },
+  {
+   "sku": "MAS-018",
+   "name": "Bisi Bele Bath Powder",
+   "slug": "bisi-bele-bath-powder",
+   "nameKn": null,
+   "categorySlug": "masala-items",
+   "baseUnit": "PACK",
+   "price": 85,
+   "mrp": 110,
+   "variants": [],
+   "stock": {
+    "1": 110,
+    "2": 66,
+    "3": 33
+   },
+   "offer": {
+    "3": true
+   },
+   "image": null
+  }
+ ],
+ "existingProducts": [
+  {
+   "slug": "fresh-tomatoes",
+   "name": "Fresh Tomatoes",
+   "price": 40,
+   "mrp": 60,
+   "stock": {
+    "1": 25,
+    "2": 15,
+    "3": 8
+   },
+   "image": "tomato.jpg"
+  }
+ ]
+}

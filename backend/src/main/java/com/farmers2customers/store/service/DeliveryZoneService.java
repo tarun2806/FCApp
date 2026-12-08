@@ -1,0 +1,98 @@
+package com.farmers2customers.store.service;
+
+import java.util.List;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.farmers2customers.common.error.ApiException;
+import com.farmers2customers.common.error.ErrorCode;
+import com.farmers2customers.store.dto.DeliveryZoneInput;
+import com.farmers2customers.store.dto.DeliveryZoneResponse;
+import com.farmers2customers.store.entity.DeliveryZone;
+import com.farmers2customers.store.geo.PolygonGeometry;
+import com.farmers2customers.store.repository.DeliveryZoneRepository;
+import com.farmers2customers.store.repository.StoreRepository;
+
+/**
+ * Admin CRUD for outlet delivery-zone polygons. Every write validates the
+ * GeoJSON boundary (closed ring, in-range coords, no self-intersection).
+ * Audit logging happens in the controller, matching service-area endpoints.
+ * Coverage checks run read-side in StoreDiscoveryService.
+ */
+@Service
+public class DeliveryZoneService {
+
+    private final DeliveryZoneRepository zoneRepository;
+    private final StoreRepository storeRepository;
+
+    public DeliveryZoneService(DeliveryZoneRepository zoneRepository, StoreRepository storeRepository) {
+        this.zoneRepository = zoneRepository;
+        this.storeRepository = storeRepository;
+    }
+
+    @Transactional(readOnly = true)
+    public List<DeliveryZoneResponse> list(Long storeId) {
+        requireStore(storeId);
+        return zoneRepository.findByStoreIdOrderByPriorityDescNameAsc(storeId).stream()
+                .map(DeliveryZoneService::toResponse).toList();
+    }
+
+    @Transactional
+    public DeliveryZoneResponse create(Long storeId, DeliveryZoneInput input, Long actorId) {
+        requireStore(storeId);
+        DeliveryZone zone = DeliveryZone.polygon(storeId, input.name().trim(),
+                canonicalBoundary(input.boundary()),
+                input.active() == null || input.active(),
+                input.priority() == null ? 0 : input.priority(), actorId);
+        return toResponse(zoneRepository.save(zone));
+    }
+
+    @Transactional
+    public DeliveryZoneResponse update(Long storeId, Long zoneId, DeliveryZoneInput input) {
+        DeliveryZone zone = zoneRepository.findByIdAndStoreId(zoneId, storeId)
+                .orElseThrow(() -> ApiException.notFound(ErrorCode.NOT_FOUND, "Delivery zone not found"));
+        zone.update(input.name().trim(), canonicalBoundary(input.boundary()),
+                input.active() == null ? zone.isActive() : input.active(),
+                input.priority() == null ? zone.getPriority() : input.priority());
+        return toResponse(zoneRepository.save(zone));
+    }
+
+    @Transactional
+    public DeliveryZoneResponse setActive(Long storeId, Long zoneId, boolean active) {
+        DeliveryZone zone = zoneRepository.findByIdAndStoreId(zoneId, storeId)
+                .orElseThrow(() -> ApiException.notFound(ErrorCode.NOT_FOUND, "Delivery zone not found"));
+        zone.setActive(active);
+        return toResponse(zoneRepository.save(zone));
+    }
+
+    @Transactional
+    public void delete(Long storeId, Long zoneId) {
+        DeliveryZone zone = zoneRepository.findByIdAndStoreId(zoneId, storeId)
+                .orElseThrow(() -> ApiException.notFound(ErrorCode.NOT_FOUND, "Delivery zone not found"));
+        zoneRepository.delete(zone);
+    }
+
+    /** Validates the boundary and returns canonical GeoJSON for storage. */
+    private String canonicalBoundary(String boundary) {
+        PolygonGeometry.Polygon poly = PolygonGeometry.parse(boundary);
+        StringBuilder sb = new StringBuilder("{\"type\":\"Polygon\",\"coordinates\":[[");
+        for (int i = 0; i < poly.ring().size(); i++) {
+            if (i > 0) sb.append(',');
+            sb.append('[').append(poly.ring().get(i).lng()).append(',')
+                    .append(poly.ring().get(i).lat()).append(']');
+        }
+        return sb.append("]]}").toString();
+    }
+
+    private void requireStore(Long storeId) {
+        if (!storeRepository.existsById(storeId)) {
+            throw ApiException.notFound(ErrorCode.NOT_FOUND, "Outlet not found");
+        }
+    }
+
+    private static DeliveryZoneResponse toResponse(DeliveryZone z) {
+        return new DeliveryZoneResponse(z.getId(), z.getStoreId(), z.getName(), z.getBoundaryType(),
+                z.getBoundaryJson(), z.isActive(), z.getPriority(), z.getCreatedAt(), z.getUpdatedAt());
+    }
+}

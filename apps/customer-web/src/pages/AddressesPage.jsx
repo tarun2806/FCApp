@@ -6,10 +6,11 @@ import { useAuth } from '../lib/auth.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { EmptyState, ErrorCard, Field, inputCls, Skeleton } from '../components/ui.jsx';
 
-const EMPTY = { label: 'Home', contactName: '', contactPhone: '', line1: '', area: '', city: 'Bengaluru', state: 'Karnataka', pincode: '' };
+const EMPTY = { label: 'Home', contactName: '', contactPhone: '', line1: '', line2: '', landmark: '', area: '', city: 'Bengaluru', state: 'Karnataka', pincode: '' };
+const LABELS = ['Home', 'Work', 'Other'];
 
 function addrText(a) {
-  return [a.line1, a.line2, a.area, a.city, a.state, a.pincode].filter(Boolean).join(', ');
+  return [a.line1, a.line2, a.landmark, a.area, a.city, a.state, a.pincode].filter(Boolean).join(', ');
 }
 
 export default function AddressesPage() {
@@ -36,8 +37,8 @@ export default function AddressesPage() {
 
   const openNew = () => { setForm({ ...EMPTY, contactName: user?.fullName || '', contactPhone: user?.phone || '' }); setEditing('new'); };
   const openEdit = (a) => setEditing(a) || setForm({
-    label: a.label || 'Home', contactName: a.contactName || '', contactPhone: a.contactPhone || '',
-    line1: a.line1 || '', line2: a.line2 || '', area: a.area || '', city: a.city || '', state: a.state || '', pincode: a.pincode || '',
+    label: LABELS.includes(a.label) ? a.label : 'Other', contactName: a.contactName || '', contactPhone: a.contactPhone || '',
+    line1: a.line1 || '', line2: a.line2 || '', landmark: a.landmark || '', area: a.area || '', city: a.city || '', state: a.state || '', pincode: a.pincode || '',
   });
 
   const save = async (e) => {
@@ -109,11 +110,17 @@ export default function AddressesPage() {
       {editing && (
         <form onSubmit={save} className="mt-5 grid grid-cols-1 gap-4 rounded-md border border-line bg-white p-5 shadow-card sm:grid-cols-2">
           <h2 className="font-semibold sm:col-span-2">{editing === 'new' ? 'New address' : 'Edit address'}</h2>
-          <Field label="Label"><input className={inputCls} value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} /></Field>
+          <Field label="Label">
+        <select className={inputCls} value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })}>
+          {LABELS.map((l) => <option key={l} value={l}>{l}</option>)}
+        </select>
+      </Field>
           <Field label="Contact name" required><input required className={inputCls} value={form.contactName} onChange={(e) => setForm({ ...form, contactName: e.target.value })} /></Field>
           <Field label="Contact phone" required hint="10-digit Indian mobile"><input required className={inputCls} inputMode="tel" maxLength={10} value={form.contactPhone} onChange={(e) => setForm({ ...form, contactPhone: e.target.value.replace(/\D/g, '').slice(0, 10) })} /></Field>
           <Field label="Pincode" required><input required className={inputCls} inputMode="numeric" maxLength={6} value={form.pincode} onChange={(e) => setForm({ ...form, pincode: e.target.value.replace(/\D/g, '') })} /></Field>
           <div className="sm:col-span-2"><Field label="Address line" required><input required className={inputCls} value={form.line1} onChange={(e) => setForm({ ...form, line1: e.target.value })} placeholder="House no, street" /></Field></div>
+          <Field label="Address line 2"><input className={inputCls} value={form.line2} onChange={(e) => setForm({ ...form, line2: e.target.value })} placeholder="Apartment, floor, block" /></Field>
+          <Field label="Landmark / delivery instructions"><input className={inputCls} value={form.landmark} onChange={(e) => setForm({ ...form, landmark: e.target.value })} placeholder="Near the blue gate, ring bell twice…" /></Field>
           <Field label="Area / locality"><input className={inputCls} value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} /></Field>
           <Field label="City"><input className={inputCls} value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} /></Field>
           <Field label="State"><input className={inputCls} value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} /></Field>

@@ -35,6 +35,16 @@ async function parseError(res) {
 
 let refreshing = null;
 
+const REQUEST_TIMEOUT_MS = 30_000;
+const REFRESH_TIMEOUT_MS = 15_000;
+
+// Client-side timeout so a hung connection cannot leave `refreshing` pending
+// forever (which would keep the app on its boot spinner indefinitely).
+function requestSignal(timeoutMs) {
+  return typeof AbortSignal !== 'undefined' && AbortSignal.timeout
+    ? AbortSignal.timeout(timeoutMs) : undefined;
+}
+
 async function tryRefresh() {
   if (!refreshing) {
     refreshing = fetch(`${API_BASE_URL}/auth/refresh`, {
@@ -42,6 +52,7 @@ async function tryRefresh() {
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: '{}',
+      signal: requestSignal(REFRESH_TIMEOUT_MS),
     })
       .then(async (res) => {
         const text = await res.text().catch(() => '');
@@ -102,10 +113,12 @@ export async function api(path, { method = 'GET', body, params, auth = true, ide
       if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
     }
   }
+  const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
   const headers = { Accept: 'application/json' };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
   if (auth && accessToken) headers.Authorization = `Bearer ${accessToken}`;
   if (idemKey) headers['Idempotency-Key'] = idemKey;
+  const payload = body === undefined ? undefined : (isForm ? body : JSON.stringify(body));
 
   const cacheable = method === 'GET' && auth === false && !noCache && CACHEABLE_GET.test(path);
   const ckey = cacheable ? cacheKey(url) : null;
@@ -117,7 +130,8 @@ export async function api(path, { method = 'GET', body, params, auth = true, ide
       method,
       headers,
       credentials: 'include',
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: payload,
+      signal: requestSignal(REQUEST_TIMEOUT_MS),
     });
   } catch (e) {
     if (ckey) {
@@ -134,7 +148,7 @@ export async function api(path, { method = 'GET', body, params, auth = true, ide
     const refreshed = await tryRefresh();
     if (refreshed) {
       headers.Authorization = `Bearer ${accessToken}`;
-      res = await fetch(url, { method, headers, credentials: 'include', body: body !== undefined ? JSON.stringify(body) : undefined });
+      res = await fetch(url, { method, headers, credentials: 'include', body: payload, signal: requestSignal(REQUEST_TIMEOUT_MS) });
     } else {
       accessToken = null;
       if (onSessionExpired) onSessionExpired();

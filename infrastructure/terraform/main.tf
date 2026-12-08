@@ -193,11 +193,11 @@ resource "aws_elasticache_subnet_group" "main" {
 }
 
 resource "aws_elasticache_replication_group" "redis" {
-  replication_group_id       = "f2c-${var.environment}"
-  description                = "F2C ${var.environment} Redis (rate limiting)"
-  engine                     = "redis"
-  engine_version             = "7.1"
-  node_type                  = "cache.t4g.micro"
+  replication_group_id = "f2c-${var.environment}"
+  description          = "F2C ${var.environment} Redis (rate limiting)"
+  engine               = "redis"
+  engine_version       = "7.1"
+  node_type            = "cache.t4g.micro"
   # Set to 2 in production tfvars for automatic failover (primary+replica).
   num_cache_clusters         = local.redis_clusters
   parameter_group_name       = "default.redis7"
@@ -372,10 +372,10 @@ resource "aws_lb_listener" "http" {
 }
 
 resource "aws_acm_certificate" "main" {
-  count             = var.domain_name != "" ? 1 : 0
-  domain_name       = var.domain_name
+  count                     = var.domain_name != "" ? 1 : 0
+  domain_name               = var.domain_name
   subject_alternative_names = var.domain_sans
-  validation_method = "DNS"
+  validation_method         = "DNS"
   lifecycle { create_before_destroy = true }
 }
 
@@ -438,7 +438,17 @@ resource "aws_secretsmanager_secret_version" "app" {
     F2C_COOKIE_SECURE      = "true"
     # ALB nodes draw IPs from the public subnets; CIDR entries are honored by
     # TrustedProxyMatcher so per-client XFF rate limiting works behind the ALB.
-    F2C_TRUSTED_PROXIES    = join(",", aws_subnet.public[*].cidr_block)
+    F2C_TRUSTED_PROXIES = join(",", aws_subnet.public[*].cidr_block)
+    # Razorpay online payments stay disabled until real credentials are set.
+    F2C_PAYMENTS_ONLINE_ENABLED = var.razorpay_key_id != "" ? "true" : "false"
+    F2C_RAZORPAY_KEY_ID         = var.razorpay_key_id
+    F2C_RAZORPAY_KEY_SECRET     = var.razorpay_key_secret
+    F2C_RAZORPAY_WEBHOOK_SECRET = var.razorpay_webhook_secret
+    # SMS OTP stays 'unavailable' until provider onboarding + DLT registration.
+    F2C_SMS_PROVIDER        = var.sms_provider
+    F2C_SMS_SENDER_ID       = var.sms_sender_id
+    F2C_SMS_DLT_TEMPLATE_ID = var.sms_dlt_template_id
+    F2C_SMS_AUTH_KEY        = var.sms_auth_key
   })
 }
 
@@ -533,9 +543,7 @@ resource "aws_ecs_task_definition" "app" {
       { name = "F2C_EMAIL_PROVIDER", value = var.email_provider },
       { name = "F2C_EMAIL_FROM", value = var.email_from },
       { name = "F2C_EMAIL_REPLY_TO", value = var.email_reply_to },
-      { name = "F2C_SMS_PROVIDER", value = "unavailable" },
       { name = "F2C_REDIS_HOST", value = aws_elasticache_replication_group.redis.primary_endpoint_address },
-      { name = "F2C_REDIS_PASSWORD", value = var.redis_auth_token },
     ]
     secrets = [
       { name = "F2C_DB_URL", valueFrom = "${aws_secretsmanager_secret.app.arn}:F2C_DB_URL::" },
@@ -543,6 +551,15 @@ resource "aws_ecs_task_definition" "app" {
       { name = "F2C_DB_PASSWORD", valueFrom = "${aws_secretsmanager_secret.app.arn}:F2C_DB_PASSWORD::" },
       { name = "F2C_JWT_PRIVATE_KEY", valueFrom = "${aws_secretsmanager_secret.app.arn}:F2C_JWT_PRIVATE_KEY::" },
       { name = "F2C_JWT_PUBLIC_KEY", valueFrom = "${aws_secretsmanager_secret.app.arn}:F2C_JWT_PUBLIC_KEY::" },
+      { name = "F2C_REDIS_PASSWORD", valueFrom = "${aws_secretsmanager_secret.app.arn}:F2C_REDIS_PASSWORD::" },
+      { name = "F2C_PAYMENTS_ONLINE_ENABLED", valueFrom = "${aws_secretsmanager_secret.app.arn}:F2C_PAYMENTS_ONLINE_ENABLED::" },
+      { name = "F2C_RAZORPAY_KEY_ID", valueFrom = "${aws_secretsmanager_secret.app.arn}:F2C_RAZORPAY_KEY_ID::" },
+      { name = "F2C_RAZORPAY_KEY_SECRET", valueFrom = "${aws_secretsmanager_secret.app.arn}:F2C_RAZORPAY_KEY_SECRET::" },
+      { name = "F2C_RAZORPAY_WEBHOOK_SECRET", valueFrom = "${aws_secretsmanager_secret.app.arn}:F2C_RAZORPAY_WEBHOOK_SECRET::" },
+      { name = "F2C_SMS_PROVIDER", valueFrom = "${aws_secretsmanager_secret.app.arn}:F2C_SMS_PROVIDER::" },
+      { name = "F2C_SMS_SENDER_ID", valueFrom = "${aws_secretsmanager_secret.app.arn}:F2C_SMS_SENDER_ID::" },
+      { name = "F2C_SMS_DLT_TEMPLATE_ID", valueFrom = "${aws_secretsmanager_secret.app.arn}:F2C_SMS_DLT_TEMPLATE_ID::" },
+      { name = "F2C_SMS_AUTH_KEY", valueFrom = "${aws_secretsmanager_secret.app.arn}:F2C_SMS_AUTH_KEY::" },
     ]
     logConfiguration = {
       logDriver = "awslogs"

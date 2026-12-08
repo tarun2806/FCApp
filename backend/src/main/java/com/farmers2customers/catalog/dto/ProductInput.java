@@ -6,7 +6,7 @@ import jakarta.validation.constraints.NotNull;
 public record ProductInput(
         @NotNull Long categoryId,
         Long taxClassId,
-        @NotBlank String sku,
+        String sku,
         @NotBlank String name,
         String nameKn,
         String description,

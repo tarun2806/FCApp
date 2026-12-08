@@ -62,7 +62,7 @@ export default function WishlistPage() {
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {items.map((i) => (
             <div key={i.id} className="flex flex-col overflow-hidden rounded-md border border-line bg-white shadow-card">
-              <Link to={`/p/${i.productSlug}`} className="flex aspect-square items-center justify-center bg-gradient-to-br from-brand-soft via-canvas to-brand-soft/60 text-5xl" aria-hidden>🥬</Link>
+              <Link to={`/p/${i.productSlug}`} className="flex aspect-square items-center justify-center bg-gradient-to-br from-brand-soft via-canvas to-brand-soft/60 text-5xl" aria-hidden>📦</Link>
               <div className="flex flex-1 flex-col gap-1 p-2.5 sm:p-3">
                 <Link to={`/p/${i.productSlug}`} className="line-clamp-2 text-sm font-semibold hover:text-brand">{i.productName}</Link>
                 <p className="text-xs text-muted">{variantLabel(i.variantName, i.unit)}</p>

@@ -23,10 +23,15 @@ export function useStoreStatus(storeId) {
 export function outletBlockedReason(store) {
   if (!store) return null;
   if (store.status && store.status !== 'ACTIVE') {
-    return store.status === 'PAUSED' ? 'This outlet is temporarily paused.'
-      : store.status === 'CLOSED' ? 'This outlet is closed.'
-      : 'This outlet is not currently operating.';
+    if (store.status === 'PAUSED') return 'This outlet is temporarily paused.';
+    if (store.status === 'CLOSED') return 'This outlet is closed.';
+    return 'This outlet is not currently operating.';
   }
-  if (store.acceptsOrders === false) return 'This outlet is not accepting orders right now.';
+  if (store.acceptsOrders === false) {
+    const back = store.expectedReopenAt
+      ? ` Expected back ${new Date(store.expectedReopenAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}.`
+      : '';
+    return `Store currently offline — this store is not accepting orders right now. Please check back soon.${back}`;
+  }
   return null;
 }

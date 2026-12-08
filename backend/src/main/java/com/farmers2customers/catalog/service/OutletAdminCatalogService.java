@@ -127,29 +127,70 @@ public class OutletAdminCatalogService {
 
     @Transactional
     public StoreProductPrice setPrice(Long storeId, Long variantId, BigDecimal sellingPrice, BigDecimal mrp) {
+        return setPrice(storeId, variantId, sellingPrice, mrp, null, null);
+    }
+
+    @Transactional
+    public StoreProductPrice setPrice(Long storeId, Long variantId, BigDecimal sellingPrice, BigDecimal mrp,
+                                      BigDecimal costPrice, BigDecimal competitorPrice) {
+        return setPrice(storeId, variantId, sellingPrice, mrp, costPrice, competitorPrice, false);
+    }
+
+    @Transactional
+    public StoreProductPrice setPrice(Long storeId, Long variantId, BigDecimal sellingPrice, BigDecimal mrp,
+                                      BigDecimal costPrice, BigDecimal competitorPrice, boolean provisional) {
         requireStore(storeId);
-        if (sellingPrice == null || sellingPrice.signum() < 0) {
-            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR, "sellingPrice must be >= 0");
-        }
+        validatePrices(sellingPrice, mrp, costPrice, competitorPrice);
         ProductVariant v = variantRepository.findById(variantId)
                 .orElseThrow(() -> ApiException.notFound(ErrorCode.NOT_FOUND, "Variant not found"));
-        return savePrice(storeId, v.getProductId(), variantId, sellingPrice, mrp);
+        return savePrice(storeId, v.getProductId(), variantId, sellingPrice, mrp, costPrice, competitorPrice, provisional);
     }
 
     /** Product-level (variantId NULL) price for SHARED/non-variant-tracked products. */
     @Transactional
     public StoreProductPrice setProductPrice(Long storeId, Long productId, BigDecimal sellingPrice, BigDecimal mrp) {
+        return setProductPrice(storeId, productId, sellingPrice, mrp, null, null);
+    }
+
+    /** Product-level (variantId NULL) price for SHARED/non-variant-tracked products. */
+    @Transactional
+    public StoreProductPrice setProductPrice(Long storeId, Long productId, BigDecimal sellingPrice, BigDecimal mrp,
+                                             BigDecimal costPrice, BigDecimal competitorPrice) {
+        return setProductPrice(storeId, productId, sellingPrice, mrp, costPrice, competitorPrice, false);
+    }
+
+    /** Product-level (variantId NULL) price for SHARED/non-variant-tracked products. */
+    @Transactional
+    public StoreProductPrice setProductPrice(Long storeId, Long productId, BigDecimal sellingPrice, BigDecimal mrp,
+                                             BigDecimal costPrice, BigDecimal competitorPrice, boolean provisional) {
         requireStore(storeId);
+        validatePrices(sellingPrice, mrp, costPrice, competitorPrice);
+        productRepository.findById(productId)
+                .orElseThrow(() -> ApiException.notFound(ErrorCode.NOT_FOUND, "Product not found"));
+        return savePrice(storeId, productId, null, sellingPrice, mrp, costPrice, competitorPrice, provisional);
+    }
+
+    private void validatePrices(BigDecimal sellingPrice, BigDecimal mrp,
+                                BigDecimal costPrice, BigDecimal competitorPrice) {
         if (sellingPrice == null || sellingPrice.signum() < 0) {
             throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR, "sellingPrice must be >= 0");
         }
-        productRepository.findById(productId)
-                .orElseThrow(() -> ApiException.notFound(ErrorCode.NOT_FOUND, "Product not found"));
-        return savePrice(storeId, productId, null, sellingPrice, mrp);
+        for (BigDecimal v : new BigDecimal[]{mrp, costPrice, competitorPrice}) {
+            if (v != null && v.signum() < 0) {
+                throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR, "price fields must be >= 0");
+            }
+        }
     }
 
     private StoreProductPrice savePrice(Long storeId, Long productId, Long variantId,
-                                        BigDecimal sellingPrice, BigDecimal mrp) {
+                                        BigDecimal sellingPrice, BigDecimal mrp,
+                                        BigDecimal costPrice, BigDecimal competitorPrice) {
+        return savePrice(storeId, productId, variantId, sellingPrice, mrp, costPrice, competitorPrice, false);
+    }
+
+    private StoreProductPrice savePrice(Long storeId, Long productId, Long variantId,
+                                        BigDecimal sellingPrice, BigDecimal mrp,
+                                        BigDecimal costPrice, BigDecimal competitorPrice, boolean provisional) {
         LocalDate today = LocalDate.now();
         // close any currently-effective open-ended row for this scope
         priceRepository.findEffective(storeId, productId, variantId, today).stream()
@@ -168,8 +209,10 @@ public class OutletAdminCatalogService {
                         old.close(today.minusDays(1));
                     }
                 });
-        return priceRepository.save(StoreProductPrice.of(storeId, productId, variantId,
-                sellingPrice, mrp, today, null));
+        StoreProductPrice row = StoreProductPrice.of(storeId, productId, variantId,
+                sellingPrice, mrp, costPrice, competitorPrice, today, null);
+        row.setProvisional(provisional);
+        return priceRepository.save(row);
     }
 
     public Page<StoreInventory> inventory(Long storeId, boolean lowStockOnly, Pageable pageable) {
@@ -188,6 +231,9 @@ public class OutletAdminCatalogService {
         return new AdminOutletProductDto.VariantStock(variantId, v == null ? p.getSku() : v.getSku(),
                 v == null ? null : v.getName(), v == null ? p.getBaseUnit() : v.getUnit(),
                 price == null ? null : price.getPrice(), price == null ? null : price.getCompareAt(),
+                price == null ? null : price.getCostPrice(), price == null ? null : price.getCompetitorPrice(),
+                price != null && price.isProvisional(),
+                price == null ? null : price.getUpdatedAt(),
                 inv.map(StoreInventory::getQuantityOnHand).orElse(null),
                 inv.map(StoreInventory::getQuantityReserved).orElse(null),
                 inv.map(StoreInventory::available).orElse(null),

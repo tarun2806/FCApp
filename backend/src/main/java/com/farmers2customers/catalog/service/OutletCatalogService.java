@@ -309,10 +309,12 @@ public class OutletCatalogService {
                     offerMap, invMap, priceMap));
         }
         String query = q == null ? null : q.trim().toLowerCase();
+        // A parent category aggregates products filed under its subcategories.
+        java.util.Set<Long> categoryScope = categoryId == null ? null : descendantCategoryIds(categoryId);
 
         List<OutletProductDto> rows = new java.util.ArrayList<>();
         for (Product p : products) {
-            if (categoryId != null && !categoryId.equals(p.getCategoryId())) continue;
+            if (categoryScope != null && !categoryScope.contains(p.getCategoryId())) continue;
             if (query != null && !p.getName().toLowerCase().contains(query)
                     && (p.getNameKn() == null || !p.getNameKn().toLowerCase().contains(query))
                     && (p.getSku() == null || !p.getSku().toLowerCase().contains(query))) continue;
@@ -330,6 +332,25 @@ public class OutletCatalogService {
         int from = (int) Math.min(pageable.getOffset(), rows.size());
         int to = Math.min(from + pageable.getPageSize(), rows.size());
         return new org.springframework.data.domain.PageImpl<>(rows.subList(from, to), pageable, rows.size());
+    }
+
+    /** Category id plus all descendant (sub)category ids. */
+    private java.util.Set<Long> descendantCategoryIds(Long rootId) {
+        java.util.Set<Long> ids = new java.util.HashSet<>();
+        ids.add(rootId);
+        Map<Long, List<Long>> children = new HashMap<>();
+        for (Category c : categoryRepository.findAllByOrderBySortOrderAscNameAsc()) {
+            if (c.getParentId() != null) {
+                children.computeIfAbsent(c.getParentId(), k -> new java.util.ArrayList<>()).add(c.getId());
+            }
+        }
+        java.util.ArrayDeque<Long> queue = new java.util.ArrayDeque<>(List.of(rootId));
+        while (!queue.isEmpty()) {
+            for (Long child : children.getOrDefault(queue.poll(), List.of())) {
+                if (ids.add(child)) queue.add(child);
+            }
+        }
+        return ids;
     }
 
     private java.util.Comparator<OutletProductDto> comparatorFor(String sort) {
