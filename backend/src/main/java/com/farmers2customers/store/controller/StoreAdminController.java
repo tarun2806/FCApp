@@ -38,6 +38,8 @@ import com.farmers2customers.store.dto.StoreAdminDto;
 import com.farmers2customers.store.dto.StoreInput;
 import com.farmers2customers.store.dto.ZoneCheckRequest;
 import com.farmers2customers.store.dto.ZoneCheckResponse;
+import com.farmers2customers.serviceability.dto.ZonePreviewResponse;
+import com.farmers2customers.serviceability.service.StoreDiscoveryService;
 import com.farmers2customers.store.service.DeliveryZoneService;
 import com.farmers2customers.store.service.OutletScopeService;
 import com.farmers2customers.store.service.ServiceAreaService;
@@ -57,17 +59,20 @@ public class StoreAdminController {
     private final StoreManagementService storeService;
     private final ServiceAreaService serviceAreaService;
     private final DeliveryZoneService deliveryZoneService;
+    private final StoreDiscoveryService storeDiscoveryService;
     private final OutletScopeService outletScopeService;
     private final AuditService auditService;
     private final AuditLogRepository auditLogRepository;
 
     public StoreAdminController(StoreManagementService storeService, ServiceAreaService serviceAreaService,
                                 DeliveryZoneService deliveryZoneService,
+                                StoreDiscoveryService storeDiscoveryService,
                                 OutletScopeService outletScopeService, AuditService auditService,
                                 AuditLogRepository auditLogRepository) {
         this.storeService = storeService;
         this.serviceAreaService = serviceAreaService;
         this.deliveryZoneService = deliveryZoneService;
+        this.storeDiscoveryService = storeDiscoveryService;
         this.outletScopeService = outletScopeService;
         this.auditService = auditService;
         this.auditLogRepository = auditLogRepository;
@@ -236,6 +241,18 @@ public class StoreAdminController {
                                                @Valid @RequestBody ZoneCheckRequest input) {
         requireAccess(principal, storeId);
         return deliveryZoneService.check(storeId, input);
+    }
+
+    /**
+     * Cross-outlet test point: evaluates a coordinate against EVERY outlet's
+     * zones/coverage using the same logic as customer store discovery, and
+     * reports which outlet would actually be selected and why.
+     */
+    @PostMapping("/delivery-zones/preview")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
+    public ZonePreviewResponse previewDeliveryZones(@Valid @RequestBody ZoneCheckRequest input) {
+        return storeDiscoveryService.preview(input == null ? null : input.latitude(),
+                input == null ? null : input.longitude());
     }
 
     @PostMapping("/stores/{storeId}/delivery-zones")

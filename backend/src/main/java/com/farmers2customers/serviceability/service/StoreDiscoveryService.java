@@ -14,11 +14,11 @@ import com.farmers2customers.serviceability.dto.StoreDiscoveryRequest;
 import com.farmers2customers.serviceability.dto.StoreDiscoveryResponse;
 import com.farmers2customers.serviceability.dto.StoreDiscoveryResponse.Location;
 import com.farmers2customers.serviceability.dto.StoreDiscoveryResponse.Outlet;
+import com.farmers2customers.serviceability.dto.ZonePreviewResponse;
 import com.farmers2customers.store.entity.DeliveryZone;
 import com.farmers2customers.store.entity.Store;
 import com.farmers2customers.store.entity.StoreServiceArea;
 import com.farmers2customers.store.entity.StoreSetting;
-import com.farmers2customers.store.geo.PolygonGeometry;
 import com.farmers2customers.store.repository.DeliveryZoneRepository;
 import com.farmers2customers.store.repository.StoreRepository;
 import com.farmers2customers.store.repository.StoreServiceAreaRepository;
@@ -101,9 +101,14 @@ public class StoreDiscoveryService {
                     openNow, 0, false, reasons));
         }
 
+        // Ranking: nearest outlet first (real distance when coordinates are
+        // known), then configured delivery fee, then store id — fully
+        // deterministic. Zone priority is NEVER part of this ordering: it
+        // only resolves overlapping zones within one outlet.
         outlets.sort(Comparator
                 .comparing((Outlet o) -> o.distanceKm() == null ? BigDecimal.valueOf(Double.MAX_VALUE) : o.distanceKm())
-                .thenComparing(o -> o.deliveryFee() == null ? BigDecimal.valueOf(Double.MAX_VALUE) : o.deliveryFee()));
+                .thenComparing(o -> o.deliveryFee() == null ? BigDecimal.valueOf(Double.MAX_VALUE) : o.deliveryFee())
+                .thenComparing(Outlet::storeId));
         List<Outlet> ranked = new ArrayList<>();
         for (int i = 0; i < outlets.size(); i++) {
             Outlet o = outlets.get(i);
@@ -142,13 +147,16 @@ public class StoreDiscoveryService {
         if (!activeZones.isEmpty()) {
             coordMatch = false;
             if (loc.lat != null && loc.lng != null) {
-                double lat = loc.lat.doubleValue(), lng = loc.lng.doubleValue();
-                for (DeliveryZone z : activeZones) {
-                    if (PolygonGeometry.contains(z.getBoundaryJson(), lng, lat)) {
-                        coordMatch = true;
-                        zoneMatchName = z.getName();
-                        break;
-                    }
+                // Zones-win rule: when an outlet has active zones, ONLY a
+                // polygon match counts — radius/pincode cannot override it.
+                // Priority decides which overlapping zone is credited, never
+                // whether the outlet covers the point.
+                DeliveryZone match = com.farmers2customers.store.service.DeliveryZoneService
+                        .matchingZones(activeZones, loc.lat.doubleValue(), loc.lng.doubleValue())
+                        .stream().findFirst().orElse(null);
+                if (match != null) {
+                    coordMatch = true;
+                    zoneMatchName = match.getName();
                 }
             }
         } else if (!coordMatch && loc.pincode != null) {
@@ -202,6 +210,84 @@ public class StoreDiscoveryService {
     /** Saved-address discovery — caller must own the address. */
     public StoreDiscoveryResponse discoverForAddress(Long userId, Long addressId) {
         return discover(new StoreDiscoveryRequest(null, null, addressId, null, null), userId);
+    }
+
+    /**
+     * Admin preview: evaluate a coordinate against every outlet using the
+     * exact coverage/status/ranking logic of {@link #discover}. Zone priority
+     * orders matching zones within an outlet only; the selected outlet is the
+     * nearest eligible online outlet, identical to customer discovery.
+     */
+    public ZonePreviewResponse preview(BigDecimal lat, BigDecimal lng) {
+        if (lat == null || lng == null) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
+                    "latitude and longitude are required");
+        }
+        if (lat.compareTo(BigDecimal.valueOf(-90)) < 0 || lat.compareTo(BigDecimal.valueOf(90)) > 0
+                || lng.compareTo(BigDecimal.valueOf(-180)) < 0 || lng.compareTo(BigDecimal.valueOf(180)) > 0) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR, "Coordinate out of range");
+        }
+        ResolvedLocation loc = new ResolvedLocation(lat, lng, null);
+        List<ZonePreviewResponse.OutletCoverage> rows = new ArrayList<>();
+        for (Store s : storeRepository.findAllByOrderByNameAsc()) {
+            Coverage cov = coverage(s, loc);
+            List<DeliveryZone> activeZones = deliveryZoneRepository.findByStoreIdAndActiveTrue(s.getId());
+            List<DeliveryZone> matches = com.farmers2customers.store.service.DeliveryZoneService
+                    .matchingZones(activeZones, lat.doubleValue(), lng.doubleValue());
+            List<ZonePreviewResponse.ZoneMatch> zoneMatches = new java.util.ArrayList<>();
+            for (int i = 0; i < matches.size(); i++) {
+                DeliveryZone z = matches.get(i);
+                zoneMatches.add(new ZonePreviewResponse.ZoneMatch(z.getId(), z.getName(),
+                        z.getPriority(), i == 0));
+            }
+            String blocked = blockedReason(s);
+            Boolean openNow = storeManagementService.openNow(s.getId());
+            boolean closed = Boolean.FALSE.equals(openNow);
+            String unavailableReason = blocked != null ? blocked
+                    : closed ? "Outlet is currently closed" : null;
+            rows.add(new ZonePreviewResponse.OutletCoverage(s.getId(), s.getName(),
+                    s.getStatus().name(), s.isAcceptsOrders(),
+                    cov == null ? null : cov.distance(), cov != null, openNow,
+                    unavailableReason, false, zoneMatches));
+        }
+
+        // Same winner as discover(): nearest eligible outlet by distance, then
+        // delivery fee, then store id. Zone priority plays no part here.
+        ZonePreviewResponse.OutletCoverage winner = rows.stream()
+                .filter(r -> r.covered() && r.unavailableReason() == null)
+                .min(Comparator
+                        .comparing((ZonePreviewResponse.OutletCoverage r) ->
+                                r.distanceKm() == null ? BigDecimal.valueOf(Double.MAX_VALUE) : r.distanceKm())
+                        .thenComparing(r -> settingDecimal(r.storeId(), "delivery_fee") == null
+                                ? BigDecimal.valueOf(Double.MAX_VALUE)
+                                : settingDecimal(r.storeId(), "delivery_fee"))
+                        .thenComparing(ZonePreviewResponse.OutletCoverage::storeId))
+                .orElse(null);
+
+        List<ZonePreviewResponse.OutletCoverage> finalRows = rows.stream()
+                .map(r -> winner != null && r.storeId().equals(winner.storeId())
+                        ? new ZonePreviewResponse.OutletCoverage(r.storeId(), r.storeName(), r.storeStatus(),
+                                r.acceptsOrders(), r.distanceKm(), r.covered(), r.openNow(),
+                                r.unavailableReason(), true, r.matchingZones())
+                        : r)
+                .toList();
+
+        String message;
+        if (winner != null) {
+            message = "Covered by " + countCovering(rows) + " outlet(s); '"
+                    + winner.storeName() + "' would be selected (nearest eligible online outlet).";
+        } else if (rows.stream().anyMatch(r -> r.covered())) {
+            message = "Covered by " + countCovering(rows)
+                    + " outlet(s), but all covering outlets are offline, closed, or not accepting orders.";
+        } else {
+            message = "No outlet covers this point — no active zone, radius, or pincode rule matches.";
+        }
+        return new ZonePreviewResponse(lat, lng, finalRows,
+                winner == null ? null : winner.storeId(), message);
+    }
+
+    private static long countCovering(List<ZonePreviewResponse.OutletCoverage> rows) {
+        return rows.stream().filter(ZonePreviewResponse.OutletCoverage::covered).count();
     }
 
     private record ResolvedLocation(BigDecimal lat, BigDecimal lng, String pincode, String resolvedAddress) {

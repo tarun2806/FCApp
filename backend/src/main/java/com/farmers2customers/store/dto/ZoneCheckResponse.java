@@ -5,6 +5,7 @@ public record ZoneCheckResponse(
         boolean inside,
         Long zoneId,
         String zoneName,
+        Integer zonePriority,
         String outletName,
         String outletStatus,
         Boolean acceptsOrders,

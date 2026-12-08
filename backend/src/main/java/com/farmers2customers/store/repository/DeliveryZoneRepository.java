@@ -9,7 +9,7 @@ import com.farmers2customers.store.entity.DeliveryZone;
 
 public interface DeliveryZoneRepository extends JpaRepository<DeliveryZone, Long> {
 
-    List<DeliveryZone> findByStoreIdOrderByPriorityDescNameAsc(Long storeId);
+    List<DeliveryZone> findByStoreId(Long storeId);
 
     List<DeliveryZone> findByStoreIdAndActiveTrue(Long storeId);
 

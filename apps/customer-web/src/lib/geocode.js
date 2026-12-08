@@ -35,21 +35,51 @@ export function addressQuery(form) {
 }
 
 /**
+ * Ordered fallback queries, most specific first. House numbers and long
+ * locality strings frequently make Nominatim return nothing, so we retry
+ * with progressively coarser queries — including each comma-separated part
+ * of the area field ("SR Naidu Layout, Hongasandra" → try "Hongasandra")
+ * and finally city+pincode. Every candidate is a real geocoded place; a
+ * pincode-only hit is a genuine area centroid, never an invented point.
+ */
+export function candidateQueries(form) {
+  const f = (k) => (form[k] || '').trim();
+  const line1 = f('line1'), line2 = f('line2'), area = f('area');
+  const landmark = f('landmark'), city = f('city'), state = f('state'), pincode = f('pincode');
+  const queries = [];
+  const push = (parts) => {
+    const q = parts.filter(Boolean).join(', ');
+    if (q && !queries.includes(q)) queries.push(q);
+  };
+  push([line1, line2, area, landmark, city, state, pincode]);
+  push([line2, area, landmark, city, state, pincode]);
+  push([area, landmark, city, state, pincode]);
+  for (const part of area.split(',').map((s) => s.trim()).filter((s) => s.length > 3)) {
+    push([part, city, pincode]);
+  }
+  push([city, state, pincode]);
+  return queries;
+}
+
+/**
  * Geocode a manual address to { latitude, longitude, label } using the best
  * Nominatim match, or null when nothing usable comes back. Never fabricates
  * coordinates — a null result means "no coordinate source", not (0,0).
  */
 export async function geocodeAddress(form) {
-  const q = addressQuery(form);
-  if (!q) return null;
-  try {
-    const results = await searchNominatim(q);
-    const r = results?.[0];
-    const lat = parseFloat(r?.lat), lng = parseFloat(r?.lon);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-    if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
-    return { latitude: lat, longitude: lng, label: resultLabel(r) || r.display_name || null };
-  } catch {
-    return null;
+  const queries = candidateQueries(form);
+  if (queries.length === 0) return null;
+  for (const q of queries) {
+    try {
+      const results = await searchNominatim(q);
+      const r = results?.[0];
+      const lat = parseFloat(r?.lat), lng = parseFloat(r?.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+      if (lat < -90 || lat > 90 || lng < -180 || lng > 180) continue;
+      return { latitude: lat, longitude: lng, label: resultLabel(r) || r.display_name || null };
+    } catch {
+      // try the next, coarser query
+    }
   }
+  return null;
 }

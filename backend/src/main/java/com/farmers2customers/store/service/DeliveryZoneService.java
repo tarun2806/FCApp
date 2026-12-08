@@ -1,5 +1,6 @@
 package com.farmers2customers.store.service;
 
+import java.util.Comparator;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
@@ -22,9 +23,20 @@ import com.farmers2customers.store.repository.StoreRepository;
  * GeoJSON boundary (closed ring, in-range coords, no self-intersection).
  * Audit logging happens in the controller, matching service-area endpoints.
  * Coverage checks run read-side in StoreDiscoveryService.
+ *
+ * Zone priority semantics: lower number = higher priority, evaluated ONLY
+ * among active zones of the SAME outlet to decide which overlapping zone is
+ * credited. Priority is never compared across outlets — outlet selection is
+ * decided by coverage + operating status + distance in StoreDiscoveryService.
+ * Ties on priority break by ascending zone id (stable, deterministic).
  */
 @Service
 public class DeliveryZoneService {
+
+    /** Evaluation order for zones within one outlet: priority ASC (1 = highest), then id ASC. */
+    public static final Comparator<DeliveryZone> ZONE_MATCH_ORDER = Comparator
+            .comparingInt(DeliveryZone::getPriority)
+            .thenComparing(DeliveryZone::getId);
 
     private final DeliveryZoneRepository zoneRepository;
     private final StoreRepository storeRepository;
@@ -37,7 +49,8 @@ public class DeliveryZoneService {
     @Transactional(readOnly = true)
     public List<DeliveryZoneResponse> list(Long storeId) {
         requireStore(storeId);
-        return zoneRepository.findByStoreIdOrderByPriorityDescNameAsc(storeId).stream()
+        return zoneRepository.findByStoreId(storeId).stream()
+                .sorted(ZONE_MATCH_ORDER.thenComparing(DeliveryZone::getName))
                 .map(DeliveryZoneService::toResponse).toList();
     }
 
@@ -47,7 +60,7 @@ public class DeliveryZoneService {
         DeliveryZone zone = DeliveryZone.polygon(storeId, input.name().trim(),
                 canonicalBoundary(input.boundary()),
                 input.active() == null || input.active(),
-                input.priority() == null ? 0 : input.priority(), actorId);
+                input.priority() == null ? nextPriority(storeId) : input.priority(), actorId);
         return toResponse(zoneRepository.save(zone));
     }
 
@@ -77,6 +90,31 @@ public class DeliveryZoneService {
     }
 
     /**
+     * All ACTIVE zones (from the given candidate set — callers pass the
+     * outlet's active zones) that contain the point, in evaluation order:
+     * priority ASC (1 = highest), then zone id ASC. Malformed persisted
+     * boundaries are skipped rather than breaking the check.
+     */
+    public static List<DeliveryZone> matchingZones(List<DeliveryZone> activeZones, double lat, double lng) {
+        return activeZones.stream()
+                .sorted(ZONE_MATCH_ORDER)
+                .filter(z -> {
+                    try {
+                        return PolygonGeometry.contains(z.getBoundaryJson(), lng, lat);
+                    } catch (ApiException malformed) {
+                        return false;
+                    }
+                })
+                .toList();
+    }
+
+    /** Next priority for a new zone: one above the current maximum (min 1). */
+    private int nextPriority(Long storeId) {
+        return zoneRepository.findByStoreId(storeId).stream()
+                .mapToInt(DeliveryZone::getPriority).max().orElse(0) + 1;
+    }
+
+    /**
      * Admin "test point": is this coordinate inside one of the outlet's ACTIVE
      * zones, and can the outlet currently take orders? Read-only — inactive
      * zones never count, matching StoreDiscoveryService coverage rules.
@@ -85,28 +123,11 @@ public class DeliveryZoneService {
     public ZoneCheckResponse check(Long storeId, ZoneCheckRequest req) {
         Store store = storeRepository.findById(storeId)
                 .orElseThrow(() -> ApiException.notFound(ErrorCode.NOT_FOUND, "Outlet not found"));
-        if (req == null || req.latitude() == null || req.longitude() == null) {
-            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
-                    "latitude and longitude are required");
-        }
-        double lat = req.latitude().doubleValue(), lng = req.longitude().doubleValue();
-        if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
-            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
-                    "Coordinate out of range");
-        }
-        List<DeliveryZone> zones = zoneRepository.findByStoreIdAndActiveTrue(storeId).stream()
-                .sorted(java.util.Comparator
-                        .comparingInt(DeliveryZone::getPriority).reversed()
-                        .thenComparing(DeliveryZone::getName))
-                .toList();
-        DeliveryZone hit = null;
-        for (DeliveryZone z : zones) {
-            try {
-                if (PolygonGeometry.contains(z.getBoundaryJson(), lng, lat)) { hit = z; break; }
-            } catch (ApiException malformed) {
-                // A malformed persisted zone must not break the check for others.
-            }
-        }
+        double[] ll = validatedPoint(req);
+        double lat = ll[0], lng = ll[1];
+        List<DeliveryZone> zones = zoneRepository.findByStoreIdAndActiveTrue(storeId);
+        List<DeliveryZone> matches = matchingZones(zones, lat, lng);
+        DeliveryZone hit = matches.isEmpty() ? null : matches.get(0);
         boolean online = store.getStatus() == Store.Status.ACTIVE && store.isAcceptsOrders();
         String reason;
         if (hit == null) {
@@ -122,8 +143,21 @@ public class DeliveryZoneService {
             reason = "Inside zone '" + hit.getName() + "' — outlet can deliver here";
         }
         return new ZoneCheckResponse(hit != null, hit == null ? null : hit.getId(),
-                hit == null ? null : hit.getName(), store.getName(),
-                store.getStatus().name(), store.isAcceptsOrders(), reason);
+                hit == null ? null : hit.getName(), hit == null ? null : hit.getPriority(),
+                store.getName(), store.getStatus().name(), store.isAcceptsOrders(), reason);
+    }
+
+    private double[] validatedPoint(ZoneCheckRequest req) {
+        if (req == null || req.latitude() == null || req.longitude() == null) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
+                    "latitude and longitude are required");
+        }
+        double lat = req.latitude().doubleValue(), lng = req.longitude().doubleValue();
+        if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
+                    "Coordinate out of range");
+        }
+        return new double[]{lat, lng};
     }
 
     /** Validates the boundary and returns canonical GeoJSON for storage. */

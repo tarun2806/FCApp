@@ -112,8 +112,13 @@ class DeliveryZoneIntegrationTest {
     }
 
     private long createZone(String token, long storeId, String name, String boundary) throws Exception {
+        return createZone(token, storeId, name, boundary, null);
+    }
+
+    private long createZone(String token, long storeId, String name, String boundary, Integer priority) throws Exception {
+        String p = priority == null ? "" : ",\"priority\":" + priority;
         String body = "{\"name\":\"" + name + "\",\"boundary\":" + objectMapper.writeValueAsString(boundary)
-                + ",\"active\":true,\"priority\":0}";
+                + ",\"active\":true" + p + "}";
         MvcResult r = mvc.perform(post("/api/v1/admin/stores/" + storeId + "/delivery-zones")
                         .header(H, "Bearer " + token).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated()).andReturn();
@@ -444,6 +449,215 @@ class DeliveryZoneIntegrationTest {
         assertThat(zoneCheck(admin, s1, 12.91, 77.64).get("inside").asBoolean())
                 .as("other outlet's zone ignored").isFalse();
         assertThat(zoneCheck(admin, s2, 12.91, 77.64).get("inside").asBoolean()).isTrue();
+    }
+
+    // Square (±0.01°) around an arbitrary center — used with unique remote
+    // centers per test so zones/stores from other tests can't interfere.
+    private static String squareAround(double lat, double lng) {
+        return "{\"type\":\"Polygon\",\"coordinates\":[[[" + (lng - 0.01) + "," + (lat - 0.01) + "],["
+                + (lng + 0.01) + "," + (lat - 0.01) + "],[" + (lng + 0.01) + "," + (lat + 0.01) + "],["
+                + (lng - 0.01) + "," + (lat + 0.01) + "],[" + (lng - 0.01) + "," + (lat - 0.01) + "]]]}";
+    }
+
+    // ---------- zone priority semantics ----------
+
+    @Test
+    void zonePriority_sameOutlet_lowerNumberIsCredited() throws Exception {
+        String admin = staffToken("SUPER_ADMIN");
+        long storeId = createStore(admin, "ZP-" + counter, null);
+        activateStore(admin, storeId);
+        // created second but higher priority (1 beats 2)
+        createZone(admin, storeId, "Backup", ZONE_SQUARE, 2);
+        long highId = createZone(admin, storeId, "Primary", ZONE_SQUARE, 1);
+
+        JsonNode check = zoneCheck(admin, storeId, 12.91, 77.61);
+        assertThat(check.get("inside").asBoolean()).isTrue();
+        assertThat(check.get("zoneId").asLong()).isEqualTo(highId);
+        assertThat(check.get("zoneName").asText()).isEqualTo("Primary");
+        assertThat(check.get("zonePriority").asInt()).isEqualTo(1);
+
+        JsonNode outlet = outletFor(storeId, 12.91, 77.61);
+        assertThat(outlet.get("reasons").toString()).contains("delivery zone 'Primary'");
+
+        // swapping priorities swaps the credited zone — priority is editable
+        mvc.perform(put("/api/v1/admin/stores/" + storeId + "/delivery-zones/" + highId)
+                        .header(H, "Bearer " + admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Primary\",\"boundary\":" + objectMapper.writeValueAsString(ZONE_SQUARE)
+                                + ",\"priority\":9}"))
+                .andExpect(status().isOk());
+        JsonNode after = zoneCheck(admin, storeId, 12.91, 77.61);
+        assertThat(after.get("zoneName").asText()).isEqualTo("Backup");
+    }
+
+    @Test
+    void zonePriority_samePriority_breaksByZoneId() throws Exception {
+        String admin = staffToken("SUPER_ADMIN");
+        long storeId = createStore(admin, "ZT-" + counter, null);
+        activateStore(admin, storeId);
+        long firstId = createZone(admin, storeId, "First", ZONE_SQUARE, 1);
+        createZone(admin, storeId, "Second", ZONE_SQUARE, 1);
+
+        JsonNode check = zoneCheck(admin, storeId, 12.91, 77.61);
+        assertThat(check.get("zoneId").asLong())
+                .as("same priority -> lowest zone id wins (deterministic)").isEqualTo(firstId);
+    }
+
+    @Test
+    void zonePriority_inactiveZone_neverInfluencesMatch() throws Exception {
+        String admin = staffToken("SUPER_ADMIN");
+        long storeId = createStore(admin, "ZI-" + counter, null);
+        activateStore(admin, storeId);
+        long topId = createZone(admin, storeId, "Top", ZONE_SQUARE, 1);
+        createZone(admin, storeId, "Lower", ZONE_SQUARE, 5);
+        mvc.perform(put("/api/v1/admin/stores/" + storeId + "/delivery-zones/" + topId + "/status")
+                        .header(H, "Bearer " + admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"active\":false}"))
+                .andExpect(status().isOk());
+
+        JsonNode check = zoneCheck(admin, storeId, 12.91, 77.61);
+        assertThat(check.get("zoneName").asText()).isEqualTo("Lower");
+    }
+
+    @Test
+    void outletSelection_zonePriorityNeverBeatsDistance() throws Exception {
+        String admin = staffToken("SUPER_ADMIN");
+        double lat = 13.00, lng = 79.00;
+        // near outlet: coords == test point; far outlet: ~150 km away. Both zones
+        // cover the point; far outlet's zone has HIGHER priority (1 vs 2) —
+        // priority must not let it win over the nearer online outlet.
+        long near = createStore(admin, "ZN-" + counter, "\"latitude\":" + lat + ",\"longitude\":" + lng);
+        long far = createStore(admin, "ZF-" + counter,
+                "\"latitude\":" + (lat + 1.0) + ",\"longitude\":" + (lng + 1.0));
+        activateStore(admin, near);
+        activateStore(admin, far);
+        createZone(admin, near, "NearZone", squareAround(lat, lng), 2);
+        createZone(admin, far, "FarZone", squareAround(lat, lng), 1);
+
+        MvcResult r = discover(lat, lng).andReturn();
+        JsonNode body = objectMapper.readTree(r.getResponse().getContentAsString());
+        assertThat(body.get("recommendedStoreId").asLong())
+                .as("nearest online outlet wins regardless of zone priority").isEqualTo(near);
+        JsonNode first = body.get("outlets").get(0);
+        assertThat(first.get("storeId").asLong()).isEqualTo(near);
+        assertThat(first.get("distanceKm").asDouble()).isLessThan(1.0);
+    }
+
+    @Test
+    void outletSelection_nearestOffline_otherOnlineWins() throws Exception {
+        String admin = staffToken("SUPER_ADMIN");
+        double lat = 13.00, lng = 80.00;
+        long near = createStore(admin, "NO-" + counter, "\"latitude\":" + lat + ",\"longitude\":" + lng);
+        long far = createStore(admin, "FO-" + counter,
+                "\"latitude\":" + (lat + 1.0) + ",\"longitude\":" + (lng + 1.0));
+        activateStore(admin, near);
+        activateStore(admin, far);
+        createZone(admin, near, "NearZone", squareAround(lat, lng), 1);
+        createZone(admin, far, "FarZone", squareAround(lat, lng), 2);
+        // nearest outlet stops accepting orders
+        mvc.perform(put("/api/v1/admin/stores/" + near + "/status")
+                        .header(H, "Bearer " + admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"ACTIVE\",\"acceptingOrders\":false}"))
+                .andExpect(status().isOk());
+
+        MvcResult r = discover(lat, lng).andReturn();
+        JsonNode body = objectMapper.readTree(r.getResponse().getContentAsString());
+        assertThat(body.get("recommendedStoreId").asLong())
+                .as("online covering outlet wins over nearer offline one").isEqualTo(far);
+        // the offline outlet is still reported as covering-but-unavailable
+        boolean nearListed = false;
+        for (JsonNode u : body.get("unavailableOutlets")) {
+            if (u.get("storeId").asLong() == near) nearListed = true;
+        }
+        assertThat(nearListed).as("offline covering outlet reported").isTrue();
+    }
+
+    @Test
+    void outletSelection_allCoveringOffline_serviceableFalse() throws Exception {
+        String admin = staffToken("SUPER_ADMIN");
+        double lat = 14.00, lng = 79.50;
+        long s1 = createStore(admin, "AO1-" + counter, "\"latitude\":" + lat + ",\"longitude\":" + lng);
+        long s2 = createStore(admin, "AO2-" + counter,
+                "\"latitude\":" + (lat + 1.0) + ",\"longitude\":" + (lng + 1.0));
+        activateStore(admin, s1);
+        activateStore(admin, s2);
+        createZone(admin, s1, "Z1", squareAround(lat, lng), 1);
+        createZone(admin, s2, "Z2", squareAround(lat, lng), 1);
+        for (long sid : new long[]{s1, s2}) {
+            mvc.perform(put("/api/v1/admin/stores/" + sid + "/status")
+                            .header(H, "Bearer " + admin).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"status\":\"ACTIVE\",\"acceptingOrders\":false}"))
+                    .andExpect(status().isOk());
+        }
+        MvcResult r = discover(lat, lng).andReturn();
+        JsonNode body = objectMapper.readTree(r.getResponse().getContentAsString());
+        assertThat(body.get("serviceable").asBoolean()).isFalse();
+        assertThat(body.get("recommendedStoreId").isNull()).isTrue();
+        assertThat(body.get("unavailableOutlets").size()).isGreaterThanOrEqualTo(2);
+    }
+
+    // ---------- cross-outlet preview ----------
+
+    private JsonNode preview(String token, double lat, double lng) throws Exception {
+        MvcResult r = mvc.perform(post("/api/v1/admin/delivery-zones/preview")
+                        .header(H, "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"latitude\":" + lat + ",\"longitude\":" + lng + "}"))
+                .andExpect(status().isOk()).andReturn();
+        return objectMapper.readTree(r.getResponse().getContentAsString());
+    }
+
+    @Test
+    void preview_listsEveryCoveringOutlet_andSelected() throws Exception {
+        String admin = staffToken("SUPER_ADMIN");
+        double lat = 14.00, lng = 80.50;
+        long near = createStore(admin, "PV-" + counter, "\"latitude\":" + lat + ",\"longitude\":" + lng);
+        long far = createStore(admin, "PF-" + counter,
+                "\"latitude\":" + (lat + 1.0) + ",\"longitude\":" + (lng + 1.0));
+        activateStore(admin, near);
+        activateStore(admin, far);
+        createZone(admin, near, "NearZone", squareAround(lat, lng), 3);
+        createZone(admin, far, "FarZone", squareAround(lat, lng), 1);
+
+        JsonNode res = preview(admin, lat, lng);
+        assertThat(res.get("selectedStoreId").asLong()).isEqualTo(near);
+
+        JsonNode nearRow = null, farRow = null;
+        for (JsonNode o : res.get("outlets")) {
+            if (o.get("storeId").asLong() == near) nearRow = o;
+            if (o.get("storeId").asLong() == far) farRow = o;
+        }
+        assertThat(nearRow.get("covered").asBoolean()).isTrue();
+        assertThat(nearRow.get("selected").asBoolean()).isTrue();
+        assertThat(nearRow.get("matchingZones").get(0).get("name").asText()).isEqualTo("NearZone");
+        assertThat(nearRow.get("matchingZones").get(0).get("priority").asInt()).isEqualTo(3);
+        assertThat(nearRow.get("matchingZones").get(0).get("credited").asBoolean()).isTrue();
+        assertThat(farRow.get("covered").asBoolean()).isTrue();
+        assertThat(farRow.get("selected").asBoolean()).isFalse();
+        assertThat(res.get("message").asText()).contains("would be selected");
+    }
+
+    @Test
+    void preview_allCoveringOffline_explainsWhy() throws Exception {
+        String admin = staffToken("SUPER_ADMIN");
+        double lat = 15.00, lng = 80.00;
+        long s1 = createStore(admin, "PA-" + counter, "\"latitude\":" + lat + ",\"longitude\":" + lng);
+        activateStore(admin, s1);
+        createZone(admin, s1, "Z", squareAround(lat, lng), 1);
+        mvc.perform(put("/api/v1/admin/stores/" + s1 + "/status")
+                        .header(H, "Bearer " + admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"ACTIVE\",\"acceptingOrders\":false}"))
+                .andExpect(status().isOk());
+
+        JsonNode res = preview(admin, lat, lng);
+        assertThat(res.get("selectedStoreId").isNull()).isTrue();
+        assertThat(res.get("message").asText()).contains("offline");
+    }
+
+    @Test
+    void preview_nothingCovers_reportsNoCoverage() throws Exception {
+        String admin = staffToken("SUPER_ADMIN");
+        JsonNode res = preview(admin, 10.00, 70.00);
+        assertThat(res.get("selectedStoreId").isNull()).isTrue();
+        assertThat(res.get("message").asText()).contains("No outlet covers");
     }
 
     @Test

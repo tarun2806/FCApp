@@ -14,4 +14,4 @@ public record DeliveryZoneInput(
         @NotBlank @Size(max = 150) String name,
         @NotNull String boundary,
         Boolean active,
-        @Min(0) Integer priority) {}
+        @Min(1) Integer priority) {}

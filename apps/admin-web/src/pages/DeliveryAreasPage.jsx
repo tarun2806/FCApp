@@ -27,7 +27,7 @@ export default function DeliveryAreasPage() {
   const [busy, setBusy] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testPoint, setTestPoint] = useState(null);
-  const [testResult, setTestResult] = useState(null);
+  const [preview, setPreview] = useState(null);
 
   const store = useMemo(() => stores.find((s) => s.id === storeId) || null, [stores, storeId]);
   const center = useMemo(() => {
@@ -36,6 +36,31 @@ export default function DeliveryAreasPage() {
     }
     return BENGALURU;
   }, [store]);
+
+  // Bounding-box overlap between ACTIVE zones of this outlet — a cheap
+  // warning that two zones may compete for the same points (priority then
+  // decides which is credited). Not a precise polygon intersection test.
+  const overlappingPairs = useMemo(() => {
+    const bbox = (z) => {
+      try {
+        const ring = JSON.parse(z.boundary)?.coordinates?.[0] || [];
+        if (ring.length < 3) return null;
+        const lngs = ring.map((c) => c[0]), lats = ring.map((c) => c[1]);
+        return [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)];
+      } catch { return null; }
+    };
+    const active = (zones || []).filter((z) => z.active).map((z) => ({ z, b: bbox(z) })).filter((x) => x.b);
+    const pairs = [];
+    for (let i = 0; i < active.length; i++) {
+      for (let j = i + 1; j < active.length; j++) {
+        const [a, b] = [active[i].b, active[j].b];
+        if (a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3]) {
+          pairs.push([active[i].z.name, active[j].z.name]);
+        }
+      }
+    }
+    return pairs;
+  }, [zones]);
 
   const load = useCallback(() => {
     if (!storeId) { setZones([]); return; }
@@ -46,22 +71,30 @@ export default function DeliveryAreasPage() {
   }, [storeId]);
   useEffect(load, [load]);
 
-  const resetDraw = () => { setDrawing(false); setDraft([]); setEditing(null); setZoneName(''); setZonePriority(0); };
+  // New zones default to the next available priority (one above the current
+  // maximum). Existing zones keep their priority unless the admin edits it.
+  const nextPriority = useCallback(() => {
+    const max = (zones || []).reduce((m, z) => Math.max(m, Number(z.priority) || 0), 0);
+    return max + 1;
+  }, [zones]);
+
+  const resetDraw = () => { setDrawing(false); setDraft([]); setEditing(null); setZoneName(''); setZonePriority(nextPriority()); };
 
   const toggleTest = () => {
     setTesting((v) => !v);
-    setTestResult(null);
+    setPreview(null);
     if (drawing) resetDraw();
   };
 
   const onTestPoint = async ({ lat, lng }) => {
     setTestPoint({ lat, lng });
-    setTestResult(null);
+    setPreview(null);
     try {
-      const res = await api(`/admin/stores/${storeId}/delivery-zones/check`, {
+      // Cross-outlet preview — same service logic as customer discovery.
+      const res = await api('/admin/delivery-zones/preview', {
         method: 'POST', body: { latitude: lat, longitude: lng },
       });
-      setTestResult(res);
+      setPreview(res);
     } catch (e) {
       toastError(e.message || 'Could not check this point.');
     }
@@ -111,6 +144,10 @@ export default function DeliveryAreasPage() {
 
   const saveZone = async () => {
     if (!zoneName.trim()) { toastError('Give the zone a name.'); return; }
+    if (!Number.isInteger(zonePriority) || zonePriority < 1) {
+      toastError('Priority must be a whole number of at least 1.');
+      return;
+    }
     setBusy(true);
     try {
       const body = { name: zoneName.trim(), boundary: geoJsonFromDraft(), priority: zonePriority };
@@ -163,7 +200,7 @@ export default function DeliveryAreasPage() {
               {testing ? 'Stop testing' : 'Test a point'}
             </button>
             {canManage && !drawing && !testing && (
-              <button onClick={() => { resetDraw(); setDrawing(true); }}
+              <button onClick={() => { resetDraw(); setZonePriority(nextPriority()); setDrawing(true); }}
                 className="h-10 rounded-md bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-dark">
                 + Draw new zone
               </button>
@@ -195,22 +232,62 @@ export default function DeliveryAreasPage() {
           />
           {testing && (
             <p className="mt-2 rounded-md bg-info-soft px-3 py-2 text-sm text-ink">
-              Click the map to test whether that point is inside this outlet's delivery zones.
+              Click the map to see which outlet would serve that point — the same check customers get.
             </p>
           )}
-          {testResult && (
-            <div className={`mt-2 rounded-md border p-3 text-sm ${testResult.inside && testResult.acceptsOrders ? 'border-success/40 bg-success-soft' : 'border-warning/40 bg-warning-soft'}`}>
-              <p className="font-semibold">{testResult.inside ? `Inside zone “${testResult.zoneName}”` : 'Outside all active zones'}</p>
-              <p className="mt-0.5 text-ink-soft">{testResult.reason}</p>
-              <p className="mt-0.5 text-xs text-muted">
-                Outlet: {testResult.outletName} · status {testResult.outletStatus} · {testResult.acceptsOrders ? 'accepting orders' : 'not accepting orders'}
+          {preview && (
+            <div className="mt-2 rounded-md border border-line bg-white p-3 text-sm">
+              <p className="font-semibold">
+                {preview.selectedStoreId != null
+                  ? `Would be served by “${preview.outlets.find((o) => o.storeId === preview.selectedStoreId)?.storeName || ''}”`
+                  : 'No outlet would serve this point'}
               </p>
+              <p className="mt-0.5 text-ink-soft">{preview.message}</p>
+              <p className="mt-0.5 text-xs text-muted">
+                Point: {Number(preview.latitude).toFixed(5)}, {Number(preview.longitude).toFixed(5)}
+              </p>
+              <ul className="mt-2 flex flex-col gap-1.5">
+                {preview.outlets.filter((o) => o.covered).map((o) => (
+                  <li key={o.storeId} className={`rounded border p-2 ${o.selected ? 'border-success/50 bg-success-soft' : 'border-line'}`}>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span className="font-medium">{o.storeName}</span>
+                      {o.selected && <Badge tone="green">Selected</Badge>}
+                      <span className="text-xs text-muted">
+                        {o.storeStatus.toLowerCase()} · {o.acceptsOrders ? 'accepting orders' : 'not accepting orders'}
+                        {o.openNow === false ? ' · closed now' : ''}
+                        {o.distanceKm != null ? ` · ${Number(o.distanceKm).toFixed(1)} km away` : ''}
+                      </span>
+                    </div>
+                    {o.unavailableReason && <p className="mt-0.5 text-xs text-warning">{o.unavailableReason}</p>}
+                    {o.matchingZones.length > 0 && (
+                      <p className="mt-0.5 text-xs text-muted">
+                        {o.matchingZones.length > 1 && `${o.matchingZones.length} overlapping zones — `}
+                        {o.matchingZones.map((z) => (
+                          <span key={z.zoneId} className={z.credited ? 'font-medium text-ink' : ''}>
+                            “{z.name}” (priority {z.priority}){z.credited ? ' ✓' : ''}
+                          </span>
+                        ))}
+                        {o.matchingZones.length > 1 && ' — lower priority number wins within this outlet'}
+                      </p>
+                    )}
+                  </li>
+                ))}
+                {preview.outlets.filter((o) => !o.covered).length > 0 && (
+                  <li className="text-xs text-muted">
+                    Not covering: {preview.outlets.filter((o) => !o.covered).map((o) => o.storeName).join(', ')}
+                  </li>
+                )}
+              </ul>
             </div>
           )}
           {(drawing || draft.length > 0) && (
             <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-line bg-white p-3">
               <Field label="Zone name"><input className={inputCls} value={zoneName} onChange={(e) => setZoneName(e.target.value)} placeholder="e.g. HSR Layout core" /></Field>
-              <Field label="Priority"><input className={inputCls} type="number" min="0" value={zonePriority} onChange={(e) => setZonePriority(Number(e.target.value) || 0)} /></Field>
+              <Field label="Zone priority (within this outlet)"
+                hint="Lower numbers mean higher priority. Priority only resolves overlapping zones within this outlet; it does not determine which outlet serves a customer.">
+                <input className={inputCls} type="number" min="1" step="1" value={zonePriority}
+                  onChange={(e) => setZonePriority(Number(e.target.value))} />
+              </Field>
               <div className="flex gap-2 self-end">
                 <button onClick={saveZone} disabled={busy || draft.length < 3}
                   className="h-10 rounded-md bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-50">
@@ -225,6 +302,12 @@ export default function DeliveryAreasPage() {
 
         <Card>
           <h2 className="text-sm font-semibold">Zones ({zones?.length ?? '…'})</h2>
+          <p className="mt-0.5 text-xs text-muted">Outlet: {store?.name || '—'}</p>
+          {overlappingPairs.length > 0 && (
+            <p className="mt-1 rounded-md bg-warning-soft px-2 py-1 text-xs text-warning">
+              Possible overlap: {overlappingPairs.map(([a, b]) => `“${a}” & “${b}”`).join(', ')} — when both cover a point, the lower priority number is credited.
+            </p>
+          )}
           {err && <div className="mt-2"><ErrorState message={err} /></div>}
           {!err && zones && zones.length === 0 && (
             <div className="mt-3"><EmptyState title="No zones yet" hint="Draw a polygon to define where this outlet delivers. Until a zone is active, radius/pincode rules apply." /></div>
@@ -236,7 +319,7 @@ export default function DeliveryAreasPage() {
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold">{z.name}</p>
                     <p className="text-xs text-muted">
-                      priority {z.priority} · updated {z.updatedAt ? new Date(z.updatedAt).toLocaleDateString() : '—'}
+                      priority {z.priority} (lower = higher) · outlet {store?.name || '—'} · updated {z.updatedAt ? new Date(z.updatedAt).toLocaleDateString() : '—'}
                     </p>
                   </div>
                   <Badge tone={z.active ? 'green' : 'gray'}>{z.active ? 'Active' : 'Disabled'}</Badge>

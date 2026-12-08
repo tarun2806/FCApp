@@ -9,7 +9,7 @@ vi.mock('../../src/lib/api.js', () => ({ api: vi.fn() }));
 
 // jsdom has no Leaflet/DOM layout — stub the map and expose draw controls.
 vi.mock('../../src/components/DeliveryZoneMap.jsx', () => ({
-  default: ({ onVertex, onFinishDraw, drawing }) => (
+  default: ({ onVertex, onFinishDraw, drawing, testMode, onTestPoint }) => (
     <div data-testid="zone-map">
       {drawing && (
         <>
@@ -17,6 +17,9 @@ vi.mock('../../src/components/DeliveryZoneMap.jsx', () => ({
             onVertex({ lat: 12.9 + i * 0.01, lng }))}>add-3-vertices</button>
           <button type="button" onClick={onFinishDraw}>finish-draw</button>
         </>
+      )}
+      {testMode && (
+        <button type="button" onClick={() => onTestPoint({ lat: 12.91, lng: 77.61 })}>pick-test-point</button>
       )}
     </div>
   ),
@@ -119,6 +122,90 @@ test('surfaces API failure without success toast', async () => {
 
   expect(await screen.findByText('Polygon boundary intersects itself')).toBeTruthy();
   expect(screen.queryByText('Delivery zone created')).toBeNull();
+});
+
+test('auto-assigns next priority and shows priority helper text', async () => {
+  api.mockImplementation((path, opts) => {
+    if (opts?.method === 'POST' && path.endsWith('/delivery-zones')) {
+      return Promise.resolve({ ...ZONE, id: 10 });
+    }
+    return Promise.resolve([{ ...ZONE, priority: 3 }]);
+  });
+  renderPage();
+  await screen.findByText('Deva Core');
+
+  await drawAndName('Next Pri');
+  expect(screen.getByText(/Lower numbers mean higher priority/)).toBeTruthy();
+  const priInput = screen.getByLabelText(/Zone priority/);
+  expect(priInput.value).toBe('4'); // max existing (3) + 1
+
+  fireEvent.click(screen.getByText('Create zone'));
+  await waitFor(() => expect(api).toHaveBeenCalledWith('/admin/stores/2/delivery-zones',
+    expect.objectContaining({
+      method: 'POST',
+      body: expect.objectContaining({ name: 'Next Pri', priority: 4 }),
+    })));
+});
+
+test('rejects non-positive priority before saving', async () => {
+  api.mockResolvedValue([]);
+  renderPage();
+  await screen.findByText('No zones yet');
+
+  await drawAndName('Bad Pri');
+  fireEvent.change(screen.getByLabelText(/Zone priority/), { target: { value: '0' } });
+  fireEvent.click(screen.getByText('Create zone'));
+
+  expect(await screen.findByText('Priority must be a whole number of at least 1.')).toBeTruthy();
+  expect(api).not.toHaveBeenCalledWith('/admin/stores/2/delivery-zones',
+    expect.objectContaining({ method: 'POST' }));
+});
+
+test('test-point preview shows covering outlets and the selected one', async () => {
+  const PREVIEW = {
+    latitude: 12.91, longitude: 77.61, selectedStoreId: 2,
+    message: "Covered by 2 outlet(s); 'Devarachikkanahalli' would be selected.",
+    outlets: [
+      { storeId: 1, storeName: 'HSR Layout', storeStatus: 'ACTIVE', acceptsOrders: true,
+        distanceKm: 4.2, covered: true, openNow: null, unavailableReason: null, selected: false,
+        matchingZones: [{ zoneId: 5, name: 'HSR Core', priority: 1, credited: true }] },
+      { storeId: 2, storeName: 'Devarachikkanahalli', storeStatus: 'ACTIVE', acceptsOrders: true,
+        distanceKm: 0.5, covered: true, openNow: null, unavailableReason: null, selected: true,
+        matchingZones: [
+          { zoneId: 8, name: 'Deva North', priority: 1, credited: false },
+          { zoneId: 9, name: 'Deva South', priority: 2, credited: true },
+        ] },
+      { storeId: 3, storeName: 'Mangammanapalya', storeStatus: 'DRAFT', acceptsOrders: false,
+        distanceKm: null, covered: false, openNow: null,
+        unavailableReason: 'Outlet is draft', selected: false, matchingZones: [] },
+    ],
+  };
+  api.mockImplementation((path, opts) => {
+    if (path === '/admin/delivery-zones/preview') return Promise.resolve(PREVIEW);
+    return Promise.resolve([ZONE]);
+  });
+  renderPage();
+  await screen.findByText('Deva Core');
+
+  fireEvent.click(screen.getByText('Test a point'));
+  fireEvent.click(screen.getByText('pick-test-point'));
+
+  expect(await screen.findByText(/Would be served by/)).toBeTruthy();
+  expect(screen.getByText('Selected')).toBeTruthy();
+  expect(api).toHaveBeenCalledWith('/admin/delivery-zones/preview',
+    expect.objectContaining({ method: 'POST', body: { latitude: 12.91, longitude: 77.61 } }));
+  // overlapping zones within the outlet are explained with priorities
+  expect(screen.getByText(/2 overlapping zones/)).toBeTruthy();
+  expect(screen.getByText(/priority 2/)).toBeTruthy();
+  // non-covering outlet is named, not silently dropped
+  expect(screen.getByText(/Not covering: Mangammanapalya/)).toBeTruthy();
+});
+
+test('warns when two active zones may overlap', async () => {
+  api.mockResolvedValue([ZONE, { ...ZONE, id: 10, name: 'Deva East' }]);
+  renderPage();
+  await screen.findByText('Deva Core');
+  expect(screen.getByText(/Possible overlap/)).toBeTruthy();
 });
 
 test('toggles zone active status via status endpoint', async () => {
