@@ -36,7 +36,7 @@
 
 ### Existing design docs
 
-`docs/ui-ux/` already contains DESIGN_SYSTEM.md v1.0, CUSTOMER_WEB_DESIGN.md, MOBILE_APP_DESIGN.md, USER_JOURNEYS.md. The codebase implements a subset of these specs. This redesign **evolves** that baseline rather than replacing it.
+Earlier design specs (DESIGN_SYSTEM.md v1.0, CUSTOMER_WEB_DESIGN.md, MOBILE_APP_DESIGN.md, USER_JOURNEYS.md) were referenced during design but are not part of this repository. The codebase implements a subset of those specs. This redesign **evolves** that baseline rather than replacing it.
 
 ---
 
@@ -126,7 +126,7 @@
 
 ## 3. Proposed design direction
 
-### 3.1 Design system v2.0 (evolves docs/ui-ux/DESIGN_SYSTEM.md v1.0)
+### 3.1 Design system v2.0 (evolves the earlier DESIGN_SYSTEM.md v1.0, not in repo)
 
 Keep the v1.0 palette — it is already on-brand and implemented. Changes:
 
