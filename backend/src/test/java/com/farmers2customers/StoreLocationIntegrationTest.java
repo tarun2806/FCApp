@@ -366,4 +366,31 @@ class StoreLocationIntegrationTest {
         }
         assertThat(matchesOne).as("persisted coords are one submitted pair, never torn").isTrue();
     }
+
+    // ---------- per-outlet independence ----------
+
+    @Test
+    void confirmLocation_multipleOutlets_keepIndependentCoordinates() throws Exception {
+        String admin = staffToken("SUPER_ADMIN");
+        long a = createStore(admin, "MI-A-" + counter, null);
+        long b = createStore(admin, "MI-B-" + counter, null);
+
+        confirm(admin, a, "12.9116", "77.6474");
+        confirm(admin, b, "12.9352", "77.7050");
+
+        Store sa = storeRepository.findById(a).orElseThrow();
+        Store sb = storeRepository.findById(b).orElseThrow();
+        assertThat(sa.getLatitude()).isEqualByComparingTo("12.9116");
+        assertThat(sa.getLongitude()).isEqualByComparingTo("77.6474");
+        assertThat(sb.getLatitude()).isEqualByComparingTo("12.9352");
+        assertThat(sb.getLongitude()).isEqualByComparingTo("77.7050");
+        assertThat(sa.isLocationConfirmed() && sb.isLocationConfirmed()).isTrue();
+
+        // moving outlet A must not disturb outlet B
+        confirm(admin, a, "13.0000", "78.0000");
+        sa = storeRepository.findById(a).orElseThrow();
+        sb = storeRepository.findById(b).orElseThrow();
+        assertThat(sa.getLatitude()).isEqualByComparingTo("13.0000");
+        assertThat(sb.getLatitude()).isEqualByComparingTo("12.9352");
+    }
 }

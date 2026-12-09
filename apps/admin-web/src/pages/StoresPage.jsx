@@ -11,7 +11,7 @@ import OutletLocationPicker from '../components/OutletLocationPicker.jsx';
 const EMPTY = { code: '', name: '', addressLine: '', area: '', city: 'Bengaluru', state: 'Karnataka', pincode: '', latitude: '', longitude: '', deliveryRadiusKm: '5', phone: '', email: '' };
 
 export default function StoresPage() {
-  const { user, stores } = useAuth();
+  const { user, stores, refreshStores } = useAuth();
   const { toast, error: toastError } = useToast();
   const canManage = isAllOutlet(user?.roles || []) || (user?.roles || []).includes('OUTLET_MANAGER');
   const [list, setList] = useState(null);
@@ -45,6 +45,7 @@ export default function StoresPage() {
       };
       await api('/admin/stores', { method: 'POST', body });
       toast('Outlet created');
+      refreshStores();
       setCreating(false);
       setForm(EMPTY);
       reload();

@@ -14,7 +14,7 @@ const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
 export default function StoreDetailPage() {
   const { id } = useParams();
   const storeId = Number(id);
-  const { user, stores } = useAuth();
+  const { user, stores, refreshStores } = useAuth();
   const { toast, error: toastError } = useToast();
   const canManage = isAllOutlet(user?.roles || []) || (user?.roles || []).includes('OUTLET_MANAGER');
 
@@ -99,6 +99,7 @@ export default function StoreDetailPage() {
       body: { latitude: lat, longitude: lng },
     });
     toast('Location confirmed');
+    refreshStores(); // outlet list feeds Delivery Areas — drop stale coords/flags
     reload();
   }
 
@@ -343,7 +344,9 @@ export default function StoreDetailPage() {
         open={locPicker}
         onClose={() => setLocPicker(false)}
         onConfirm={confirmLocation}
-        initial={store?.latitude != null ? { latitude: store.latitude, longitude: store.longitude } : null}
+        initial={store?.latitude != null && store?.longitude != null
+          ? { latitude: store.latitude, longitude: store.longitude }
+          : null}
       />
 
       {tab === 'settings' && (

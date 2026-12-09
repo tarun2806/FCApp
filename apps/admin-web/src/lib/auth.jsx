@@ -55,6 +55,24 @@ export function AuthProvider({ children }) {
     restore().finally(() => setRecovering(false));
   }, [restore, recovering]);
 
+  // Re-fetch the caller's accessible outlets. Mutations invalidate the GET
+  // cache but cannot refresh this in-memory list, so callers that change
+  // outlet data (location confirm, create) must trigger a refresh or pages
+  // like Delivery Areas keep showing stale coordinates/flags.
+  const refreshStores = useCallback(() => {
+    if (!user) return Promise.resolve();
+    return api('/admin/stores')
+      .then((list) => {
+        const arr = Array.isArray(list) ? list : [];
+        setStores(arr);
+        setStoreIdState((cur) => {
+          if (cur && arr.some((s) => s.id === cur)) return cur;
+          return arr.length === 1 ? arr[0].id : (cur ?? null);
+        });
+      })
+      .catch(() => {});
+  }, [user]);
+
   // Load the caller's accessible outlets once authenticated.
   useEffect(() => {
     if (!user) { setStores([]); return; }
@@ -103,9 +121,9 @@ export function AuthProvider({ children }) {
 
   const value = useMemo(() => ({
     user, ready, isAuthed: !!user, bootFailed, recovering, retryBoot,
-    stores, storeId, setStoreId,
+    stores, storeId, setStoreId, refreshStores,
     staffLogin, logout,
-  }), [user, ready, bootFailed, recovering, retryBoot, stores, storeId, staffLogin, logout, setStoreId]);
+  }), [user, ready, bootFailed, recovering, retryBoot, stores, storeId, staffLogin, logout, setStoreId, refreshStores]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
