@@ -1,12 +1,27 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import { useAuth } from '../lib/auth.jsx';
 import { isAllOutlet, navFor, roleLabel } from '../lib/roles.js';
 import { APP_NAME } from '../constants/config.js';
 import { ConnectivityBanner } from './ConnectivityBanner.jsx';
+import { Skeleton } from './ui.jsx';
 
-export function Layout() {
+/** Route-level fallback shown inside <main> while a lazy page chunk loads —
+ *  sidebar and topbar stay mounted because they live outside this boundary. */
+function RouteFallback() {
+  return (
+    <div className="space-y-4">
+      <Skeleton className="h-8 w-56" />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-24" />)}
+      </div>
+      <Skeleton className="h-72 w-full" />
+    </div>
+  );
+}
+
+export function AdminShell() {
   const { user, ready, isAuthed, bootFailed, recovering, retryBoot, stores, storeId, setStoreId, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -182,13 +197,18 @@ export function Layout() {
               You don't have access to any outlets.
             </div>
           ) : (
-            <Outlet />
+            <Suspense fallback={<RouteFallback />}>
+              <Outlet />
+            </Suspense>
           )}
         </main>
       </div>
     </div>
   );
 }
+
+// Backwards-compatible alias — the shell component is AdminShell.
+export const Layout = AdminShell;
 
 function NavItems({ nav, collapsed, onNavigate }) {
   return (

@@ -29,14 +29,40 @@ export default function SettingsPage() {
   const [tab, setTab] = useState(isAdmin ? 'global' : 'outlet');
   const [global, setGlobal] = useState(null);
   const [outlet, setOutlet] = useState(null);
-  const [brand, setBrand] = useState(null);
+  const [brand, setBrand] = useState({});
   const scopeStore = scopeStoreFor(user?.roles || [], storeId, stores);
   const [dirty, setDirty] = useState({});
+  // Explicit loading flags — every fetch resolves them in `finally` so a
+  // failed/hung call can never leave the page on a skeleton forever.
+  const [loading, setLoading] = useState({ global: isAdmin, outlet: !!scopeStore, brand: isAdmin });
 
   useEffect(() => {
-    if (isAdmin) api('/admin/settings').then(setGlobal).catch((e) => toastError(e.message));
-    if (scopeStore) api('/admin/settings', { params: { storeId: scopeStore } }).then(setOutlet).catch(() => setOutlet({}));
-    if (isAdmin) api('/admin/brand').then(setBrand).catch(() => setBrand({}));
+    let cancelled = false;
+    const patch = (k, v) => { if (!cancelled) setLoading((l) => ({ ...l, [k]: v })); };
+    setLoading((l) => ({ ...l, outlet: !!scopeStore }));
+
+    if (isAdmin) {
+      (async () => {
+        try { setGlobal(await api('/admin/settings')); }
+        catch (e) { toastError(e.message); setGlobal({}); }
+        finally { patch('global', false); }
+      })();
+      (async () => {
+        try { setBrand(await api('/admin/brand') || {}); }
+        catch { setBrand({}); }
+        finally { patch('brand', false); }
+      })();
+    }
+    if (scopeStore) {
+      (async () => {
+        try { setOutlet(await api('/admin/settings', { params: { storeId: scopeStore } }) || {}); }
+        catch { setOutlet({}); }
+        finally { patch('outlet', false); }
+      })();
+    } else {
+      patch('outlet', false);
+    }
+    return () => { cancelled = true; };
   }, [isAdmin, scopeStore]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function saveGlobal(e) {
@@ -86,11 +112,11 @@ export default function SettingsPage() {
 
       {tab === 'global' && isAdmin && (
         <Card className="max-w-xl p-5">
-          {!global ? <Skeleton className="h-40" /> : (
+          {loading.global ? <Skeleton className="h-40" /> : (
             <form onSubmit={saveGlobal} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {GLOBAL_KEYS.map(([k, label]) => (
                 <Field key={k} label={label}>
-                  <input className={inputCls()} defaultValue={global[k] ?? ''} key={k + (global[k] ?? '')}
+                  <input className={inputCls()} defaultValue={global?.[k] ?? ''} key={k + (global?.[k] ?? '')}
                     onChange={(e) => setDirty({ ...dirty, [k]: e.target.value })} />
                 </Field>
               ))}
@@ -113,15 +139,15 @@ export default function SettingsPage() {
               </select>
             </Field>
           </div>
-          {!scopeStore ? <p className="text-sm text-muted">Pick an outlet to edit its overrides.</p> : !outlet ? <Skeleton className="h-32" /> : (
+          {!scopeStore ? <p className="text-sm text-muted">Pick an outlet to edit its overrides.</p> : loading.outlet ? <Skeleton className="h-32" /> : (
             <form onSubmit={saveOutlet} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {[...GLOBAL_KEYS.map(([k]) => k), ...Object.keys(outlet).filter((k) => !GLOBAL_KEYS.some(([g]) => g === k))].map((k) => (
+              {[...GLOBAL_KEYS.map(([k]) => k), ...Object.keys(outlet || {}).filter((k) => !GLOBAL_KEYS.some(([g]) => g === k))].map((k) => (
                 <Field key={k} label={k.replace(/_/g, ' ')}>
-                  <input className={inputCls()} defaultValue={outlet[k] ?? ''} key={k + (outlet[k] ?? '')}
+                  <input className={inputCls()} defaultValue={outlet?.[k] ?? ''} key={k + (outlet?.[k] ?? '')}
                     onChange={(e) => setDirty({ ...dirty, [k]: e.target.value })} />
                 </Field>
               ))}
-              {Object.keys(outlet).length === 0 && <p className="col-span-full text-sm text-muted">No overrides — inherits global values.</p>}
+              {Object.keys(outlet || {}).length === 0 && <p className="col-span-full text-sm text-muted">No overrides — inherits global values.</p>}
               <div className="col-span-full">
                 <button className="btn-primary" disabled={Object.keys(dirty).length === 0}>Save outlet overrides</button>
               </div>
@@ -132,7 +158,7 @@ export default function SettingsPage() {
 
       {tab === 'brand' && isAdmin && (
         <Card className="max-w-xl p-5">
-          {!brand ? <Skeleton className="h-40" /> : (
+          {loading.brand ? <Skeleton className="h-40" /> : (
             <form onSubmit={saveBrand} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {BRAND_FIELDS.map(([k, label]) => (
                 <Field key={k} label={label} className={k === 'registeredAddress' ? 'col-span-full' : ''}>

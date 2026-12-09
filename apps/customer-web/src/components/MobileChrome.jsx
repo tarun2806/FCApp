@@ -3,11 +3,13 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 
 import { useAuth } from '../lib/auth.jsx';
 import { useCart } from '../lib/cart.jsx';
+import { useCartDrawer } from '../lib/cartDrawer.jsx';
 import { useLoginModal } from '../lib/loginModal.jsx';
 import { useLocationSheet } from '../lib/locationSheet.jsx';
 import { useBrand } from './Layout.jsx';
 import { useOutletProducts } from '../lib/products.js';
 import { APP_NAME } from '../constants/config.js';
+import CategoryFallbackIllustration from './BotanicalArt.jsx';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Home', icon: 'M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z', end: true },
@@ -32,7 +34,8 @@ export function MobileHeader() {
   const { location, isAuthed } = useAuth();
   const { openLogin } = useLoginModal();
   const { openLocation } = useLocationSheet();
-  const { cart } = useCart();
+  const { cart, itemCount } = useCart();
+  const { openCart } = useCartDrawer();
   const brand = useBrand();
   const outletName = cart?.storeName || location?.outletName;
 
@@ -50,6 +53,12 @@ export function MobileHeader() {
             <span className="block max-w-[110px] truncate text-xs font-semibold">{outletName || location?.label || 'Set location'}</span>
           </span>
           <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <button type="button" onClick={openCart} className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand" aria-label={`Cart, ${itemCount} items`}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><path d="M4 5h2l2 10h10l2-8H7M9 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm10 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2z"/></svg>
+          {itemCount > 0 && (
+            <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 font-tabular text-[9px] font-bold text-white">{itemCount > 99 ? '99+' : itemCount}</span>
+          )}
         </button>
         {isAuthed ? (
           <Link to="/profile" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand" aria-label="Profile">
@@ -126,7 +135,11 @@ export function MobileSearchBar() {
             products.map((p) => (
               <button key={p.productId} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => go(p.name)}
                 className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-brand-soft">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-brand-soft text-lg" aria-hidden>{p.imageUrl ? '' : '📦'}</span>
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-brand-soft/60">
+                  {p.imageUrl
+                    ? <img src={p.imageUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
+                    : <CategoryFallbackIllustration product={p} className="h-full w-full" />}
+                </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">{p.name}</span>
                   <span className="block truncate text-xs text-muted">{p.categoryName || p.unitLabel || ''}</span>

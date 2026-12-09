@@ -29,7 +29,7 @@ test.describe('golden journey — UI', () => {
     await page.goto('/p/e2e-tomato?storeId=1');
     await expect(page.getByText('E2E Tomato').first()).toBeVisible({ timeout: 10000 });
     await page.getByRole('button', { name: '1 kg' }).click();
-    const addBtn = page.getByRole('button', { name: /add|cart/i }).first();
+    const addBtn = page.getByRole('button', { name: /add to cart/i }).first();
     await expect(addBtn).toBeVisible({ timeout: 8000 });
     await addBtn.click();
     await page.waitForTimeout(800);

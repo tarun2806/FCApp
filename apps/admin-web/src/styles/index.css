@@ -28,7 +28,11 @@
 }
 
 html {
-  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+h1, h2 {
+  font-family: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
 }
 
 body {
@@ -37,6 +41,17 @@ body {
 
 .font-tabular {
   font-variant-numeric: tabular-nums;
+}
+
+@keyframes f2c-shimmer {
+  0% { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
+
+.shimmer {
+  background: linear-gradient(90deg, rgba(20, 32, 26, 0.05) 25%, rgba(20, 32, 26, 0.09) 37%, rgba(20, 32, 26, 0.05) 63%);
+  background-size: 800px 100%;
+  animation: f2c-shimmer 1.4s linear infinite;
 }
 
 @layer components {

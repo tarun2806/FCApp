@@ -3,9 +3,10 @@ import { Link } from 'react-router-dom';
 
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
-import { isAllOutlet } from '../lib/roles.js';
+import { scopeStoreFor } from '../lib/roles.js';
 import { formatDate, money, qty } from '../lib/format.js';
-import { Badge, Card, EmptyState, ErrorState, PageHeader, Skeleton, statusTone } from '../components/ui.jsx';
+import { Badge, Card, EmptyState, ErrorState, PageHeader, Skeleton } from '../components/ui.jsx';
+import { CompareBars, RevenueAreaChart, StatusBreakdown, useDailyRevenue } from '../components/charts.jsx';
 
 function isoDaysAgo(n) {
   const d = new Date();
@@ -20,8 +21,11 @@ export default function DashboardPage() {
   const [orders, setOrders] = useState(null);
   const [inventory, setInventory] = useState(null);
   const [error, setError] = useState(null);
-
-  const scopeStore = isAllOutlet(roles) ? storeId : (storeId ?? stores[0]?.id ?? null);
+  const scopeStore = scopeStoreFor(roles, storeId, stores);
+  const revenueTo = new Date();
+  const revenue = useDailyRevenue(stores, scopeStore, {
+    from: new Date(revenueTo.getTime() - 6 * 86400000), to: revenueTo,
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -56,7 +60,22 @@ export default function DashboardPage() {
             <Kpi label="Gross sales" value={combined ? money(combined.grossSales) : '…'} />
             <Kpi label="Orders" value={orders ? String(orders.totalOrders ?? 0) : '…'} />
             <Kpi label="Avg order value" value={combined ? money(combined.averageOrderValue) : '…'} />
-            <Kpi label="Stock alerts" value={inventory ? `${totalLow + totalOut}` : '…'} hint={`${totalLow} low · ${totalOut} out`} />
+            <Kpi label="Stock alerts" value={inventory ? `${totalLow + totalOut}` : '…'} hint={`${totalLow} low · ${totalOut} out`}
+              to="/inventory?filter=low_or_out" />
+          </div>
+
+          <div className="mb-4 grid gap-4 lg:grid-cols-2">
+            <Card className="min-w-0 p-4">
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="text-sm font-semibold">Revenue trend (7d)</h2>
+                <Link to="/reports" className="text-xs text-brand hover:underline">Full report</Link>
+              </div>
+              <RevenueAreaChart data={revenue.data} />
+            </Card>
+            <Card className="min-w-0 p-4">
+              <h2 className="mb-3 text-sm font-semibold">Order status (7d)</h2>
+              {!orders ? <Skeleton className="h-24" /> : <StatusBreakdown byStatus={orders.byStatus} />}
+            </Card>
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
@@ -126,7 +145,13 @@ export default function DashboardPage() {
               {!sales ? <Skeleton className="h-32" /> : (sales.byStore || []).length === 0 ? (
                 <EmptyState title="No sales in range" hint="Orders placed in the last 7 days will appear here." />
               ) : (
-                <div className="overflow-x-auto">
+                <>
+                  <CompareBars
+                    rows={sales.byStore || []}
+                    getLabel={(r) => stores.find((s) => s.id === r.storeId)?.name || `Outlet ${r.storeId}`}
+                    getValue={(r) => r.grossSales}
+                  />
+                  <div className="mt-4 overflow-x-auto">
                   <table className="w-full min-w-[420px] text-sm">
                     <thead>
                       <tr className="border-b border-line text-left text-xs text-muted">
@@ -145,23 +170,13 @@ export default function DashboardPage() {
                       ))}
                     </tbody>
                   </table>
-                </div>
+                  </div>
+                </>
               )}
             </Card>
           </div>
 
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
-            <Card className="min-w-0 p-4">
-              <h2 className="mb-3 text-sm font-semibold">Order status (7d)</h2>
-              {!orders ? <Skeleton className="h-24" /> : (
-                <div className="flex flex-wrap gap-2">
-                  {Object.entries(orders.byStatus || {}).map(([st, c]) => (
-                    <Badge key={st} tone={statusTone(st)}>{st.replace(/_/g, ' ')} · {c}</Badge>
-                  ))}
-                  {orders.totalOrders === 0 && <span className="text-sm text-muted">No orders yet.</span>}
-                </div>
-              )}
-            </Card>
             <Card className="min-w-0 p-4">
               <h2 className="mb-3 text-sm font-semibold">Inventory snapshot</h2>
               {!inventory ? <Skeleton className="h-24" /> : (
@@ -180,14 +195,22 @@ export default function DashboardPage() {
   );
 }
 
-function Kpi({ label, value, hint }) {
-  return (
-    <Card className="min-w-0 p-4">
+function Kpi({ label, value, hint, to }) {
+  const inner = (
+    <>
       <div className="text-xs font-medium text-muted">{label}</div>
       <div className="mt-1 break-words font-tabular text-lg font-semibold sm:text-xl">{value}</div>
       {hint && <div className="mt-0.5 text-xs text-muted">{hint}</div>}
-    </Card>
+    </>
   );
+  if (to) {
+    return (
+      <Link to={to} className="block rounded-md transition-shadow hover:shadow-md">
+        <Card className="min-w-0 p-4">{inner}</Card>
+      </Link>
+    );
+  }
+  return <Card className="min-w-0 p-4">{inner}</Card>;
 }
 
 function Stat({ label, value, warn }) {

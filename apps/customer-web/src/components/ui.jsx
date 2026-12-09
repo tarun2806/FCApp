@@ -1,10 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { AnimatePresence, motion } from 'motion/react';
+import { Bell, Heart, Minus, Plus } from 'lucide-react';
 
+import { api } from '../lib/api.js';
+import { useAuth } from '../lib/auth.jsx';
 import { useCart } from '../lib/cart.jsx';
+import { useLoginModal } from '../lib/loginModal.jsx';
+import { useToast } from '../lib/toast.jsx';
 import { outletBlockedReason } from '../lib/storeStatus.js';
 
 import { assetUrl, money, qty, variantLabel } from '../lib/format.js';
+import CategoryFallbackIllustration, { categoryKeyFor } from './BotanicalArt.jsx';
 
 const STATUS_STYLES = {
   IN_STOCK: 'bg-success-soft text-success',
@@ -38,9 +45,79 @@ export function canAdd(status) {
   return status === 'IN_STOCK' || status === 'LOW_STOCK';
 }
 
+/* ---------- Wishlist ---------- */
+
+// Shared wishlist id set — populated lazily once per session so every card
+// heart renders the correct filled/outline state without N requests.
+let wishlistPromise = null;
+function wishlistIds() {
+  if (!wishlistPromise) {
+    wishlistPromise = api('/wishlist')
+      .then((rows) => new Set((rows || []).map((i) => String(i.productId))))
+      .catch(() => new Set());
+  }
+  return wishlistPromise;
+}
+function refreshWishlistCache() {
+  wishlistPromise = null;
+}
+
+function useWishlist(productId) {
+  const { isAuthed, ready } = useAuth();
+  const { openLogin } = useLoginModal();
+  const toast = useToast();
+  const [wished, setWished] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!ready || !isAuthed || productId == null) return;
+    let cancelled = false;
+    wishlistIds().then((set) => { if (!cancelled) setWished(set.has(String(productId))); });
+    return () => { cancelled = true; };
+  }, [ready, isAuthed, productId]);
+
+  const toggle = async (e) => {
+    e?.preventDefault?.();
+    e?.stopPropagation?.();
+    if (!isAuthed) { openLogin(); return; }
+    if (busy || productId == null) return;
+    setBusy(true);
+    const next = !wished;
+    setWished(next); // optimistic
+    try {
+      if (next) {
+        await api('/wishlist', { method: 'POST', body: { productId } });
+        toast.toast('Saved to wishlist');
+      } else {
+        await api(`/wishlist/items/${productId}`, { method: 'DELETE' });
+      }
+      refreshWishlistCache();
+    } catch (err) {
+      setWished(!next);
+      toast.error(err.message || 'Could not update wishlist');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return { wished, toggle, busy };
+}
+
+/* ---------- Product card ---------- */
+
+function packLabel(v) {
+  const name = (v?.name || '').trim();
+  if (name) return name;
+  const unit = (v?.unit || '').trim();
+  return unit ? unit.toUpperCase() : 'Pack';
+}
+
 export function ProductCard({ product, onAdd, adding }) {
   const { cart, setQuantity } = useCart();
-  const first = product.variants?.[0];
+  const toast = useToast();
+  const variants = product.variants?.length ? product.variants : [];
+  const [sel, setSel] = useState(0);
+  const first = variants[Math.min(sel, Math.max(0, variants.length - 1))] || variants[0] || {};
   const status = first?.availabilityStatus || 'INACTIVE';
   const price = first?.unitPrice;
   const mrp = first?.mrp;
@@ -50,56 +127,122 @@ export function ProductCard({ product, onAdd, adding }) {
   const unitLabel = variantLabel(first?.name, first?.unit);
   const cartQty = cart?.items?.find((i) => String(i.variantId) === String(first?.variantId))?.quantity || 0;
   const [imgFailed, setImgFailed] = useState(false);
+  const { wished, toggle: toggleWish, busy: wishBusy } = useWishlist(product.productId);
+  const showVariants = variants.length > 1;
+
+  const notifyMe = () => toast.info(`We'll let you know when ${product.name} is back in stock.`);
 
   return (
-    <div className={`group flex flex-col overflow-hidden rounded-md border border-line bg-white shadow-card ${out ? 'opacity-80' : ''}`}>
-      <Link to={`/p/${product.slug}?storeId=${product.storeId ?? ''}`} className="relative block aspect-square overflow-hidden bg-gradient-to-br from-brand-soft via-canvas to-brand-soft/60">
+    <div className={`group flex flex-col overflow-hidden rounded-xl border border-black/[0.06] bg-white shadow-xs transition-shadow duration-200 hover:shadow-md ${out ? 'opacity-65' : ''}`}>
+      <Link to={`/p/${product.slug}?storeId=${product.storeId ?? ''}`} className="relative block aspect-square overflow-hidden bg-gradient-to-br from-brand-soft/70 via-[#f3efe6] to-brand-soft/50">
         {product.imageUrl && !imgFailed ? (
           <img src={assetUrl(product.imageUrl)} alt={product.name} className="h-full w-full object-cover" loading="lazy" decoding="async"
             onError={() => setImgFailed(true)} />
         ) : (
-          <div className="flex h-full items-center justify-center text-6xl" aria-hidden>📦</div>
+          <CategoryFallbackIllustration product={product} className="h-full w-full" />
         )}
-        {discount && <span className="absolute left-2 top-2 rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold text-white">{discount}% off</span>}
+        {discount && <span className="absolute left-2 top-2 rounded-full bg-accent px-2 py-0.5 font-tabular text-[11px] font-bold text-white">{discount}% off</span>}
+        <motion.button
+          type="button"
+          onClick={toggleWish}
+          disabled={wishBusy}
+          whileTap={{ scale: 0.85 }}
+          whileHover={{ scale: 1.08 }}
+          className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full border border-black/[0.06] bg-white/90 shadow-xs backdrop-blur-sm transition-colors hover:bg-white"
+          aria-label={wished ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`}
+          aria-pressed={wished}
+        >
+          <Heart size={16} className={wished ? 'fill-danger text-danger' : 'text-ink-soft'} />
+        </motion.button>
       </Link>
       <div className="flex flex-1 flex-col gap-1 p-2.5 sm:p-3">
-        <Link to={`/p/${product.slug}?storeId=${product.storeId ?? ''}`} className="line-clamp-2 text-sm font-semibold leading-snug hover:text-brand">
+        <Link to={`/p/${product.slug}?storeId=${product.storeId ?? ''}`} className="line-clamp-2 font-display text-sm font-semibold leading-snug text-ink hover:text-brand">
           {product.name}
         </Link>
         {product.nameKn && <p className="text-xs text-muted" lang="kn">{product.nameKn}</p>}
         <p className="text-xs text-muted">{unitLabel}</p>
-        <div className="mt-auto flex items-end justify-between gap-2 pt-1">
+        {showVariants && (
+          <div className="mt-0.5 flex gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Pack sizes">
+            {variants.slice(0, 5).map((v, i) => {
+              const active = i === Math.min(sel, variants.length - 1);
+              const vStatus = v.availabilityStatus || 'INACTIVE';
+              return (
+                <button
+                  key={v.variantId ?? i}
+                  type="button"
+                  onClick={() => setSel(i)}
+                  disabled={!canAdd(vStatus)}
+                  className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                    active ? 'border-brand bg-brand text-white' : 'border-line bg-white text-ink-soft hover:border-brand/50'
+                  } ${!canAdd(vStatus) ? 'opacity-40' : ''}`}
+                  aria-pressed={active}
+                >
+                  {packLabel(v)}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        <div className="mt-auto flex items-end justify-between gap-2 pt-1.5">
           <div>
             <span className="font-tabular text-sm font-bold">{money(price)}</span>
             {mrp && Number(mrp) > Number(price) && (
-              <span className="ml-1 text-xs text-muted line-through">{money(mrp)}</span>
+              <span className="ml-1 font-tabular text-xs text-muted line-through">{money(mrp)}</span>
             )}
           </div>
-          {out ? (
-            <AvailabilityBadge status={status} availableQty={first?.availableQty} />
-          ) : cartQty > 0 ? (
-            <div className="flex items-center gap-1" onClick={(e) => e.preventDefault()}>
-              <button
-                onClick={() => setQuantity(first.variantId, cartQty - 1, { productId: product.productId })}
-                className="flex h-8 w-8 items-center justify-center rounded-l-md border border-line bg-white text-base font-bold text-ink-soft hover:text-brand"
-                aria-label={`Decrease ${product.name} quantity`}>−</button>
-              <span className="flex h-8 w-8 items-center justify-center border-y border-line bg-white font-tabular text-xs font-bold">{cartQty}</span>
-              <button
-                onClick={() => setQuantity(first.variantId, cartQty + 1, { productId: product.productId })}
-                className="flex h-8 w-8 items-center justify-center rounded-r-md border border-line bg-white text-base font-bold text-ink-soft hover:text-brand"
-                aria-label={`Increase ${product.name} quantity`}>+</button>
-            </div>
-          ) : (
-            <button
-              onClick={() => onAdd?.({ ...first, productId: product.productId, productName: product.name })}
-              disabled={adding}
-              className="min-h-[44px] rounded-md bg-brand px-3 text-xs font-semibold text-white hover:bg-brand-dark disabled:opacity-50"
-              aria-label={`Add ${product.name} to cart`}
-            >
-              {adding ? '…' : 'Add'}
-            </button>
-          )}
+          <motion.div layout transition={{ type: 'spring', stiffness: 500, damping: 32 }} className="flex items-center">
+            <AnimatePresence mode="popLayout" initial={false}>
+              {out ? (
+                <motion.button
+                  key="notify"
+                  type="button"
+                  layout
+                  initial={{ opacity: 0, scale: 0.85 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.85 }}
+                  onClick={notifyMe}
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-line bg-white px-2.5 text-[11px] font-semibold text-ink-soft hover:border-brand hover:text-brand"
+                  aria-label={`Notify me when ${product.name} is back in stock`}
+                >
+                  <Bell size={12} /> Notify Me
+                </motion.button>
+              ) : cartQty > 0 ? (
+                <motion.div
+                  key="stepper"
+                  layout
+                  initial={{ opacity: 0, scale: 0.85 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.85 }}
+                  className="flex items-center rounded-full border border-line bg-white shadow-xs"
+                  onClick={(e) => e.preventDefault()}
+                >
+                  <button
+                    onClick={() => setQuantity(first.variantId, cartQty - 1, { productId: product.productId, name: product.name })}
+                    className="flex h-8 w-8 items-center justify-center rounded-l-full text-ink-soft hover:text-brand"
+                    aria-label={`Decrease ${product.name} quantity`}><Minus size={14} /></button>
+                  <span className="w-7 text-center font-tabular text-xs font-bold">{qty(cartQty)}</span>
+                  <button
+                    onClick={() => setQuantity(first.variantId, cartQty + 1, { productId: product.productId, name: product.name })}
+                    className="flex h-8 w-8 items-center justify-center rounded-r-full text-ink-soft hover:text-brand"
+                    aria-label={`Increase ${product.name} quantity`}><Plus size={14} /></button>
+                </motion.div>
+              ) : (
+                <motion.button
+                  key="add"
+                  type="button"
+                  layout
+                  initial={{ opacity: 0, scale: 0.85 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.85 }}
+                  onClick={() => onAdd?.({ ...first, productId: product.productId, productName: product.name })}
+                  disabled={adding}
+                  whileTap={{ scale: 0.92 }}
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-brand px-3.5 text-xs font-semibold text-white shadow-xs hover:bg-brand-dark disabled:opacity-50"
+                  aria-label={`Add ${product.name} to cart`}
+                >
+                  <Plus size={14} /> {adding ? '…' : 'Add'}
+                </motion.button>
+              )}
+            </AnimatePresence>
+          </motion.div>
         </div>
+        {showVariants && status !== 'IN_STOCK' && status !== 'LOW_STOCK' && (
+          <AvailabilityBadge status={status} availableQty={first?.availableQty} />
+        )}
       </div>
     </div>
   );
@@ -117,14 +260,14 @@ export function ProductGrid({ products, onAdd, addingId }) {
 }
 
 export function Skeleton({ className = '' }) {
-  return <div className={`animate-pulse rounded-md bg-line/60 ${className}`} />;
+  return <div className={`shimmer rounded-md ${className}`} />;
 }
 
 export function ProductGridSkeleton({ count = 10 }) {
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
       {Array.from({ length: count }).map((_, i) => (
-        <div key={i} className="overflow-hidden rounded-md border border-line bg-white">
+        <div key={i} className="overflow-hidden rounded-xl border border-black/[0.06] bg-white">
           <Skeleton className="aspect-square rounded-none" />
           <div className="space-y-2 p-3">
             <Skeleton className="h-3 w-3/4" />
@@ -137,11 +280,25 @@ export function ProductGridSkeleton({ count = 10 }) {
   );
 }
 
+/** Horizontal category-chip row skeleton shown while categories load. */
+export function CategoryRowSkeleton({ count = 6 }) {
+  return (
+    <div className="-mx-4 flex gap-3 overflow-hidden px-4 pb-2">
+      {Array.from({ length: count }).map((_, i) => (
+        <div key={i} className="flex min-w-[104px] flex-1 basis-[104px] flex-col items-center gap-2 rounded-md border border-line bg-white p-3 sm:min-w-[120px] sm:basis-[120px]">
+          <Skeleton className="h-11 w-11 rounded-full" />
+          <Skeleton className="h-3 w-3/4" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function EmptyState({ title, body, action }) {
   return (
-    <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-line bg-white px-6 py-14 text-center">
+    <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-line bg-white px-6 py-14 text-center">
       <div className="text-4xl" aria-hidden>🧺</div>
-      <h3 className="text-lg font-semibold">{title}</h3>
+      <h3 className="font-display text-lg font-semibold">{title}</h3>
       {body && <p className="max-w-sm text-sm text-ink-soft">{body}</p>}
       {action}
     </div>
@@ -172,14 +329,14 @@ export function Stepper({ value, onChange, min = 0, max }) {
   const dec = () => onChange(Math.max(min, (Number(value) || 0) - 1));
   const inc = () => onChange(max == null ? (Number(value) || 0) + 1 : Math.min(max, (Number(value) || 0) + 1));
   return (
-    <div className="inline-flex items-center rounded-md border border-line bg-white">
+    <div className="inline-flex items-center rounded-full border border-line bg-white shadow-xs">
       <button type="button" onClick={dec} disabled={Number(value) <= min}
         className="flex h-9 w-9 items-center justify-center text-lg font-bold text-ink-soft hover:text-brand disabled:opacity-40"
-        aria-label="Decrease quantity">−</button>
+        aria-label="Decrease quantity"><Minus size={15} /></button>
       <span className="w-10 text-center font-tabular text-sm font-semibold">{qty(value)}</span>
       <button type="button" onClick={inc} disabled={max != null && Number(value) >= max}
         className="flex h-9 w-9 items-center justify-center text-lg font-bold text-ink-soft hover:text-brand disabled:opacity-40"
-        aria-label="Increase quantity">+</button>
+        aria-label="Increase quantity"><Plus size={15} /></button>
     </div>
   );
 }
@@ -214,3 +371,5 @@ export function OutletStatusNotice({ store, storeName, showChangeLocation }) {
     </div>
   );
 }
+
+export { categoryKeyFor };

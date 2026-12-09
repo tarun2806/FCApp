@@ -4,7 +4,8 @@ import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { scopeStoreFor } from '../lib/roles.js';
 import { money, qty } from '../lib/format.js';
-import { Badge, Card, EmptyState, ErrorState, Field, inputCls, PageHeader, Skeleton, statusTone } from '../components/ui.jsx';
+import { Card, EmptyState, ErrorState, Field, inputCls, PageHeader, Skeleton } from '../components/ui.jsx';
+import { CompareBars, RevenueAreaChart, StatusBreakdown, useDailyRevenue } from '../components/charts.jsx';
 
 function isoDaysAgo(n) {
   return new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
@@ -64,7 +65,7 @@ export default function ReportsPage() {
 
       {err ? <ErrorState message={err} onRetry={load} /> : !data ? <Skeleton className="h-96" /> : (
         <div className="space-y-4">
-          {report === 'sales' && <SalesReport data={data} stores={stores} />}
+          {report === 'sales' && <SalesReport data={data} stores={stores} scopeStore={scopeStore} from={from} to={to} />}
           {report === 'orders' && <OrdersReport data={data} />}
           {report === 'inventory' && <InventoryReport data={data} stores={stores} />}
         </div>
@@ -73,10 +74,10 @@ export default function ReportsPage() {
   );
 }
 
-function SalesReport({ data, stores }) {
+function SalesReport({ data, stores, scopeStore, from, to }) {
   const c = data.combined || {};
   const rows = data.byStore || [];
-  const max = Math.max(...rows.map((r) => Number(r.grossSales || 0)), 1);
+  const revenue = useDailyRevenue(stores, scopeStore, { from: new Date(`${from}T00:00:00`), to: new Date(`${to}T23:59:59`) });
   return (
     <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
@@ -86,20 +87,18 @@ function SalesReport({ data, stores }) {
         <StatCard label="Discounts" value={money(c.discountAmount)} />
         <StatCard label="Avg order" value={money(c.averageOrderValue)} />
       </div>
+      <Card className="p-4">
+        <h2 className="mb-3 text-sm font-semibold">Daily revenue</h2>
+        <RevenueAreaChart data={revenue.data} height={200} />
+      </Card>
       {rows.length > 0 && (
         <Card className="p-4">
           <h2 className="mb-3 text-sm font-semibold">Gross sales by outlet</h2>
-          <div className="space-y-2">
-            {rows.map((r) => (
-              <div key={r.storeId ?? 'all'} className="flex items-center gap-3 text-sm">
-                <span className="w-40 truncate">{stores.find((s) => s.id === r.storeId)?.name || `Outlet ${r.storeId}`}</span>
-                <div className="h-5 flex-1 rounded bg-neutral-soft">
-                  <div className="h-5 rounded bg-brand" style={{ width: `${(Number(r.grossSales || 0) / max) * 100}%` }} />
-                </div>
-                <span className="w-28 text-right font-tabular">{money(r.grossSales)}</span>
-              </div>
-            ))}
-          </div>
+          <CompareBars
+            rows={rows}
+            getLabel={(r) => stores.find((s) => s.id === r.storeId)?.name || `Outlet ${r.storeId}`}
+            getValue={(r) => r.grossSales}
+          />
         </Card>
       )}
     </>
@@ -118,11 +117,7 @@ function OrdersReport({ data }) {
       </div>
       <Card className="p-4">
         <h2 className="mb-3 text-sm font-semibold">By status</h2>
-        {statuses.length === 0 ? <EmptyState title="No orders" /> : (
-          <div className="flex flex-wrap gap-2">
-            {statuses.map(([st, c]) => <Badge key={st} tone={statusTone(st)}>{st.replace(/_/g, ' ')} · {c}</Badge>)}
-          </div>
-        )}
+        {statuses.length === 0 ? <EmptyState title="No orders" /> : <StatusBreakdown byStatus={data.byStatus} />}
       </Card>
     </div>
   );

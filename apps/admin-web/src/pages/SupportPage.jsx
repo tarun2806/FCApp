@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 
-import { api } from '../lib/api.js';
+import { api, newIdempotencyKey } from '../lib/api.js';
 import { useToast } from '../lib/toast.jsx';
-import { formatDateTime } from '../lib/format.js';
-import { Badge, Card, EmptyState, ErrorState, Field, inputCls, PageHeader, Select, Skeleton, statusTone } from '../components/ui.jsx';
+import { formatDateTime, money } from '../lib/format.js';
+import { Badge, Card, EmptyState, ErrorState, Field, inputCls, Modal, PageHeader, Select, Skeleton, statusTone } from '../components/ui.jsx';
 
 const STATUSES = ['', 'OPEN', 'IN_PROGRESS', 'WAITING_FOR_CUSTOMER', 'RESOLVED', 'CLOSED'];
 const STATUS_LABEL = { OPEN: 'Open', IN_PROGRESS: 'In progress', WAITING_FOR_CUSTOMER: 'Waiting', RESOLVED: 'Resolved', CLOSED: 'Closed' };
@@ -146,6 +146,7 @@ function Conversation({ ticketId, toast, toastError, onChanged }) {
   const [file, setFile] = useState(null);
   const [noteMode, setNoteMode] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [lightbox, setLightbox] = useState(null); // attachment url being inspected
   const bottomRef = useRef(null);
   const maxIdRef = useRef(0);
 
@@ -238,9 +239,11 @@ function Conversation({ ticketId, toast, toastError, onChanged }) {
             <li key={m.id} className={`flex ${m.staff ? 'justify-end' : 'justify-start'}`}>
               <div className={`max-w-[75%] rounded-lg px-3 py-2 text-sm ${m.staff ? 'bg-brand text-white' : 'bg-white text-ink ring-1 ring-line'}`}>
                 {m.attachmentUrl && (
-                  <a href={m.attachmentUrl} target="_blank" rel="noreferrer">
-                    <img src={m.attachmentUrl} alt="attachment" className="mb-1 max-h-44 rounded-md" />
-                  </a>
+                  <button type="button" onClick={() => setLightbox(m.attachmentUrl)}
+                    className="mb-1.5 block overflow-hidden rounded-md ring-1 ring-black/10 transition-transform hover:scale-[1.02]"
+                    aria-label="View attachment full size">
+                    <img src={m.attachmentUrl} alt="attachment" className="max-h-44 w-auto max-w-full object-cover" loading="lazy" />
+                  </button>
                 )}
                 <p className="whitespace-pre-wrap">{m.body}</p>
                 <p className={`mt-1 text-[10px] ${m.staff ? 'text-white/70' : 'text-muted'}`}>{m.staff ? 'You' : 'Customer'} · {formatDateTime(m.createdAt)}</p>
@@ -278,6 +281,18 @@ function Conversation({ ticketId, toast, toastError, onChanged }) {
         </div>
         {closed && <p className="mt-2 text-xs text-muted">Ticket is closed — reopen it from the details panel to reply.</p>}
       </form>
+
+      {/* Attachment lightbox — inspect photo proof (damaged/missing items) */}
+      <Modal open={!!lightbox} onClose={() => setLightbox(null)} title="Attachment" wide>
+        {lightbox && (
+          <div className="flex flex-col items-center gap-3">
+            <img src={lightbox} alt="Customer attachment" className="max-h-[70vh] w-auto max-w-full rounded-md object-contain" />
+            <a href={lightbox} target="_blank" rel="noreferrer" className="text-xs font-medium text-brand hover:underline">
+              Open original in new tab
+            </a>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }
@@ -286,6 +301,9 @@ function TicketDetails({ ticketId, toast, toastError, onChanged }) {
   const [data, setData] = useState(null);
   const [assignee, setAssignee] = useState('');
   const [history, setHistory] = useState([]);
+  const [compensating, setCompensating] = useState(null); // 'GATEWAY' | 'STORE_CREDIT'
+  const [compForm, setCompForm] = useState({ amount: '', reason: '' });
+  const [compBusy, setCompBusy] = useState(false);
 
   const load = useCallback(() => {
     api(`/admin/support/tickets/${ticketId}`).then((d) => {
@@ -303,6 +321,29 @@ function TicketDetails({ ticketId, toast, toastError, onChanged }) {
       load(); onChanged();
     } catch (e) { toastError(e.message); }
   };
+
+  const openComp = (channel) => {
+    setCompensating(channel);
+    setCompForm({ amount: '', reason: `Support ticket ${data?.ticket?.ticketNumber || ticketId}` });
+  };
+
+  async function submitComp(e) {
+    e.preventDefault();
+    if (!data?.order?.id) return;
+    setCompBusy(true);
+    try {
+      const res = await api(`/admin/orders/${data.order.id}/refunds`, {
+        method: 'POST', idemKey: newIdempotencyKey(),
+        body: { amount: Number(compForm.amount), reason: compForm.reason.trim(), channel: compensating },
+      });
+      toast(compensating === 'STORE_CREDIT' ? 'Wallet credit issued' : 'Refund initiated');
+      setCompensating(null);
+      setCompForm({ amount: '', reason: '' });
+      onChanged();
+      return res;
+    } catch (err) { toastError(err.message); }
+    finally { setCompBusy(false); }
+  }
 
   if (!data) return <Skeleton className="h-64" />;
   const t = data.ticket;
@@ -341,6 +382,23 @@ function TicketDetails({ ticketId, toast, toastError, onChanged }) {
         </Field>
       </div>
 
+      {data.order?.id && (
+        <div className="mt-4 border-t border-line pt-3">
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Customer compensation</h3>
+          <p className="mb-2 text-xs text-muted">
+            Order <span className="font-mono">{data.order.orderNumber}</span> — issue a partial refund or wallet credit.
+          </p>
+          <div className="flex gap-2">
+            <button type="button" className="btn-secondary flex-1 !py-1.5 text-xs" onClick={() => openComp('GATEWAY')}>
+              Partial refund
+            </button>
+            <button type="button" className="btn-secondary flex-1 !py-1.5 text-xs" onClick={() => openComp('STORE_CREDIT')}>
+              Wallet credit
+            </button>
+          </div>
+        </div>
+      )}
+
       {history.length > 0 && (
         <div className="mt-4 border-t border-line pt-3">
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Status history</h3>
@@ -355,6 +413,31 @@ function TicketDetails({ ticketId, toast, toastError, onChanged }) {
           </ul>
         </div>
       )}
+
+      <Modal open={!!compensating} onClose={() => setCompensating(null)}
+        title={compensating === 'STORE_CREDIT' ? 'Issue wallet credit' : 'Issue partial refund'}>
+        <form onSubmit={submitComp} className="space-y-3">
+          <p className="text-xs text-muted">
+            {compensating === 'STORE_CREDIT'
+              ? 'Credits the customer\'s wallet/store credit immediately (offline settlement — record the payout separately if needed).'
+              : 'Refunds the amount to the original payment method via the payment gateway.'}
+          </p>
+          <Field label="Amount (₹)" required>
+            <input type="number" step="0.01" min="0.01" required className={inputCls()}
+              value={compForm.amount} onChange={(e) => setCompForm({ ...compForm, amount: e.target.value })} />
+          </Field>
+          <Field label="Reason" required>
+            <input required className={inputCls()} value={compForm.reason}
+              onChange={(e) => setCompForm({ ...compForm, reason: e.target.value })} />
+          </Field>
+          <div className="flex justify-end gap-2">
+            <button type="button" className="btn-secondary" onClick={() => setCompensating(null)}>Cancel</button>
+            <button type="submit" className="btn-primary" disabled={compBusy}>
+              {compBusy ? 'Processing…' : compensating === 'STORE_CREDIT' ? `Credit ${money(compForm.amount || 0)}` : `Refund ${money(compForm.amount || 0)}`}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

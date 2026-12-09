@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
@@ -17,9 +18,12 @@ const ADJ_TYPES = [
 export default function InventoryPage() {
   const { storeId, stores, setStoreId } = useAuth();
   const { toast, error: toastError } = useToast();
+  const [searchParams] = useSearchParams();
+  // Deep-linkable stock filter: /inventory?filter=low_or_out (dashboard KPI).
+  const [stockFilter, setStockFilter] = useState(() =>
+    searchParams.get('filter') === 'low_or_out' ? 'low_or_out' : 'all');
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState(null);
-  const [lowOnly, setLowOnly] = useState(false);
   const [q, setQ] = useState('');
   const [adjusting, setAdjusting] = useState(null); // inventory row
   const [adjForm, setAdjForm] = useState({ type: 'RECEIPT', quantityDelta: '', reason: '' });
@@ -75,17 +79,32 @@ export default function InventoryPage() {
     if (!rows) return [];
     const needle = q.trim().toLowerCase();
     return rows.filter((r) => {
-      if (lowOnly && !(Number(r.availableQty) <= Number(r.lowStockThreshold) && Number(r.lowStockThreshold) > 0)) return false;
+      const low = Number(r.lowStockThreshold) > 0 && Number(r.availableQty) <= Number(r.lowStockThreshold);
+      const out = Number(r.availableQty) <= 0;
+      if (stockFilter === 'low' && !low) return false;
+      if (stockFilter === 'low_or_out' && !(low || out)) return false;
       if (!needle) return true;
       return (r.productName || '').toLowerCase().includes(needle)
         || (r.variantName || '').toLowerCase().includes(needle)
         || (r.sku || '').toLowerCase().includes(needle);
     });
-  }, [rows, lowOnly, q]);
+  }, [rows, stockFilter, q]);
 
   function openAdjust(r) {
     setAdjusting(r);
     setAdjForm({ type: 'RECEIPT', quantityDelta: '', reason: '' });
+  }
+
+  /** Quick inline adjustment (+10 / -1) — posts a signed ADJUSTMENT movement. */
+  async function quickAdjust(r, delta) {
+    try {
+      await api(`/admin/stores/${storeId}/inventory/${r.id}/adjustments`, {
+        method: 'POST',
+        body: { type: 'ADJUSTMENT', quantityDelta: delta, reason: 'Quick stock adjustment' },
+      });
+      toast(`Stock ${delta > 0 ? 'increased' : 'decreased'} by ${Math.abs(delta)}`);
+      load();
+    } catch (e) { toastError(e.message); }
   }
 
   async function submitAdjust(e) {
@@ -169,10 +188,14 @@ export default function InventoryPage() {
             {tab === 'stock' && (
               <>
                 <input className={inputCls('!w-full sm:!w-52')} placeholder="Search product or SKU" value={q} onChange={(e) => setQ(e.target.value)} />
-                <label className="flex items-center gap-1.5 text-sm text-ink-soft">
-                  <input type="checkbox" checked={lowOnly} onChange={(e) => setLowOnly(e.target.checked)} className="h-4 w-4 accent-[#1b7a43]" />
-                  Low stock
-                </label>
+                <div className="flex rounded-md border border-line">
+                  {[['all', 'All'], ['low', 'Low stock'], ['low_or_out', 'Low or out']].map(([v, label]) => (
+                    <button key={v} onClick={() => setStockFilter(v)}
+                      className={`px-2.5 py-1.5 text-xs font-medium first:rounded-l-md last:rounded-r-md ${stockFilter === v ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-neutral-soft'}`}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </>
             )}
           </div>
@@ -201,16 +224,26 @@ export default function InventoryPage() {
                 {filtered.map((r) => {
                   const low = Number(r.lowStockThreshold) > 0 && Number(r.availableQty) <= Number(r.lowStockThreshold);
                   const out = Number(r.availableQty) <= 0;
+                  const unit = (r.unit || '').trim();
+                  const thresholdLabel = Number(r.lowStockThreshold) > 0
+                    ? `${Math.ceil(Number(r.lowStockThreshold))}${unit ? ` ${unit.toUpperCase()}` : ''}`
+                    : '—';
                   return (
                     <tr key={r.id} className="border-b border-line last:border-0 hover:bg-neutral-soft/40">
                       <td className="px-4 py-2.5 font-medium">{r.productName}</td>
                       <td className="px-4 py-2.5 text-ink-soft">{r.variantName || '—'} <span className="text-xs text-muted">{r.unit}</span></td>
                       <td className="px-4 py-2.5 text-right font-tabular">{qty(r.quantityOnHand)}</td>
                       <td className="px-4 py-2.5 text-right font-tabular">{qty(r.quantityReserved)}</td>
-                      <td className={`px-4 py-2.5 text-right font-tabular font-semibold ${out ? 'text-danger' : low ? 'text-warning' : ''}`}>{qty(r.availableQty)}</td>
-                      <td className="px-4 py-2.5 text-right font-tabular text-muted">{qty(r.lowStockThreshold)}</td>
+                      <td className={`px-4 py-2.5 text-right font-tabular font-semibold ${out ? 'text-danger' : low ? 'text-warning' : ''}`}>{qty(r.availableQty)}{unit ? ` ${unit}` : ''}</td>
+                      <td className="px-4 py-2.5 text-right font-tabular text-muted">{thresholdLabel}</td>
                       <td className="px-4 py-2.5"><Badge tone={statusTone(out ? 'OUT_OF_STOCK' : low ? 'LOW_STOCK' : 'IN_STOCK')}>{out ? 'Out of stock' : low ? 'Low stock' : 'In stock'}</Badge></td>
-                      <td className="px-4 py-2.5 text-right"><button className="btn-secondary !px-2.5 !py-1 text-xs" onClick={() => openAdjust(r)}>Adjust</button></td>
+                      <td className="px-4 py-2.5">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button className="btn-secondary !px-2 !py-1 text-xs" onClick={() => quickAdjust(r, -1)} title="Decrease stock by 1" aria-label={`Decrease ${r.productName} stock by 1`}>−1</button>
+                          <button className="btn-secondary !px-2 !py-1 text-xs" onClick={() => quickAdjust(r, 10)} title="Increase stock by 10" aria-label={`Increase ${r.productName} stock by 10`}>+10</button>
+                          <button className="btn-secondary !px-2.5 !py-1 text-xs" onClick={() => openAdjust(r)}>Adjust</button>
+                        </div>
+                      </td>
                     </tr>
                   );
                 })}

@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { motion } from 'motion/react';
+import { ArrowRight, Clock, MapPin, ShoppingBasket } from 'lucide-react';
 
 import { api } from '../lib/api.js';
 import { resolveBrowseOutlet, locationSyncPatch, firstActiveStore, rememberBrowseOutlet } from '../lib/browseOutlet.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useCart } from '../lib/cart.jsx';
 import { useToast } from '../lib/toast.jsx';
-import { ProductGrid, ProductGridSkeleton, EmptyState, ErrorCard, OutletStatusNotice } from '../components/ui.jsx';
+import { ProductGrid, ProductGridSkeleton, CategoryRowSkeleton, EmptyState, ErrorCard, OutletStatusNotice } from '../components/ui.jsx';
+import { HarvestScene } from '../components/BotanicalArt.jsx';
 import BannerCarousel from '../components/BannerCarousel.jsx';
 import ProductRail from '../components/ProductRail.jsx';
 import { useBrand } from '../components/Layout.jsx';
@@ -23,6 +26,7 @@ export default function HomePage() {
   const toast = useToast();
   const brand = useBrand();
   const [categories, setCategories] = useState([]);
+  const [catsLoading, setCatsLoading] = useState(true);
   const [products, setProducts] = useState([]);
   const [rails, setRails] = useState([]);
   const [storeId, setStoreId] = useState(null);
@@ -80,6 +84,7 @@ export default function HomePage() {
         // GET /categories returns a bare array (category tree), not a page.
         const catList = Array.isArray(cats) ? cats : (cats.content || []);
         setCategories(catList.slice(0, 6));
+        setCatsLoading(false);
         const list = prods.content || [];
         setProducts(list);
         setState(list.length ? 'ready' : 'empty');
@@ -94,6 +99,8 @@ export default function HomePage() {
         if (!cancelled) setRails(railData.filter((r) => r.items.length > 0));
       } catch (e) {
         if (!cancelled) { setError(e); setState('error'); }
+      } finally {
+        if (!cancelled) setCatsLoading(false);
       }
     })();
     return () => { cancelled = true; };
@@ -116,15 +123,55 @@ export default function HomePage() {
     <div className="flex flex-col gap-8 sm:gap-10">
       <BannerCarousel />
 
-      {/* Hero */}
-      <section className="overflow-hidden rounded-lg bg-brand px-5 py-8 text-white sm:px-10 sm:py-12">
-        <h1 className="max-w-xl text-[1.7rem] font-bold leading-snug sm:text-4xl">{brand?.tagline || 'Fresh from Farmers to Your Home'}</h1>
-        <p className="mt-2 max-w-md text-sm text-white/85">
-          {deliveryOutlet && storeName ? `Delivering to you from ${storeName} outlet.` : 'Real farm produce, delivered to your door.'}
-        </p>
-        <Link to="/location" className="mt-5 inline-flex h-11 items-center rounded-md bg-white px-5 text-sm font-semibold text-brand hover:bg-brand-soft">
-          {location?.label ? `Delivering to ${location.label}` : 'Set delivery location'}
-        </Link>
+      {/* Editorial split hero */}
+      <section className="relative overflow-hidden rounded-2xl border border-black/[0.05] bg-gradient-to-br from-[#eef7ec] via-[#f6f4ea] to-[#e9f1f6]">
+        <div className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-brand/10 blur-3xl" aria-hidden />
+        <div className="pointer-events-none absolute -bottom-24 -left-10 h-56 w-56 rounded-full bg-accent/10 blur-3xl" aria-hidden />
+        <div className="relative grid items-center gap-6 px-5 py-8 sm:px-8 sm:py-12 lg:grid-cols-[1.05fr_1fr] lg:gap-10">
+          <motion.div
+            initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.55, ease: 'easeOut' }}
+            className="flex flex-col items-start"
+          >
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-brand/20 bg-white/70 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-brand backdrop-blur-sm">
+              <ShoppingBasket size={12} /> Picked fresh daily
+            </span>
+            <h1 className="mt-4 max-w-xl font-display text-[1.8rem] font-extrabold leading-[1.12] tracking-tight text-ink sm:text-4xl lg:text-[2.6rem]">
+              {brand?.tagline || 'Fresh from Farmers to Your Home'}
+            </h1>
+            <p className="mt-3 max-w-md text-sm leading-relaxed text-ink-soft sm:text-base">
+              {deliveryOutlet && storeName
+                ? `Real farm produce, packed at ${storeName} outlet and at your door in minutes.`
+                : 'Real farm produce, flowers and groceries — picked fresh and delivered fast.'}
+            </p>
+
+            {/* Glassmorphic delivery pill */}
+            <Link to="/location"
+              className="mt-5 inline-flex items-center gap-2 rounded-full border border-white/60 bg-white/70 px-4 py-2 text-xs font-semibold text-ink shadow-xs backdrop-blur-md transition-colors hover:bg-white">
+              <MapPin size={14} className="text-brand" />
+              <span className="max-w-[220px] truncate">
+                {location?.label || location?.outletName ? `Delivering to ${location.label || location.outletName}` : 'Set delivery location'}
+              </span>
+              <span className="text-muted">•</span>
+              <span className="inline-flex items-center gap-1 text-muted"><Clock size={12} /> 30–45 mins</span>
+            </Link>
+
+            <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }} className="mt-5">
+              <Link to="/products"
+                className="inline-flex h-12 items-center gap-2 rounded-full bg-brand px-6 text-sm font-bold text-white shadow-md shadow-brand/25 transition-colors hover:bg-brand-dark">
+                Shop Today's Harvest <ArrowRight size={16} />
+              </Link>
+            </motion.div>
+          </motion.div>
+
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.6, delay: 0.12, ease: 'easeOut' }}
+            className="relative"
+          >
+            <HarvestScene className="w-full rounded-2xl border border-black/[0.06] shadow-md" />
+          </motion.div>
+        </div>
       </section>
 
       {/* Outlet operating status — browsing stays available, ordering does not */}
@@ -132,7 +179,8 @@ export default function HomePage() {
         showChangeLocation={!!location?.storeId && location.storeId === storeId} />
 
       {/* Categories */}
-      {categories.length > 0 && (
+      {catsLoading && <CategoryRowSkeleton />}
+      {!catsLoading && categories.length > 0 && (
         <section>
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-lg font-semibold">Shop by category</h2>

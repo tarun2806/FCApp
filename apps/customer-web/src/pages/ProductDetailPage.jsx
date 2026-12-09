@@ -7,6 +7,7 @@ import { useCart } from '../lib/cart.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { AvailabilityBadge, canAdd, Skeleton, Stepper, ErrorCard } from '../components/ui.jsx';
 import { assetUrl, money, qty, variantLabel } from '../lib/format.js';
+import CategoryFallbackIllustration from '../components/BotanicalArt.jsx';
 import { useAddToCart } from '../lib/products.js';
 import { resolveBrowseOutlet, locationSyncPatch, firstActiveStore, rememberBrowseOutlet } from '../lib/browseOutlet.js';
 
@@ -119,7 +120,7 @@ export default function ProductDetailPage() {
       <div className="grid gap-8 md:grid-cols-2">
         <div className="overflow-hidden rounded-lg border border-line bg-white">
           {img ? <img src={img} alt={product.name} className="aspect-square w-full object-cover" onError={() => setImgFailed(true)} />
-            : <div className="flex aspect-square items-center justify-center bg-gradient-to-br from-brand-soft via-canvas to-brand-soft/60 text-8xl" aria-hidden>📦</div>}
+            : <CategoryFallbackIllustration product={product} categorySlug={product.category?.slug} categoryName={product.category?.name} className="aspect-square w-full" />}
         </div>
 
         <div className="flex flex-col gap-4">
@@ -195,7 +196,7 @@ export default function ProductDetailPage() {
               return (
                 <Link key={p.productId} to={`/p/${p.slug}?storeId=${storeId}`}
                   className="overflow-hidden rounded-md border border-line bg-white shadow-card hover:border-brand">
-                  <div className="flex aspect-square items-center justify-center bg-gradient-to-br from-brand-soft via-canvas to-brand-soft/60">{p.imageUrl ? <img src={assetUrl(p.imageUrl)} alt={p.name} className="h-full w-full object-cover" loading="lazy" decoding="async" /> : <span className="text-4xl" aria-hidden>📦</span>}</div>
+                  <div className="aspect-square overflow-hidden bg-gradient-to-br from-brand-soft/70 via-[#f3efe6] to-brand-soft/50">{p.imageUrl ? <img src={assetUrl(p.imageUrl)} alt={p.name} className="h-full w-full object-cover" loading="lazy" decoding="async" /> : <CategoryFallbackIllustration product={p} className="h-full w-full" />}</div>
                   <div className="p-2.5 sm:p-3">
                     <p className="line-clamp-2 text-sm font-semibold">{p.name}</p>
                     <p className="mt-1 font-tabular text-sm font-bold">{money(v?.unitPrice)}</p>

@@ -21,6 +21,7 @@ import com.farmers2customers.store.dto.HoursConfigDto;
 import com.farmers2customers.store.dto.HoursUpdateRequest;
 import com.farmers2customers.store.dto.StaffInput;
 import com.farmers2customers.store.dto.StoreAdminDto;
+import com.farmers2customers.store.dto.StoreConfigDto;
 import com.farmers2customers.store.dto.StoreInput;
 import com.farmers2customers.store.dto.StorePublicDto;
 import com.farmers2customers.store.entity.DeliverySlot;
@@ -105,6 +106,30 @@ public class StoreManagementService {
         return new StorePublicDto(s.getId(), s.getCode(), s.getName(), s.getArea(), s.getCity(),
                 distance, s.getStatus() == Store.Status.ACTIVE ? openNow(s.getId()) : null,
                 s.getStatus().name(), s.isAcceptsOrders(), s.getOfflineUntil());
+    }
+
+    /**
+     * Public commerce config for the storefront cart drawer: delivery fee and
+     * free-delivery threshold. Store-scoped setting wins; the global
+     * (store_id NULL) row is the fallback, matching getSettings() semantics.
+     */
+    public StoreConfigDto publicConfig(Long storeId) {
+        Store s = storeRepository.findById(storeId)
+                .orElseThrow(() -> ApiException.notFound(ErrorCode.NOT_FOUND, "Store not found"));
+        return new StoreConfigDto(s.getId(),
+                publicSettingDecimal(storeId, "delivery_fee"),
+                publicSettingDecimal(storeId, "free_delivery_threshold"));
+    }
+
+    private BigDecimal publicSettingDecimal(Long storeId, String key) {
+        return settingRepository.findByStoreIdAndSettingKey(storeId, key)
+                .or(() -> settingRepository.findByStoreIdIsNullAndSettingKey(key))
+                .map(StoreSetting::getSettingValue)
+                .map(v -> {
+                    try { return new BigDecimal(v.trim()); }
+                    catch (Exception e) { return null; }
+                })
+                .orElse(null);
     }
 
     // ---------- admin: stores ----------

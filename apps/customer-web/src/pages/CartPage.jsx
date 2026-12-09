@@ -8,6 +8,7 @@ import { useAuth } from '../lib/auth.jsx';
 import { useCart } from '../lib/cart.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { EmptyState, ErrorCard, Stepper, inputCls } from '../components/ui.jsx';
+import CategoryFallbackIllustration from '../components/BotanicalArt.jsx';
 import { money, qty, variantLabel } from '../lib/format.js';
 
 export default function CartPage() {
@@ -101,7 +102,7 @@ export default function CartPage() {
         <div className="overflow-hidden rounded-md border border-line bg-white">
           {cart.items.map((item) => (
             <div key={item.variantId ?? `p${item.productId}`} className="flex items-center gap-3 border-b border-line p-3 last:border-0">
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-md bg-gradient-to-br from-brand-soft to-canvas text-2xl" aria-hidden>📦</div>
+              <div className="h-16 w-16 shrink-0 overflow-hidden rounded-md bg-gradient-to-br from-brand-soft/70 to-[#f3efe6]"><CategoryFallbackIllustration product={{ name: item.productName }} className="h-full w-full" /></div>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold">{item.productName}{item.offlinePending && <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">PENDING</span>}</p>
                 <p className="text-xs text-muted">{variantLabel(item.variantName, item.unit)} · {money(item.unitPrice)} each</p>

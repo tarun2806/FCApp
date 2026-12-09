@@ -5,7 +5,7 @@ import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { money, qty } from '../lib/format.js';
-import { Badge, Card, EmptyState, ErrorState, Field, inputCls, Modal, PageHeader, Pagination, Skeleton, statusTone } from '../components/ui.jsx';
+import { Badge, Card, EmptyState, ErrorState, Field, inputCls, Modal, PageHeader, Pagination, Skeleton, TableSkeleton, statusTone } from '../components/ui.jsx';
 import OutletPicker from '../components/OutletPicker.jsx';
 
 function marginPct(price, cost) {
@@ -132,12 +132,20 @@ export default function AvailabilityPage() {
         actions={(
           <div className="flex w-full flex-wrap gap-2 sm:w-auto">
             <input className={inputCls('!w-full sm:!w-56')} placeholder="Filter by name or SKU" value={q} onChange={(e) => setQ(e.target.value)} />
-            <button type="button" className="btn-primary" onClick={openAdd}>Add product</button>
+            <button type="button" className="btn-primary" onClick={openAdd}>+ Assign Products to Outlet</button>
           </div>
         )}
       />
-      {err ? <ErrorState message={err} onRetry={() => load()} /> : !data ? <Skeleton className="h-96" /> : filtered.length === 0 ? (
-        <EmptyState title="No products offered" hint="Enable products from the catalogue to sell them at this outlet." />
+      {err ? <ErrorState message={err} onRetry={() => load()} /> : !data ? <TableSkeleton rows={6} cols={4} /> : filtered.length === 0 ? (
+        <EmptyState
+          title={data.length === 0 ? 'No products mapped to this outlet yet' : 'No products match your filter'}
+          hint={data.length === 0
+            ? 'Assign products from the catalogue to start selling them at this outlet — you can set prices and stock right after.'
+            : 'Try a different name or SKU.'}
+          action={data.length === 0 ? (
+            <button type="button" className="btn-primary mt-1" onClick={openAdd}>+ Assign Products to Outlet</button>
+          ) : null}
+        />
       ) : (
         <div className="space-y-3">
           {filtered.map((p) => (
@@ -151,10 +159,17 @@ export default function AvailabilityPage() {
                   </div>
                   <div className="mt-0.5 font-mono text-xs text-muted">{p.sku}</div>
                 </div>
-                <label className="flex items-center gap-2 text-sm">
-                  <span className="text-xs text-muted">{p.offered ? 'Offered' : 'Not offered'}</span>
-                  <input type="checkbox" checked={!!p.offered} onChange={() => toggle(p)} className="h-4 w-4 accent-[#1b7a43]" />
-                </label>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={!!p.offered}
+                  onClick={() => toggle(p)}
+                  className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${p.offered ? 'bg-brand' : 'bg-neutral-soft'}`}
+                  title={p.offered ? 'Offered at this outlet — click to hide' : 'Hidden at this outlet — click to offer'}
+                >
+                  <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${p.offered ? 'left-[18px]' : 'left-0.5'}`} />
+                </button>
+                <span className="text-xs text-muted">{p.offered ? 'Offered' : 'Hidden'}</span>
               </div>
               {p.variants?.length > 0 && (
                 <div className="overflow-x-auto">

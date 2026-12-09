@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.farmers2customers.store.dto.StoreConfigDto;
 import com.farmers2customers.store.dto.StorePublicDto;
 import com.farmers2customers.store.service.StoreManagementService;
 
@@ -39,5 +40,11 @@ public class StorePublicController {
                               @RequestParam(required = false) BigDecimal lat,
                               @RequestParam(required = false) BigDecimal lng) {
         return storeService.getPublic(id, lat, lng);
+    }
+
+    /** Public commerce config: delivery fee + free-delivery threshold. */
+    @GetMapping("/{id}/config")
+    public StoreConfigDto config(@PathVariable Long id) {
+        return storeService.publicConfig(id);
     }
 }

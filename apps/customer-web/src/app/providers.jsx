@@ -3,6 +3,7 @@ import { Outlet } from 'react-router-dom';
 import { Layout } from '../components/Layout.jsx';
 import LoginPopup from '../components/LoginPopup.jsx';
 import { CartProvider } from '../lib/cart.jsx';
+import { CartDrawerProvider } from '../lib/cartDrawer.jsx';
 import { LocationSheetProvider } from '../lib/locationSheet.jsx';
 import { LoginModalProvider } from '../lib/loginModal.jsx';
 import { ToastProvider } from '../lib/toast.jsx';
@@ -15,8 +16,10 @@ export default function AppProviders() {
         <LoginModalProvider>
           <CartProvider>
             <LocationSheetProvider>
-              <Layout><Outlet /></Layout>
-              <LoginPopup />
+              <CartDrawerProvider>
+                <Layout><Outlet /></Layout>
+                <LoginPopup />
+              </CartDrawerProvider>
             </LocationSheetProvider>
           </CartProvider>
         </LoginModalProvider>

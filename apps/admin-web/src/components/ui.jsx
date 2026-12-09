@@ -69,7 +69,7 @@ export function ErrorState({ message, onRetry }) {
 }
 
 export function Skeleton({ className = '' }) {
-  return <div className={`animate-pulse rounded-md bg-neutral-soft ${className}`} />;
+  return <div className={`shimmer rounded-md ${className}`} />;
 }
 
 export function TableSkeleton({ rows = 5, cols = 5 }) {

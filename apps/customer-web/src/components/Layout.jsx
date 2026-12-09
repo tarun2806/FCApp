@@ -5,8 +5,10 @@ import { api } from '../lib/api.js';
 import { ConnectivityBanner } from './ConnectivityBanner.jsx';
 import { MobileHeader, MobileBottomNav, MobileNavSpacer } from './MobileChrome.jsx';
 import ProfileMenu from './ProfileMenu.jsx';
+import CartDrawer from './CartDrawer.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { useCart } from '../lib/cart.jsx';
+import { useCartDrawer } from '../lib/cartDrawer.jsx';
 import { useLoginModal } from '../lib/loginModal.jsx';
 import { useLocationSheet } from '../lib/locationSheet.jsx';
 import { APP_NAME } from '../constants/config.js';
@@ -24,6 +26,7 @@ export function Header() {
   const { openLogin } = useLoginModal();
   const { openLocation } = useLocationSheet();
   const { itemCount, cart } = useCart();
+  const { openCart } = useCartDrawer();
   const brand = useBrand();
   const navigate = useNavigate();
   const loc = useLocation();
@@ -59,7 +62,7 @@ export function Header() {
   };
 
   return (
-    <header className="sticky top-0 z-50 border-b border-line bg-white">
+    <header className="sticky top-0 z-40 border-b border-stone-200/70 bg-white/85 backdrop-blur-md">
       <div className="mx-auto flex h-14 max-w-[1280px] items-center gap-1.5 px-2 sm:gap-3 sm:px-4">
         <button className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md hover:bg-brand-soft sm:h-10 sm:w-10 lg:hidden" onClick={() => setMenuOpen(!menuOpen)} aria-label="Menu" aria-expanded={menuOpen}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
@@ -88,12 +91,12 @@ export function Header() {
           <Link to="/wishlist" className="flex h-9 w-9 items-center justify-center rounded-md hover:bg-brand-soft sm:h-10 sm:w-10" aria-label="Wishlist">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"><path d="M12 21s-7.5-4.7-9.5-9A5.5 5.5 0 0 1 12 6.5 5.5 5.5 0 0 1 21.5 12c-2 4.3-9.5 9-9.5 9z"/></svg>
           </Link>
-          <Link to="/cart" className="relative flex h-9 w-9 items-center justify-center rounded-md hover:bg-brand-soft sm:h-10 sm:w-10" aria-label={`Cart, ${itemCount} items`}>
+          <button type="button" onClick={openCart} className="relative flex h-9 w-9 items-center justify-center rounded-md hover:bg-brand-soft sm:h-10 sm:w-10" aria-label={`Cart, ${itemCount} items`}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"><path d="M6 7h15l-1.5 9h-12z"/><path d="M6 7L5 3H2"/><circle cx="9" cy="20" r="1.5"/><circle cx="17" cy="20" r="1.5"/></svg>
             {itemCount > 0 && (
-              <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold text-white">{itemCount}</span>
+              <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 font-tabular text-[10px] font-bold text-white">{itemCount}</span>
             )}
-          </Link>
+          </button>
           <ProfileMenu />
         </nav>
       </div>
@@ -245,8 +248,9 @@ export function Layout({ children }) {
       <div className="hidden md:block"><Header /></div>
       <div className="md:hidden"><MobileHeader /></div>
       <ConnectivityBanner />
-      <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 py-6 md:px-4">{children}</main>
+      <main className="mx-auto flex w-full max-w-[1280px] flex-1 flex-col px-4 py-6 md:px-4">{children}</main>
       <Footer />
+      <CartDrawer />
       <MobileBottomNav />
       <MobileNavSpacer />
     </div>
