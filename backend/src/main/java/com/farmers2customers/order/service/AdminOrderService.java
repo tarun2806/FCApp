@@ -164,6 +164,11 @@ public class AdminOrderService {
         orderRepository.save(o);
         historyRepository.save(OrderStatusHistory.of(o.getId(), from, Order.Status.FAILED.name(),
                 staffUserId, "Rejected: " + reason));
+        auditService.record(new AuditService.AuditEntry(staffUserId, "USER", "ORDER_STATUS_CHANGED",
+                "order", String.valueOf(o.getId()), o.getStoreId(), null, null,
+                "{\"from\":\"" + from + "\",\"to\":\"FAILED\",\"action\":\"reject\"}"));
+        notificationService.orderStatusChanged(o.getUserId(), o.getId(), o.getOrderNumber(),
+                Order.Status.FAILED.name(), "Rejected: " + reason);
         orderService.releaseForOrder(o, "order rejected: " + reason);
         paymentService.flagRefundIfNeeded(o, "FAILED");
         return orderService.summary(o);

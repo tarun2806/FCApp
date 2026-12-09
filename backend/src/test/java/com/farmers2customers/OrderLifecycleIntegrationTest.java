@@ -72,6 +72,9 @@ class OrderLifecycleIntegrationTest {
     @Autowired private StoreUserRepository storeUserRepository;
     @Autowired private com.farmers2customers.delivery.repository.DeliveryBookingRepository deliveryBookingRepository;
     @Autowired private com.farmers2customers.delivery.repository.DeliveryProviderRepository deliveryProviderRepository;
+    @Autowired private com.farmers2customers.common.audit.AuditLogRepository auditLogRepository;
+    @Autowired private com.farmers2customers.notification.repository.NotificationRepository notificationRepository;
+    @Autowired private com.farmers2customers.order.repository.OrderRepository orderRepository;
 
     private static int counter = 0;
     private static int storeSeq = 0;
@@ -529,6 +532,21 @@ class OrderLifecycleIntegrationTest {
                         .content("{\"reason\":\"items unavailable\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("FAILED"));
+
+        // reject() must audit and notify exactly like a normal transition
+        assertThat(auditLogRepository.search("order", String.valueOf(orderId), storeId, null,
+                org.springframework.data.domain.Pageable.ofSize(10)).getContent().stream()
+                .anyMatch(a -> "ORDER_STATUS_CHANGED".equals(a.getAction())
+                        && a.getDetailsJson() != null && a.getDetailsJson().contains("reject")))
+                .isTrue();
+        var customerUserId = orderRepository.findById(orderId).orElseThrow().getUserId();
+        assertThat(notificationRepository
+                .findByUserIdOrderByCreatedAtDesc(customerUserId,
+                        org.springframework.data.domain.Pageable.ofSize(10)).getContent().stream()
+                .anyMatch(n -> "ORDER_STATUS".equals(n.getType())
+                        && n.getTitle() != null && n.getTitle().contains("FAILED")))
+                .isTrue();
+
         long productId = variantRepository.findById(variantId).orElseThrow().getProductId();
         var inv = inventoryRepository
                 .findByStoreIdAndProductIdAndVariantId(storeId, productId, variantId).orElseThrow();

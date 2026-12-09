@@ -17,6 +17,7 @@ import com.farmers2customers.cart.repository.CartItemRepository;
 import com.farmers2customers.cart.repository.CartRepository;
 import com.farmers2customers.cart.repository.StockReservationRepository;
 import com.farmers2customers.catalog.service.OutletCatalogService;
+import com.farmers2customers.common.audit.AuditService;
 import com.farmers2customers.common.error.ApiException;
 import com.farmers2customers.common.error.ErrorCode;
 import com.farmers2customers.inventory.service.InventoryService;
@@ -59,6 +60,7 @@ public class OrderService {
     private final org.springframework.context.ApplicationEventPublisher eventPublisher;
     private final UserRepository userRepository;
     private final com.farmers2customers.delivery.repository.DeliveryBookingRepository deliveryBookingRepository;
+    private final AuditService auditService;
 
     public OrderService(OrderRepository orderRepository, OrderItemRepository itemRepository,
                         OrderStatusHistoryRepository historyRepository, PaymentRepository paymentRepository,
@@ -69,7 +71,8 @@ public class OrderService {
                         ObjectMapper objectMapper,
                         org.springframework.context.ApplicationEventPublisher eventPublisher,
                         UserRepository userRepository,
-                        com.farmers2customers.delivery.repository.DeliveryBookingRepository deliveryBookingRepository) {
+                        com.farmers2customers.delivery.repository.DeliveryBookingRepository deliveryBookingRepository,
+                        AuditService auditService) {
         this.orderRepository = orderRepository;
         this.itemRepository = itemRepository;
         this.historyRepository = historyRepository;
@@ -86,6 +89,7 @@ public class OrderService {
         this.eventPublisher = eventPublisher;
         this.userRepository = userRepository;
         this.deliveryBookingRepository = deliveryBookingRepository;
+        this.auditService = auditService;
     }
 
     @Transactional(readOnly = true)
@@ -158,6 +162,9 @@ public class OrderService {
         orderRepository.save(o);
         historyRepository.save(OrderStatusHistory.of(o.getId(), Order.Status.PLACED.name(),
                 Order.Status.CANCELLED.name(), null, reason));
+        auditService.record(new AuditService.AuditEntry(userId, "USER", "ORDER_STATUS_CHANGED",
+                "order", String.valueOf(o.getId()), o.getStoreId(), null, null,
+                "{\"from\":\"PLACED\",\"to\":\"CANCELLED\",\"action\":\"customer_cancel\"}"));
         paymentService.flagRefundIfNeeded(o, "CANCELLED");
         notificationService.orderStatusChanged(userId, o.getId(), o.getOrderNumber(), "CANCELLED", reason);
         return detailOf(o);
