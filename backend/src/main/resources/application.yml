@@ -123,6 +123,12 @@ f2c:
     provider: ${F2C_SMS_PROVIDER:unavailable}
     sender-id: ${F2C_SMS_SENDER_ID:}
     dlt-template-id: ${F2C_SMS_DLT_TEMPLATE_ID:}
+    msg91:
+      # MSG91 Flow API (DLT transactional route). Only used when
+      # f2c.sms.provider=msg91; credentials come from env, never committed.
+      auth-key: ${F2C_MSG91_AUTH_KEY:}
+      base-url: ${F2C_MSG91_BASE_URL:https://control.msg91.com}
+      otp-variable: ${F2C_MSG91_OTP_VARIABLE:OTP}
   jobs:
     # Periodic jobs guarded by MySQL GET_LOCK so only one instance runs them.
     reservation-expiry-delay-ms: ${F2C_JOB_EXPIRY_MS:60000}
