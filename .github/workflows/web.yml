@@ -8,8 +8,13 @@ on:
     paths: ["apps/customer-web/**", "apps/admin-web/**", "package.json", "package-lock.json", ".github/workflows/web.yml"]
 
 jobs:
-  build-test:
+  # Independent per-app jobs: a customer-web failure must not mask admin-web
+  # results (and vice versa). Both share the same npm ci + Node setup.
+  customer-web:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/customer-web
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,16 +22,25 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - name: customer-web unit tests + build
-        working-directory: apps/customer-web
-        run: |
-          npm test
-          npm run build
-      - name: admin-web unit tests + build
+        working-directory: .
+      - run: npm test
+      - run: npm run build
+
+  admin-web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
         working-directory: apps/admin-web
-        run: |
-          npm test
-          npm run build
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+        working-directory: .
+      - run: npm test
+      - run: npm run build
 
   e2e:
     # Full Playwright E2E against real backend + disposable MySQL schema.
@@ -53,11 +67,13 @@ jobs:
       - name: Wait for MySQL
         run: |
           for i in $(seq 1 60); do
-            docker exec f2c-mysql-3308 mysqladmin ping -uroot -pf2c-root-password --silent && exit 0
+            docker exec f2c-mysql-3308 mysqladmin ping -uroot -p"${F2C_DB_ROOT_PASSWORD:-f2c-root-password}" --silent && exit 0
             sleep 2
           done
           echo "MySQL did not become ready" >&2
           exit 1
+        env:
+          F2C_DB_ROOT_PASSWORD: f2c-root-password
       - name: Run E2E suite
         run: bash scripts/e2e.sh
         env:

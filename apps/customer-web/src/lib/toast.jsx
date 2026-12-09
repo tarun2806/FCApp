@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 const ToastContext = createContext(null);
 
@@ -20,6 +20,13 @@ export function ToastProvider({ children }) {
     if (ttl > 0) timers.current[id] = setTimeout(() => dismiss(id), ttl);
     return id;
   }, [dismiss]);
+
+  // Clear pending dismiss timers on unmount so workers/tests never hang
+  // on a stray 5–8s timeout during teardown.
+  useEffect(() => () => {
+    Object.values(timers.current).forEach(clearTimeout);
+    timers.current = {};
+  }, []);
 
   const api = useMemo(() => ({
     toast: (message, opts) => push(message, { kind: 'success', ...opts }),
