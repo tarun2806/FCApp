@@ -1,5 +1,10 @@
 import { Suspense, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import {
+  BarChart3, Boxes, ClipboardList, Columns3, GitCompareArrows, IndianRupee,
+  LayoutDashboard, LayoutGrid, LifeBuoy, Lightbulb, MapPinned, Menu, Package,
+  ScanBarcode, Settings, Store, TicketPercent, Truck, Upload, Users, X,
+} from 'lucide-react';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import { useAuth } from '../lib/auth.jsx';
@@ -132,7 +137,7 @@ export function AdminShell() {
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-brand text-sm font-bold text-white">F</div>
                 <span className="truncate text-sm font-semibold">{APP_NAME} Admin</span>
               </div>
-              <button className="btn-ghost !px-2" onClick={() => setNavOpen(false)} aria-label="Close menu">✕</button>
+            <button className="btn-ghost !px-2" onClick={() => setNavOpen(false)} aria-label="Close menu"><X size={18} /></button>
             </div>
             <NavItems nav={nav} collapsed={false} onNavigate={() => setNavOpen(false)} />
               <div className="border-t border-line p-3">
@@ -152,7 +157,7 @@ export function AdminShell() {
             aria-label="Open menu"
             aria-expanded={navOpen}
           >
-            ☰
+            <Menu size={18} />
           </button>
           <div className="flex items-center gap-2 lg:hidden">
             <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-brand text-xs font-bold text-white">F</div>
@@ -235,7 +240,9 @@ function NavItems({ nav, collapsed, onNavigate }) {
       {nav.map((g) => (
         <div key={g.group} className="mb-3">
           {!collapsed && <div className="px-4 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted">{g.group}</div>}
-          {g.items.map((item) => (
+          {g.items.map((item) => {
+            const Icon = iconFor(item.to);
+            return (
             <NavLink
               key={item.to}
               to={item.to}
@@ -243,15 +250,16 @@ function NavItems({ nav, collapsed, onNavigate }) {
               onClick={onNavigate}
               title={collapsed ? item.label : undefined}
               className={({ isActive }) =>
-                `mx-2 flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm ${
+                `mx-2 flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors ${
                   isActive ? 'bg-brand-soft font-medium text-brand' : 'text-ink-soft hover:bg-neutral-soft'
                 }`
               }
             >
-              <span className="w-5 shrink-0 text-center text-xs">{iconFor(item.to)}</span>
+              {Icon && <Icon size={16} strokeWidth={1.8} className="shrink-0" />}
               {!collapsed && <span className="truncate">{item.label}</span>}
             </NavLink>
-          ))}
+            );
+          })}
         </div>
       ))}
     </nav>
@@ -259,17 +267,25 @@ function NavItems({ nav, collapsed, onNavigate }) {
 }
 
 function iconFor(to) {
-  if (to === '/') return '⌂';
-  if (to.startsWith('/stores')) return '▦';
-  if (to.startsWith('/products') || to.startsWith('/categories')) return '◫';
-  if (to.startsWith('/inventory') || to.startsWith('/availability')) return '▤';
-  if (to.startsWith('/orders')) return '≡';
-  if (to.startsWith('/payments') || to.startsWith('/coupons')) return '₹';
-  if (to.startsWith('/delivery')) return '➤';
-  if (to.startsWith('/support')) return '?';
-  if (to.startsWith('/staff')) return '♟';
-  if (to.startsWith('/audit')) return '≣';
-  if (to.startsWith('/settings') || to.startsWith('/reports')) return '⚙';
-  if (to.startsWith('/imports')) return '⇪';
-  return '•';
+  // Order matters: more specific prefixes first.
+  if (to === '/') return LayoutDashboard;
+  if (to.startsWith('/outlets/compare')) return GitCompareArrows;
+  if (to.startsWith('/orders')) return ClipboardList;
+  if (to.startsWith('/payments')) return IndianRupee;
+  if (to.startsWith('/reports')) return BarChart3;
+  if (to.startsWith('/products')) return Package;
+  if (to.startsWith('/categories')) return LayoutGrid;
+  if (to.startsWith('/imports')) return Upload;
+  if (to.startsWith('/inventory')) return Boxes;
+  if (to.startsWith('/availability')) return ScanBarcode;
+  if (to.startsWith('/delivery-areas')) return MapPinned;
+  if (to.startsWith('/delivery')) return Truck;
+  if (to.startsWith('/support')) return LifeBuoy;
+  if (to.startsWith('/suggestions')) return Lightbulb;
+  if (to.startsWith('/coupons')) return TicketPercent;
+  if (to.startsWith('/stores')) return Store;
+  if (to.startsWith('/staff')) return Users;
+  if (to.startsWith('/audit')) return Columns3;
+  if (to.startsWith('/settings')) return Settings;
+  return null;
 }

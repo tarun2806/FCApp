@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ClipboardList, IndianRupee, PackageSearch, TrendingUp } from 'lucide-react';
 
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { scopeStoreFor } from '../lib/roles.js';
 import { formatDate, money, qty } from '../lib/format.js';
-import { Badge, Card, EmptyState, ErrorState, PageHeader, Skeleton } from '../components/ui.jsx';
+import { Badge, Card, EmptyState, ErrorState, PageHeader, Skeleton, StatCard } from '../components/ui.jsx';
 import { CompareBars, RevenueAreaChart, StatusBreakdown, useDailyRevenue } from '../components/charts.jsx';
 import { FadeIn, Stagger, StaggerItem } from '../components/animate.jsx';
 
@@ -59,11 +60,11 @@ export default function DashboardPage() {
         <>
           <Stagger className="mb-5 grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 lg:grid-cols-4">
             {[
-              <Kpi key="g" label="Gross sales" value={combined ? money(combined.grossSales) : '…'} />,
-              <Kpi key="o" label="Orders" value={orders ? String(orders.totalOrders ?? 0) : '…'} />,
-              <Kpi key="a" label="Avg order value" value={combined ? money(combined.averageOrderValue) : '…'} />,
-              <Kpi key="s" label="Stock alerts" value={inventory ? `${totalLow + totalOut}` : '…'} hint={`${totalLow} low · ${totalOut} out`}
-                to="/inventory?filter=low_or_out" />,
+              <StatCard key="g" label="Gross sales" value={combined ? money(combined.grossSales) : '…'} icon={<IndianRupee size={17} />} />,
+              <StatCard key="o" label="Orders" value={orders ? String(orders.totalOrders ?? 0) : '…'} icon={<ClipboardList size={17} />} tone="blue" />,
+              <StatCard key="a" label="Avg order value" value={combined ? money(combined.averageOrderValue) : '…'} icon={<TrendingUp size={17} />} tone="amber" />,
+              <StatCard key="s" label="Stock alerts" value={inventory ? `${totalLow + totalOut}` : '…'} hint={`${totalLow} low · ${totalOut} out`}
+                icon={<PackageSearch size={17} />} tone={totalOut > 0 ? 'red' : 'brand'} to="/inventory?filter=low_or_out" />,
             ].map((k) => <StaggerItem key={k.key}>{k}</StaggerItem>)}
           </Stagger>
 
@@ -196,24 +197,6 @@ export default function DashboardPage() {
       )}
     </div>
   );
-}
-
-function Kpi({ label, value, hint, to }) {
-  const inner = (
-    <>
-      <div className="text-xs font-medium text-muted">{label}</div>
-      <div className="mt-1 break-words font-tabular text-lg font-semibold sm:text-xl">{value}</div>
-      {hint && <div className="mt-0.5 text-xs text-muted">{hint}</div>}
-    </>
-  );
-  if (to) {
-    return (
-      <Link to={to} className="block rounded-md transition-shadow hover:shadow-md">
-        <Card className="min-w-0 p-4">{inner}</Card>
-      </Link>
-    );
-  }
-  return <Card className="min-w-0 p-4">{inner}</Card>;
 }
 
 function Stat({ label, value, warn }) {
