@@ -26,6 +26,7 @@ import jakarta.servlet.http.HttpServletResponse;
 public class RateLimitFilter extends OncePerRequestFilter {
 
     private static final String AUTH_PREFIX = "/api/v1/auth/";
+    private static final String CART_PREFIX = "/api/v1/cart";
 
     private final SecurityProperties properties;
     private final ObjectMapper objectMapper;
@@ -42,13 +43,31 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (!properties.isRateLimitEnabled()) {
             return true;
         }
-        return !request.getRequestURI().startsWith(AUTH_PREFIX);
+        String uri = request.getRequestURI();
+        if (uri.startsWith(AUTH_PREFIX)) {
+            return false;
+        }
+        // Guest carts are unauthenticated (X-Guest-Token capability) — throttle
+        // them per IP. Authenticated cart calls carry a Bearer token and are
+        // already behind auth; they skip this bucket.
+        return !(isCartPath(uri) && request.getHeader("Authorization") == null);
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain chain) throws ServletException, IOException {
-        String path = request.getRequestURI().substring(AUTH_PREFIX.length());
+        String uri = request.getRequestURI();
+        if (isCartPath(uri)) {
+            // Generous bucket: guest cart traffic is low-frequency; this only
+            // stops scripted abuse of the unauthenticated cart surface.
+            Limit guestLimit = new Limit("guest-cart", 300, 3600);
+            if (!allow(request, response, guestLimit)) {
+                return;
+            }
+            chain.doFilter(request, response);
+            return;
+        }
+        String path = uri.substring(AUTH_PREFIX.length());
         // Separate buckets per endpoint (SEC-03): OTP verify and staff login no
         // longer share a budget, so attacks on one surface cannot starve the
         // other or a shared-IP user population.
@@ -63,7 +82,14 @@ public class RateLimitFilter extends OncePerRequestFilter {
             chain.doFilter(request, response);
             return;
         }
+        if (allow(request, response, limit)) {
+            chain.doFilter(request, response);
+        }
+    }
 
+    /** Acquires the bucket and writes 429 + rate-limit headers on denial. */
+    private boolean allow(HttpServletRequest request, HttpServletResponse response, Limit limit)
+            throws IOException {
         RateLimiter.Result result = rateLimiter.tryAcquireStrict(
                 clientIp(request) + "|" + limit.name(), limit.maxRequests(), limit.windowSeconds());
         if (!result.allowed()) {
@@ -75,12 +101,12 @@ public class RateLimitFilter extends OncePerRequestFilter {
             response.setHeader("RateLimit-Reset", String.valueOf(result.resetEpochSeconds()));
             objectMapper.writeValue(response.getWriter(), ErrorResponse.of(
                     429, "Too Many Requests", "Rate limit exceeded. Try again later.", "RATE_LIMITED"));
-            return;
+            return false;
         }
         response.setHeader("RateLimit-Limit", String.valueOf(limit.maxRequests()));
         response.setHeader("RateLimit-Remaining", String.valueOf(result.remaining()));
         response.setHeader("RateLimit-Reset", String.valueOf(result.resetEpochSeconds()));
-        chain.doFilter(request, response);
+        return true;
     }
 
     /**
@@ -97,6 +123,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
             }
         }
         return remote;
+    }
+
+    /** Matches /api/v1/cart exactly and /api/v1/cart/<anything>, nothing else. */
+    private static boolean isCartPath(String uri) {
+        return uri.equals(CART_PREFIX) || uri.startsWith(CART_PREFIX + "/");
     }
 
     private record Limit(String name, int maxRequests, int windowSeconds) {}

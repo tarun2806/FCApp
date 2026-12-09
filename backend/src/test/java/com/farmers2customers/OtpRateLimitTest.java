@@ -44,4 +44,23 @@ class OtpRateLimitTest {
                 .andExpect(header().exists("RateLimit-Remaining"))
                 .andExpect(header().exists("RateLimit-Reset"));
     }
+
+    @Test
+    void guestCart_rateLimited_returns429() throws Exception {
+        // Unauthenticated /api/v1/cart/** calls share a 300/hour/IP bucket —
+        // the 301st must be rejected with the standard 429 contract.
+        for (int i = 0; i < 300; i++) {
+            mvc.perform(getCart());
+        }
+        mvc.perform(getCart())
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists("Retry-After"))
+                .andExpect(header().string("RateLimit-Limit", "300"));
+    }
+
+    private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder getCart() {
+        return org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .get("/api/v1/cart")
+                .header("X-Guest-Token", "123e4567-e89b-42d3-a456-426614174000");
+    }
 }
