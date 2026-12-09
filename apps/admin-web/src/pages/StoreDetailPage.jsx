@@ -7,6 +7,7 @@ import { isAllOutlet } from '../lib/roles.js';
 import { useToast } from '../lib/toast.jsx';
 import { Badge, Card, EmptyState, ErrorState, Field, inputCls, Modal, PageHeader, Skeleton, statusTone } from '../components/ui.jsx';
 import ServiceAreasPanel from '../components/ServiceAreasPanel.jsx';
+import OutletLocationPicker from '../components/OutletLocationPicker.jsx';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -27,6 +28,7 @@ export default function StoreDetailPage() {
   const [offlineModal, setOfflineModal] = useState(false);
   const [offlineForm, setOfflineForm] = useState({ reason: '', reopenAt: '' });
   const [history, setHistory] = useState(null);
+  const [locPicker, setLocPicker] = useState(false);
 
   function reload() {
     setErr(null);
@@ -43,7 +45,6 @@ export default function StoreDetailPage() {
         code: s.code, name: s.name,
         addressLine: [s.addressLine1, s.addressLine2].filter(Boolean).join(', ') || '',
         area: s.area || '', city: s.city || '', state: s.state || '', pincode: s.pincode || '',
-        latitude: s.latitude ?? '', longitude: s.longitude ?? '',
         phone: s.phone || '', email: '',
         deliveryRadiusKm: set?.delivery_radius_km || '5',
       });
@@ -62,8 +63,6 @@ export default function StoreDetailPage() {
           code: form.code, name: form.name, addressLine: form.addressLine || null,
           area: form.area || null, city: form.city, state: form.state || null,
           pincode: form.pincode || null,
-          latitude: form.latitude === '' ? null : Number(form.latitude),
-          longitude: form.longitude === '' ? null : Number(form.longitude),
           deliveryRadiusKm: Number(form.deliveryRadiusKm) || 5,
           phone: form.phone || null, email: form.email || null,
         },
@@ -93,6 +92,15 @@ export default function StoreDetailPage() {
     expectedReopenAt: offlineForm.reopenAt ? new Date(offlineForm.reopenAt).toISOString() : null,
   });
   const goOnline = () => setStatus({ acceptingOrders: true });
+
+  async function confirmLocation(lat, lng) {
+    await api(`/admin/stores/${storeId}/location`, {
+      method: 'PUT',
+      body: { latitude: lat, longitude: lng },
+    });
+    toast('Location confirmed');
+    reload();
+  }
 
   async function saveHours() {
     if (!hours) return;
@@ -255,8 +263,35 @@ export default function StoreDetailPage() {
             <Field label="City"><input required className={inputCls()} value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} /></Field>
             <Field label="State"><input className={inputCls()} value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} /></Field>
             <Field label="Pincode"><input className={inputCls()} value={form.pincode} onChange={(e) => setForm({ ...form, pincode: e.target.value })} /></Field>
-            <Field label="Latitude"><input type="number" step="any" className={inputCls()} value={form.latitude} onChange={(e) => setForm({ ...form, latitude: e.target.value })} /></Field>
-            <Field label="Longitude"><input type="number" step="any" className={inputCls()} value={form.longitude} onChange={(e) => setForm({ ...form, longitude: e.target.value })} /></Field>
+            <div className="col-span-full rounded-md border border-line p-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-medium">Physical location</p>
+                  <p className="mt-0.5 text-xs text-muted">
+                    {store.latitude == null || store.longitude == null
+                      ? 'No coordinates set.'
+                      : <>Coordinates: <span className="font-mono">{Number(store.latitude).toFixed(6)}, {Number(store.longitude).toFixed(6)}</span></>}
+                  </p>
+                  <p className="mt-1">
+                    {store.locationConfirmed ? (
+                      <Badge tone="green">Confirmed{store.locationConfirmedAt ? ` ${new Date(store.locationConfirmedAt).toLocaleDateString('en-IN')}` : ''}</Badge>
+                    ) : store.latitude != null ? (
+                      <Badge tone="amber">Provisional — confirm on the map</Badge>
+                    ) : (
+                      <Badge tone="gray">Not set</Badge>
+                    )}
+                  </p>
+                </div>
+                {canManage && (
+                  <button type="button" className="btn-secondary" onClick={() => setLocPicker(true)}>
+                    {store.locationConfirmed ? 'Reposition location' : 'Set store location'}
+                  </button>
+                )}
+              </div>
+              <p className="mt-2 text-xs text-muted">
+                Only a manually confirmed location is used for distance and delivery coverage. Profile edits never move it.
+              </p>
+            </div>
             <Field label="Delivery radius (km)"><input type="number" step="0.5" min="1" className={inputCls()} value={form.deliveryRadiusKm} onChange={(e) => setForm({ ...form, deliveryRadiusKm: e.target.value })} /></Field>
             <Field label="Phone"><input className={inputCls()} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field>
             <Field label="Contact email"><input type="email" className={inputCls()} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="ops@…" /></Field>
@@ -303,6 +338,13 @@ export default function StoreDetailPage() {
           )}
         </Card>
       )}
+
+      <OutletLocationPicker
+        open={locPicker}
+        onClose={() => setLocPicker(false)}
+        onConfirm={confirmLocation}
+        initial={store?.latitude != null ? { latitude: store.latitude, longitude: store.longitude } : null}
+      />
 
       {tab === 'settings' && (
         <Card className="max-w-2xl p-5">

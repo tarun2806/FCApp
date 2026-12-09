@@ -60,6 +60,20 @@ public class Store {
     @Column(precision = 10, scale = 7)
     private BigDecimal longitude;
 
+    /**
+     * True only after an authorized admin confirms the exact physical
+     * location via the map picker. Coordinates set through address search,
+     * geocoding or typed form fields stay provisional (false) until then.
+     */
+    @Column(name = "location_confirmed", nullable = false)
+    private boolean locationConfirmed = false;
+
+    @Column(name = "location_confirmed_at")
+    private Instant locationConfirmedAt;
+
+    @Column(name = "location_confirmed_by")
+    private Long locationConfirmedBy;
+
     @Column(length = 20)
     private String phone;
 
@@ -116,6 +130,13 @@ public class Store {
     public void setLatitude(BigDecimal v) { latitude = v; }
     public BigDecimal getLongitude() { return longitude; }
     public void setLongitude(BigDecimal v) { longitude = v; }
+    public boolean isLocationConfirmed() { return locationConfirmed; }
+    public void setLocationConfirmed(boolean v) { locationConfirmed = v; }
+    public Instant getLocationConfirmedAt() { return locationConfirmedAt; }
+    public void setLocationConfirmedAt(Instant v) { locationConfirmedAt = v; }
+    public Long getLocationConfirmedBy() { return locationConfirmedBy; }
+    public void setLocationConfirmedBy(Long v) { locationConfirmedBy = v; }
+    public Long getVersion() { return version; }
     public String getPhone() { return phone; }
     public void setPhone(String v) { phone = v; }
     public boolean isAcceptsOrders() { return acceptsOrders; }

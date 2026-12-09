@@ -82,6 +82,15 @@ class OutletStatusDiscoveryIntegrationTest {
         setStoreStatus(token, storeId, "{\"status\":\"ACTIVE\",\"acceptingOrders\":true}");
     }
 
+    /** Map-picker confirmation — radius/coordinate coverage requires it. */
+    private void confirmLocation(String token, long storeId, double lat, double lng) throws Exception {
+        mvc.perform(put("/api/v1/admin/stores/" + storeId + "/location").header(H, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"latitude\":" + lat + ",\"longitude\":" + lng + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.locationConfirmed").value(true));
+    }
+
     private void addServiceArea(String token, long storeId, String body) throws Exception {
         mvc.perform(post("/api/v1/admin/stores/" + storeId + "/service-areas")
                         .header(H, "Bearer " + token).contentType(MediaType.APPLICATION_JSON).content(body))
@@ -112,6 +121,7 @@ class OutletStatusDiscoveryIntegrationTest {
         String admin = staffToken("SUPER_ADMIN");
         long storeId = createStore(admin, "IN-" + counter,
                 "\"latitude\":12.9352,\"longitude\":77.6245");
+        confirmLocation(admin, storeId, 12.9352, 77.6245);
         activateStore(admin, storeId);
 
         // INACTIVE is now a valid status (previously 400 "Invalid status")
@@ -177,6 +187,7 @@ class OutletStatusDiscoveryIntegrationTest {
         // Outlet WITH coordinates: customer coords inside radius win via coord match
         long coordStore = createStore(admin, "CS-" + counter,
                 "\"latitude\":12.9352,\"longitude\":77.6245");
+        confirmLocation(admin, coordStore, 12.9352, 77.6245);
         activateStore(admin, coordStore);
         long addrNear = createAddress(customer, "560702",
                 "\"latitude\":12.9360,\"longitude\":77.6250");

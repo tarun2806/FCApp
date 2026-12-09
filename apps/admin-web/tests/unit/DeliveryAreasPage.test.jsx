@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import DeliveryAreasPage from '../../src/pages/DeliveryAreasPage.jsx';
@@ -9,8 +10,10 @@ vi.mock('../../src/lib/api.js', () => ({ api: vi.fn() }));
 
 // jsdom has no Leaflet/DOM layout — stub the map and expose draw controls.
 vi.mock('../../src/components/DeliveryZoneMap.jsx', () => ({
-  default: ({ onVertex, onFinishDraw, drawing, testMode, onTestPoint }) => (
-    <div data-testid="zone-map">
+  default: ({ onVertex, onFinishDraw, drawing, testMode, onTestPoint, center, storeMarker }) => (
+    <div data-testid="zone-map"
+      data-center={JSON.stringify(center)}
+      data-marker={JSON.stringify(storeMarker)}>
       {drawing && (
         <>
           <button type="button" onClick={() => [77.5, 77.6, 77.55].forEach((lng, i) =>
@@ -26,8 +29,8 @@ vi.mock('../../src/components/DeliveryZoneMap.jsx', () => ({
 }));
 
 const STORES = [
-  { id: 1, name: 'HSR Layout', status: 'ACTIVE', latitude: 12.9116, longitude: 77.6474 },
-  { id: 2, name: 'Devarachikkanahalli', status: 'ACTIVE', latitude: 12.91, longitude: 77.62 },
+  { id: 1, name: 'HSR Layout', status: 'ACTIVE', latitude: 12.9116, longitude: 77.6474, locationConfirmed: true },
+  { id: 2, name: 'Devarachikkanahalli', status: 'ACTIVE', latitude: 12.91, longitude: 77.62, locationConfirmed: true },
 ];
 
 vi.mock('../../src/lib/auth.jsx', () => ({
@@ -48,9 +51,11 @@ const ZONE = {
 
 function renderPage() {
   return render(
-    <ToastProvider>
-      <DeliveryAreasPage />
-    </ToastProvider>,
+    <MemoryRouter>
+      <ToastProvider>
+        <DeliveryAreasPage />
+      </ToastProvider>
+    </MemoryRouter>,
   );
 }
 
@@ -61,8 +66,43 @@ async function drawAndName(name = 'Deva Core') {
   fireEvent.change(screen.getByPlaceholderText(/HSR Layout core/), { target: { value: name } });
 }
 
-beforeEach(() => { api.mockReset(); });
+beforeEach(() => {
+  api.mockReset();
+  STORES.forEach((s) => { s.locationConfirmed = true; s.latitude = s.id === 1 ? 12.9116 : 12.91; s.longitude = s.id === 1 ? 77.6474 : 77.62; });
+});
 afterEach(cleanup);
+
+test('confirmed location centers the map on the outlet marker', async () => {
+  api.mockResolvedValue([]);
+  renderPage();
+  const map = await screen.findByTestId('zone-map');
+  expect(JSON.parse(map.dataset.center)).toEqual([12.91, 77.62]);
+  expect(JSON.parse(map.dataset.marker)).toEqual([12.91, 77.62]);
+  expect(screen.queryByText(/provisional|no physical location/)).toBeNull();
+});
+
+test('unconfirmed location warns and never marks the outlet position', async () => {
+  STORES[1].locationConfirmed = false;
+  api.mockResolvedValue([]);
+  renderPage();
+  const map = await screen.findByTestId('zone-map');
+  // no confirmed coords -> map gets no outlet center/marker (neutral viewport upstream)
+  expect(map.dataset.center).toBe('null');
+  expect(map.dataset.marker).toBe('null');
+  expect(await screen.findByText(/location is provisional/)).toBeTruthy();
+  const link = screen.getByText('Set outlet location');
+  expect(link.getAttribute('href')).toBe('/stores/2');
+});
+
+test('missing coordinates warn with a link to set the location', async () => {
+  STORES[1].latitude = null;
+  STORES[1].longitude = null;
+  STORES[1].locationConfirmed = false;
+  api.mockResolvedValue([]);
+  renderPage();
+  expect(await screen.findByText(/no physical location set/)).toBeTruthy();
+  expect(screen.getByText('Set outlet location').getAttribute('href')).toBe('/stores/2');
+});
 
 test('lists zones for the selected outlet', async () => {
   api.mockResolvedValue([ZONE]);

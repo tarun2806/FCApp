@@ -96,7 +96,10 @@ public class StoreManagementService {
 
     private StorePublicDto toPublic(Store s, BigDecimal lat, BigDecimal lng) {
         BigDecimal distance = null;
-        if (lat != null && lng != null && s.getLatitude() != null && s.getLongitude() != null) {
+        // Only confirmed physical coordinates feed customer-facing distances;
+        // provisional search/geocoded values are never trusted downstream.
+        if (lat != null && lng != null && s.isLocationConfirmed()
+                && s.getLatitude() != null && s.getLongitude() != null) {
             distance = BigDecimal.valueOf(haversineKm(lat, lng, s.getLatitude(), s.getLongitude()));
         }
         return new StorePublicDto(s.getId(), s.getCode(), s.getName(), s.getArea(), s.getCity(),
@@ -137,13 +140,21 @@ public class StoreManagementService {
     @Transactional
     public StoreAdminDto update(Long id, StoreInput in) {
         Store s = requireStore(id);
+        if (!in.code().equals(s.getCode()) && storeRepository.existsByCode(in.code())) {
+            throw ApiException.conflict(ErrorCode.CONFLICT, "Store code already exists");
+        }
         apply(s, in);
         Store saved = storeRepository.save(s);
         serviceAreaRepository.findByStoreId(id).stream().findFirst().ifPresent(a -> {
             a.setRadiusKm(in.deliveryRadiusKm());
             a.setPincode(in.pincode());
-            a.setLatitude(in.latitude());
-            a.setLongitude(in.longitude());
+            // The service-area anchor mirrors the store's effective coords;
+            // a confirmed location is only moved via confirmLocation, which
+            // syncs the anchor itself.
+            if (!saved.isLocationConfirmed() && in.latitude() != null && in.longitude() != null) {
+                a.setLatitude(in.latitude());
+                a.setLongitude(in.longitude());
+            }
             serviceAreaRepository.save(a);
         });
         upsertSetting(id, "delivery_radius_km", in.deliveryRadiusKm().toPlainString());
@@ -217,9 +228,64 @@ public class StoreManagementService {
         s.setCity(in.city());
         s.setState(in.state());
         s.setPincode(in.pincode());
-        s.setLatitude(in.latitude());
-        s.setLongitude(in.longitude());
+        applyCoordinates(s, in.latitude(), in.longitude());
         s.setPhone(in.phone());
+    }
+
+    /**
+     * Coordinates supplied through StoreInput (typed fields, address search,
+     * geocoding) are provisional: they never mark the location confirmed.
+     * Omitting both leaves the stored coordinates untouched, so unrelated
+     * profile edits cannot wipe them. Once a location is manually confirmed
+     * it is immutable here — only {@link #confirmLocation} may move it, so
+     * stale form values or geocoded results can never overwrite it.
+     */
+    private void applyCoordinates(Store s, BigDecimal lat, BigDecimal lng) {
+        if (lat == null && lng == null || s.isLocationConfirmed()) {
+            return;
+        }
+        validateCoordinates(lat, lng);
+        s.setLatitude(lat);
+        s.setLongitude(lng);
+        s.setLocationConfirmed(false);
+        s.setLocationConfirmedAt(null);
+        s.setLocationConfirmedBy(null);
+    }
+
+    static void validateCoordinates(BigDecimal lat, BigDecimal lng) {
+        if (lat == null || lng == null) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
+                    "latitude and longitude must be provided together");
+        }
+        if (lat.compareTo(BigDecimal.valueOf(-90)) < 0 || lat.compareTo(BigDecimal.valueOf(90)) > 0
+                || lng.compareTo(BigDecimal.valueOf(-180)) < 0 || lng.compareTo(BigDecimal.valueOf(180)) > 0) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
+                    "latitude must be between -90 and 90 and longitude between -180 and 180");
+        }
+    }
+
+    /**
+     * Manual physical-location confirmation from the map picker. Persists
+     * the exact coordinates and marks them confirmed; the service-area
+     * anchor follows so radius-based coverage stays centered on the real
+     * outlet. Optimistic locking (@Version) rejects concurrent overwrites.
+     */
+    @Transactional
+    public StoreAdminDto confirmLocation(Long id, BigDecimal lat, BigDecimal lng, Long actorId) {
+        Store s = requireStore(id);
+        validateCoordinates(lat, lng);
+        s.setLatitude(lat);
+        s.setLongitude(lng);
+        s.setLocationConfirmed(true);
+        s.setLocationConfirmedAt(Instant.now());
+        s.setLocationConfirmedBy(actorId);
+        Store saved = storeRepository.save(s);
+        serviceAreaRepository.findByStoreId(id).stream().findFirst().ifPresent(a -> {
+            a.setLatitude(lat);
+            a.setLongitude(lng);
+            serviceAreaRepository.save(a);
+        });
+        return toAdmin(saved, staffUserIds(id));
     }
 
     private Store requireStore(Long id) {
@@ -230,7 +296,9 @@ public class StoreManagementService {
     private StoreAdminDto toAdmin(Store s, List<Long> staffIds) {
         return new StoreAdminDto(s.getId(), s.getCode(), s.getName(), s.getStatus().name(),
                 s.getAddressLine1(), s.getAddressLine2(), s.getArea(), s.getCity(), s.getState(),
-                s.getPincode(), s.getLatitude(), s.getLongitude(), s.getPhone(), s.isAcceptsOrders(),
+                s.getPincode(), s.getLatitude(), s.getLongitude(),
+                s.isLocationConfirmed(), s.getLocationConfirmedAt(), s.getLocationConfirmedBy(),
+                s.getVersion(), s.getPhone(), s.isAcceptsOrders(),
                 s.getOfflineReason(), s.getOfflineUntil(), s.getOperatingChangedAt(),
                 s.getOperatingChangedBy(), staffIds, s.getCreatedAt(), s.getUpdatedAt());
     }

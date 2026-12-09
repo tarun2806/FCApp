@@ -113,6 +113,7 @@ class CartMigrationInventoryWishlistIntegrationTest {
         Store s = Store.create(code, "Outlet " + code, "Bengaluru");
         s.setLatitude(BigDecimal.valueOf(la));
         s.setLongitude(BigDecimal.valueOf(ln));
+        s.setLocationConfirmed(true); /* test fixture: confirmed physical location */
         s.setStatus(Store.Status.ACTIVE);
         s.setAcceptsOrders(true);
         Store saved = storeRepository.save(s);

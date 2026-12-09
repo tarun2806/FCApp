@@ -30,6 +30,7 @@ import com.farmers2customers.store.dto.DeliveryZoneInput;
 import com.farmers2customers.store.dto.DeliveryZoneResponse;
 import com.farmers2customers.store.dto.HoursConfigDto;
 import com.farmers2customers.store.dto.HoursUpdateRequest;
+import com.farmers2customers.store.dto.LocationUpdateRequest;
 import com.farmers2customers.store.dto.ServiceAreaInput;
 import com.farmers2customers.store.dto.ServiceAreaResponse;
 import com.farmers2customers.store.dto.ServiceAreaStatusRequest;
@@ -115,6 +116,25 @@ public class StoreAdminController {
         requireAccess(principal, storeId);
         StoreAdminDto updated = storeService.update(storeId, input);
         audit(principal, "STORE_UPDATED", "store", String.valueOf(storeId), storeId);
+        return updated;
+    }
+
+    /**
+     * Manual physical-location confirmation from the map picker. Only
+     * outlet-management roles may confirm; coordinates are range-validated,
+     * audited, and protected by optimistic locking against concurrent edits.
+     */
+    @PutMapping("/stores/{storeId}/location")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
+    public StoreAdminDto confirmLocation(@AuthenticationPrincipal AppUserPrincipal principal,
+                                         @PathVariable Long storeId,
+                                         @Valid @RequestBody LocationUpdateRequest input) {
+        requireAccess(principal, storeId);
+        StoreAdminDto updated = storeService.confirmLocation(storeId,
+                input.latitude(), input.longitude(), principal.userId());
+        auditService.record(new AuditService.AuditEntry(principal.userId(), "USER",
+                "STORE_LOCATION_CONFIRMED", "store", String.valueOf(storeId), storeId, null, null,
+                "{\"latitude\":" + input.latitude() + ",\"longitude\":" + input.longitude() + "}"));
         return updated;
     }
 

@@ -135,7 +135,10 @@ public class StoreDiscoveryService {
         BigDecimal radius = radiusFor(s.getId());
         boolean coordMatch = false;
         String zoneMatchName = null;
-        if (loc.lat != null && loc.lng != null && s.getLatitude() != null && s.getLongitude() != null) {
+        // Distance/coverage only trusts manually confirmed physical
+        // coordinates — provisional geocoded values never qualify an outlet.
+        if (loc.lat != null && loc.lng != null && s.isLocationConfirmed()
+                && s.getLatitude() != null && s.getLongitude() != null) {
             distance = BigDecimal.valueOf(StoreManagementService.haversineKm(
                     loc.lat, loc.lng, s.getLatitude(), s.getLongitude()));
             coordMatch = radius != null

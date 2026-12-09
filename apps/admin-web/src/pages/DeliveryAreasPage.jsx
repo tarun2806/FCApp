@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
@@ -7,8 +8,6 @@ import { Badge, Card, ConfirmButton, EmptyState, ErrorState, Field, inputCls, Pa
 import DeliveryZoneMap from '../components/DeliveryZoneMap.jsx';
 import OutletPicker from '../components/OutletPicker.jsx';
 import { isAllOutlet } from '../lib/roles.js';
-
-const BENGALURU = [12.9716, 77.5946];
 
 /** Admin "Delivery Areas / Service Zones": per-outlet polygon boundaries drawn
  *  on a map. Zones-win coverage is enforced server-side in store discovery. */
@@ -30,11 +29,14 @@ export default function DeliveryAreasPage() {
   const [preview, setPreview] = useState(null);
 
   const store = useMemo(() => stores.find((s) => s.id === storeId) || null, [stores, storeId]);
-  const center = useMemo(() => {
-    if (store?.latitude != null && store?.longitude != null) {
+  // The map centers on the outlet marker ONLY when the physical location was
+  // manually confirmed — provisional/geocoded coords never position it, and
+  // there is no city-center fallback for the outlet itself.
+  const confirmedCenter = useMemo(() => {
+    if (store?.locationConfirmed && store?.latitude != null && store?.longitude != null) {
       return [Number(store.latitude), Number(store.longitude)];
     }
-    return BENGALURU;
+    return null;
   }, [store]);
 
   // Bounding-box overlap between ACTIVE zones of this outlet — a cheap
@@ -209,18 +211,21 @@ export default function DeliveryAreasPage() {
         )}
       />
 
-      {canManage && store && (store.latitude == null || store.longitude == null) && (
+      {store && (store.latitude == null || store.longitude == null || !store.locationConfirmed) && (
         <p className="mb-3 rounded-md bg-warning-soft px-3 py-2 text-sm text-warning">
-          This outlet has no coordinates yet — zones still work, but set the outlet location in{' '}
-          <a href={`/stores/${store.id}`} className="font-medium underline">Outlets</a> for distance/fee estimates.
+          {store.latitude == null || store.longitude == null
+            ? 'This outlet has no physical location set — distance and delivery-fee estimates are unavailable.'
+            : 'This outlet’s location is provisional — confirm the exact shop position so distance and delivery coverage use it.'}
+          {' '}<Link to={`/stores/${store.id}`} className="font-medium underline">Set outlet location</Link>
         </p>
       )}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
         <div>
           <DeliveryZoneMap
-            center={center}
-            storeMarker={store?.latitude != null ? center : null}
+            center={confirmedCenter}
+            zoom={confirmedCenter ? 16 : 5}
+            storeMarker={confirmedCenter}
             zones={zones || []}
             draft={draft}
             drawing={drawing && !testing}

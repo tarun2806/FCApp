@@ -213,6 +213,14 @@ class CustomerDiscoveryCatalogIntegrationTest {
                 .andExpect(status().isCreated()).andReturn();
         long storeId = objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asLong();
 
+        // coordinates entered at create time are provisional — confirm via the
+        // map-picker endpoint before radius-based discovery can use them
+        mvc.perform(put("/api/v1/admin/stores/" + storeId + "/location").header(h, b)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"latitude\":13.1000,\"longitude\":78.1000}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.locationConfirmed").value(true));
+
         // still DRAFT + not accepting orders -> not discoverable
         mvc.perform(post("/api/v1/store-discovery").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"latitude\":13.1000,\"longitude\":78.1000}"))

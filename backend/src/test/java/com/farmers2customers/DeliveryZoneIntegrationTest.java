@@ -111,6 +111,15 @@ class DeliveryZoneIntegrationTest {
                 .andExpect(status().isOk());
     }
 
+    /** Map-picker confirmation — only confirmed coordinates feed distance/coverage. */
+    private void confirmLocation(String adminToken, long storeId, double lat, double lng) throws Exception {
+        mvc.perform(put("/api/v1/admin/stores/" + storeId + "/location").header(H, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"latitude\":" + lat + ",\"longitude\":" + lng + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.locationConfirmed").value(true));
+    }
+
     private long createZone(String token, long storeId, String name, String boundary) throws Exception {
         return createZone(token, storeId, name, boundary, null);
     }
@@ -325,6 +334,7 @@ class DeliveryZoneIntegrationTest {
         // store with coords + 50 km radius so radius path covers the point
         long storeId = createStore(admin, "ZF-" + counter,
                 "\"latitude\":12.91,\"longitude\":77.61");
+        confirmLocation(admin, storeId, 12.91, 77.61);
         activateStore(admin, storeId);
         long zoneId = createZone(admin, storeId, "Temp", ZONE_EAST);
 
@@ -528,6 +538,8 @@ class DeliveryZoneIntegrationTest {
         long near = createStore(admin, "ZN-" + counter, "\"latitude\":" + lat + ",\"longitude\":" + lng);
         long far = createStore(admin, "ZF-" + counter,
                 "\"latitude\":" + (lat + 1.0) + ",\"longitude\":" + (lng + 1.0));
+        confirmLocation(admin, near, lat, lng);
+        confirmLocation(admin, far, lat + 1.0, lng + 1.0);
         activateStore(admin, near);
         activateStore(admin, far);
         createZone(admin, near, "NearZone", squareAround(lat, lng), 2);
@@ -549,6 +561,8 @@ class DeliveryZoneIntegrationTest {
         long near = createStore(admin, "NO-" + counter, "\"latitude\":" + lat + ",\"longitude\":" + lng);
         long far = createStore(admin, "FO-" + counter,
                 "\"latitude\":" + (lat + 1.0) + ",\"longitude\":" + (lng + 1.0));
+        confirmLocation(admin, near, lat, lng);
+        confirmLocation(admin, far, lat + 1.0, lng + 1.0);
         activateStore(admin, near);
         activateStore(admin, far);
         createZone(admin, near, "NearZone", squareAround(lat, lng), 1);
@@ -612,6 +626,8 @@ class DeliveryZoneIntegrationTest {
         long near = createStore(admin, "PV-" + counter, "\"latitude\":" + lat + ",\"longitude\":" + lng);
         long far = createStore(admin, "PF-" + counter,
                 "\"latitude\":" + (lat + 1.0) + ",\"longitude\":" + (lng + 1.0));
+        confirmLocation(admin, near, lat, lng);
+        confirmLocation(admin, far, lat + 1.0, lng + 1.0);
         activateStore(admin, near);
         activateStore(admin, far);
         createZone(admin, near, "NearZone", squareAround(lat, lng), 3);

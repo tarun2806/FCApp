@@ -6,6 +6,7 @@ import { useToast } from '../lib/toast.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { isAllOutlet } from '../lib/roles.js';
 import { Badge, Card, EmptyState, ErrorState, Field, inputCls, Modal, PageHeader, Skeleton, statusTone } from '../components/ui.jsx';
+import OutletLocationPicker from '../components/OutletLocationPicker.jsx';
 
 const EMPTY = { code: '', name: '', addressLine: '', area: '', city: 'Bengaluru', state: 'Karnataka', pincode: '', latitude: '', longitude: '', deliveryRadiusKm: '5', phone: '', email: '' };
 
@@ -22,6 +23,7 @@ export default function StoresPage() {
   const [opMode, setOpMode] = useState('OFFLINE');
   const [opForm, setOpForm] = useState({ reason: '', reopenAt: '' });
   const [opBusy, setOpBusy] = useState(false);
+  const [locPicker, setLocPicker] = useState(false);
 
   const reload = () => api('/admin/stores').then(setList).catch((e) => setErr(e.message));
   useEffect(() => { reload(); }, []);
@@ -182,8 +184,21 @@ export default function StoresPage() {
           <Field label="City"><input required className={inputCls()} value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} /></Field>
           <Field label="State"><input className={inputCls()} value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} /></Field>
           <Field label="Pincode"><input className={inputCls()} value={form.pincode} onChange={(e) => setForm({ ...form, pincode: e.target.value })} /></Field>
-          <Field label="Latitude"><input type="number" step="any" className={inputCls()} value={form.latitude} onChange={(e) => setForm({ ...form, latitude: e.target.value })} /></Field>
-          <Field label="Longitude"><input type="number" step="any" className={inputCls()} value={form.longitude} onChange={(e) => setForm({ ...form, longitude: e.target.value })} /></Field>
+          <div className="col-span-full rounded-md border border-line p-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-medium">Physical location</p>
+                <p className="mt-0.5 text-xs text-muted">
+                  {form.latitude !== '' && form.longitude !== ''
+                    ? <>Picked: <span className="font-mono">{Number(form.latitude).toFixed(6)}, {Number(form.longitude).toFixed(6)}</span> — provisional until confirmed</>
+                    : 'Optional — you can also set it after creating the outlet.'}
+                </p>
+              </div>
+              <button type="button" className="btn-secondary" onClick={() => setLocPicker(true)}>
+                {form.latitude !== '' ? 'Adjust on map' : 'Pick on map'}
+              </button>
+            </div>
+          </div>
           <Field label="Delivery radius (km)"><input type="number" step="0.5" min="1" max="25" required className={inputCls()} value={form.deliveryRadiusKm} onChange={(e) => setForm({ ...form, deliveryRadiusKm: e.target.value })} /></Field>
           <Field label="Phone"><input className={inputCls()} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field>
           <Field label="Email"><input type="email" className={inputCls()} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
@@ -193,6 +208,13 @@ export default function StoresPage() {
           </div>
         </form>
       </Modal>
+
+      <OutletLocationPicker
+        open={locPicker}
+        onClose={() => setLocPicker(false)}
+        onConfirm={(lat, lng) => setForm({ ...form, latitude: lat, longitude: lng })}
+        initial={form.latitude !== '' ? { latitude: form.latitude, longitude: form.longitude } : null}
+      />
     </div>
   );
 }

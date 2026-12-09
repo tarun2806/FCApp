@@ -105,6 +105,7 @@ class EmailVerificationFeedbackIntegrationTest {
         Store s = Store.create("FB-" + n, "Feedback Outlet " + n, "Bengaluru");
         s.setLatitude(BigDecimal.valueOf(12.9 + n * 0.001));
         s.setLongitude(BigDecimal.valueOf(77.6 + n * 0.001));
+        s.setLocationConfirmed(true); /* test fixture: confirmed physical location */
         s.setStatus(Store.Status.ACTIVE);
         return storeRepository.save(s);
     }

@@ -2,7 +2,9 @@ import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
-const BENGALURU = [12.9716, 77.5946];
+// Neutral all-India viewport used only when no outlet location is confirmed —
+// never a stand-in for the physical store position.
+const INDIA_CENTER = [22.5937, 78.9629];
 const PALETTE = ['#1b7a43', '#2563eb', '#b45309', '#7c3aed', '#dc2626', '#0891b2'];
 
 const dotIcon = L.divIcon({
@@ -29,7 +31,8 @@ function zoneStyle(i, active) {
  */
 export default function DeliveryZoneMap({ center, zones = [], draft = [], drawing = false,
                                          onVertex, onFinishDraw, storeMarker = null,
-                                         testMode = false, onTestPoint = null, testPoint = null }) {
+                                         testMode = false, onTestPoint = null, testPoint = null,
+                                         zoom = 13 }) {
   const elRef = useRef(null);
   const mapRef = useRef(null);
   const layersRef = useRef({ zones: L.layerGroup(), draft: L.layerGroup(), store: L.layerGroup(), test: L.layerGroup() });
@@ -47,8 +50,8 @@ export default function DeliveryZoneMap({ center, zones = [], draft = [], drawin
   // init once
   useEffect(() => {
     if (mapRef.current || !elRef.current) return undefined;
-    const c = center || BENGALURU;
-    const map = L.map(elRef.current).setView(c, 13);
+    const c = center || INDIA_CENTER;
+    const map = L.map(elRef.current).setView(c, zoom);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '&copy; OpenStreetMap contributors',
@@ -69,10 +72,10 @@ export default function DeliveryZoneMap({ center, zones = [], draft = [], drawin
   // recenter when outlet changes
   useEffect(() => {
     if (!mapRef.current) return;
-    const c = center || BENGALURU;
-    mapRef.current.setView(c, 13);
+    const c = center || INDIA_CENTER;
+    mapRef.current.setView(c, zoom);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [center?.[0], center?.[1]]);
+  }, [center?.[0], center?.[1], zoom]);
 
   // store marker
   useEffect(() => {

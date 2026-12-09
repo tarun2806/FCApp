@@ -59,7 +59,10 @@ async function ensureStoreStatus(a, storeId, status) {
 }
 
 async function ensureStoreGeo(a, storeId) {
-  const res = await a.put(`/stores/${storeId}`, STORE_GEO[storeId]);
+  // Coordinates only drive discovery once manually confirmed via the
+  // map-picker endpoint — profile updates keep them provisional.
+  const g = STORE_GEO[storeId];
+  const res = await a.put(`/stores/${storeId}/location`, { latitude: g.latitude, longitude: g.longitude });
   expectOk(res, `store geo ${storeId}`);
 }
 
