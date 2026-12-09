@@ -4,6 +4,7 @@ import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../lib/auth.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { APP_NAME } from '../constants/config.js';
+import { FadeIn } from '../components/animate.jsx';
 
 export default function LoginPage() {
   const { staffLogin, isAuthed, ready } = useAuth();
@@ -49,7 +50,7 @@ export default function LoginPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-canvas p-4">
-      <form onSubmit={submit} className="w-full max-w-sm rounded-md border border-line bg-white p-6 shadow-card">
+      <FadeIn className="w-full max-w-sm"><form onSubmit={submit} className="w-full rounded-xl border border-line bg-white p-6 shadow-card">
         <div className="mb-6 text-center">
           <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-md bg-brand text-lg font-bold text-white">F</div>
           <h1 className="text-lg font-semibold">{APP_NAME} Admin</h1>
@@ -71,7 +72,7 @@ export default function LoginPage() {
         <button type="submit" disabled={busy} className="btn-primary w-full">
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
-      </form>
+      </form></FadeIn>
     </div>
   );
 }
