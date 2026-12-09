@@ -7,6 +7,7 @@ import { scopeStoreFor } from '../lib/roles.js';
 import { formatDate, money, qty } from '../lib/format.js';
 import { Badge, Card, EmptyState, ErrorState, PageHeader, Skeleton } from '../components/ui.jsx';
 import { CompareBars, RevenueAreaChart, StatusBreakdown, useDailyRevenue } from '../components/charts.jsx';
+import { FadeIn, Stagger, StaggerItem } from '../components/animate.jsx';
 
 function isoDaysAgo(n) {
   const d = new Date();
@@ -56,26 +57,28 @@ export default function DashboardPage() {
       <PageHeader title="Dashboard" subtitle={`Last 7 days${scopeStore && stores.length ? ` · ${stores.find((s) => s.id === scopeStore)?.name || ''}` : ''}`} />
       {error ? <ErrorState message={error} /> : (
         <>
-          <div className="mb-5 grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 lg:grid-cols-4">
-            <Kpi label="Gross sales" value={combined ? money(combined.grossSales) : '…'} />
-            <Kpi label="Orders" value={orders ? String(orders.totalOrders ?? 0) : '…'} />
-            <Kpi label="Avg order value" value={combined ? money(combined.averageOrderValue) : '…'} />
-            <Kpi label="Stock alerts" value={inventory ? `${totalLow + totalOut}` : '…'} hint={`${totalLow} low · ${totalOut} out`}
-              to="/inventory?filter=low_or_out" />
-          </div>
+          <Stagger className="mb-5 grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 lg:grid-cols-4">
+            {[
+              <Kpi key="g" label="Gross sales" value={combined ? money(combined.grossSales) : '…'} />,
+              <Kpi key="o" label="Orders" value={orders ? String(orders.totalOrders ?? 0) : '…'} />,
+              <Kpi key="a" label="Avg order value" value={combined ? money(combined.averageOrderValue) : '…'} />,
+              <Kpi key="s" label="Stock alerts" value={inventory ? `${totalLow + totalOut}` : '…'} hint={`${totalLow} low · ${totalOut} out`}
+                to="/inventory?filter=low_or_out" />,
+            ].map((k) => <StaggerItem key={k.key}>{k}</StaggerItem>)}
+          </Stagger>
 
           <div className="mb-4 grid gap-4 lg:grid-cols-2">
-            <Card className="min-w-0 p-4">
+            <FadeIn><Card className="min-w-0 p-4">
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="text-sm font-semibold">Revenue trend (7d)</h2>
                 <Link to="/reports" className="text-xs text-brand hover:underline">Full report</Link>
               </div>
               <RevenueAreaChart data={revenue.data} />
-            </Card>
-            <Card className="min-w-0 p-4">
+            </Card></FadeIn>
+            <FadeIn delay={0.08}><Card className="min-w-0 p-4">
               <h2 className="mb-3 text-sm font-semibold">Order status (7d)</h2>
               {!orders ? <Skeleton className="h-24" /> : <StatusBreakdown byStatus={orders.byStatus} />}
-            </Card>
+            </Card></FadeIn>
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">

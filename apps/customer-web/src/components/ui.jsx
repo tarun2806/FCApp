@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
-import { Bell, Heart, Minus, Plus } from 'lucide-react';
+import { Bell, Heart, Minus, Plus, X } from 'lucide-react';
 
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
@@ -12,6 +13,7 @@ import { outletBlockedReason } from '../lib/storeStatus.js';
 
 import { assetUrl, money, qty, variantLabel } from '../lib/format.js';
 import CategoryFallbackIllustration, { categoryKeyFor } from './BotanicalArt.jsx';
+import { Stagger, StaggerItem } from './animate.jsx';
 
 const STATUS_STYLES = {
   IN_STOCK: 'bg-success-soft text-success',
@@ -251,11 +253,13 @@ export function ProductCard({ product, onAdd, adding }) {
 export function ProductGrid({ products, onAdd, addingId }) {
   if (!products?.length) return null;
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+    <Stagger className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
       {products.map((p) => (
-        <ProductCard key={p.productId} product={{ ...p, storeId: p.storeId }} onAdd={onAdd} adding={addingId === p.variants?.[0]?.variantId} />
+        <StaggerItem key={p.productId}>
+          <ProductCard product={{ ...p, storeId: p.storeId }} onAdd={onAdd} adding={addingId === p.variants?.[0]?.variantId} />
+        </StaggerItem>
       ))}
-    </div>
+    </Stagger>
   );
 }
 
@@ -322,6 +326,102 @@ export function ErrorCard({ error, onRetry }) {
         </button>
       )}
     </div>
+  );
+}
+
+/* ---------- Buttons & badges ---------- */
+
+const BTN_VARIANTS = {
+  primary: 'bg-brand text-white hover:bg-brand-dark shadow-xs',
+  secondary: 'border border-line bg-white text-ink-soft hover:bg-neutral-soft',
+  ghost: 'text-ink-soft hover:bg-neutral-soft',
+  danger: 'bg-danger text-white hover:opacity-90',
+  accent: 'bg-accent text-white hover:brightness-95',
+};
+const BTN_SIZES = {
+  sm: 'h-8 px-3 text-xs',
+  md: 'h-10 px-4 text-sm',
+  lg: 'h-12 px-6 text-base',
+};
+
+export function Button({ variant = 'primary', size = 'md', className = '', type = 'button', ...rest }) {
+  return (
+    <button
+      type={type}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-md font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${BTN_VARIANTS[variant] || BTN_VARIANTS.primary} ${BTN_SIZES[size] || BTN_SIZES.md} ${className}`}
+      {...rest}
+    />
+  );
+}
+
+export function IconButton({ label, className = '', children, ...rest }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      className={`inline-flex h-9 w-9 items-center justify-center rounded-md text-ink-soft transition-colors hover:bg-neutral-soft hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 ${className}`}
+      {...rest}
+    >
+      {children}
+    </button>
+  );
+}
+
+const BADGE_TONES = {
+  green: 'bg-success-soft text-success',
+  red: 'bg-danger-soft text-danger',
+  amber: 'bg-warning-soft text-warning',
+  blue: 'bg-info-soft text-info',
+  gray: 'bg-neutral-soft text-neutral',
+  brand: 'bg-brand-soft text-brand',
+};
+
+export function Badge({ tone = 'gray', children, className = '' }) {
+  return (
+    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${BADGE_TONES[tone] || BADGE_TONES.gray} ${className}`}>
+      {children}
+    </span>
+  );
+}
+
+/* ---------- Modal ---------- */
+
+export function Modal({ open, onClose, title, children, wide }) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e) => { if (e.key === 'Escape') onClose?.(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  return createPortal(
+    <AnimatePresence>
+      {open && (
+        <div className="fixed inset-0 z-[95] flex items-center justify-center p-4">
+          <motion.div
+            className="absolute inset-0 bg-ink/40 backdrop-blur-[2px]"
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            onClick={onClose} aria-hidden
+          />
+          <motion.div
+            role="dialog" aria-modal="true" aria-label={title}
+            className={`relative max-h-[90vh] w-full overflow-y-auto rounded-xl border border-line bg-white p-5 shadow-lg ${wide ? 'max-w-3xl' : 'max-w-lg'}`}
+            initial={{ opacity: 0, scale: 0.96, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.97, y: 8 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <h2 className="font-display text-base font-semibold">{title}</h2>
+              <IconButton label="Close" onClick={onClose} className="shrink-0"><X size={18} /></IconButton>
+            </div>
+            {children}
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>,
+    document.body,
   );
 }
 

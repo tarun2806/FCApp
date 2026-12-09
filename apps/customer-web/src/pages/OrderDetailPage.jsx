@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { motion } from 'motion/react';
 
 import { api } from '../lib/api.js';
 import RazorpayCheckout from '../components/RazorpayCheckout.jsx';
@@ -71,12 +72,24 @@ export default function OrderDetailPage() {
         <span className="rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand">{ORDER_STATUS_LABELS[o.status] || (o.status || '').replace(/_/g, ' ')}</span>
       </div>
 
-      {/* Status timeline */}
+      {/* Status timeline — connectors draw left→right, dots pop in order */}
       <ol className="mt-5 flex items-center">
         {STATUS_STEPS.map((s, i) => (
           <li key={s} className="flex flex-1 items-center last:flex-none">
-            <div className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${i <= stepIdx ? 'bg-brand text-white' : 'bg-line text-muted'}`}>{i + 1}</div>
-            {i < STATUS_STEPS.length - 1 && <div className={`mx-1 h-0.5 flex-1 ${i < stepIdx ? 'bg-brand' : 'bg-line'}`} />}
+            <motion.div
+              initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
+              transition={{ delay: 0.15 + i * 0.12, type: 'spring', stiffness: 400, damping: 22 }}
+              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${i <= stepIdx ? 'bg-brand text-white' : 'bg-line text-muted'}`}>{i + 1}</motion.div>
+            {i < STATUS_STEPS.length - 1 && (
+              <div className={`relative mx-1 h-0.5 flex-1 overflow-hidden rounded ${i < stepIdx ? 'bg-brand/25' : 'bg-line'}`}>
+                {i < stepIdx && (
+                  <motion.div
+                    initial={{ scaleX: 0 }} animate={{ scaleX: 1 }}
+                    transition={{ delay: 0.25 + i * 0.12, duration: 0.5, ease: 'easeOut' }}
+                    className="absolute inset-0 origin-left bg-brand" />
+                )}
+              </div>
+            )}
           </li>
         ))}
       </ol>

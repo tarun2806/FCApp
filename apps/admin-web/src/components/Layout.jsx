@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import { useAuth } from '../lib/auth.jsx';
@@ -6,6 +7,7 @@ import { isAllOutlet, navFor, roleLabel } from '../lib/roles.js';
 import { APP_NAME } from '../constants/config.js';
 import { ConnectivityBanner } from './ConnectivityBanner.jsx';
 import { Skeleton } from './ui.jsx';
+import { PageTransition } from './animate.jsx';
 
 /** Route-level fallback shown inside <main> while a lazy page chunk loads —
  *  sidebar and topbar stay mounted because they live outside this boundary. */
@@ -112,10 +114,19 @@ export function AdminShell() {
       </aside>
 
       {/* Mobile navigation drawer */}
-      {navOpen && (
-        <div className="fixed inset-0 z-40 lg:hidden">
-          <div className="absolute inset-0 bg-ink/40" onClick={() => setNavOpen(false)} aria-hidden />
-          <aside className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-white shadow-pop" role="dialog" aria-modal="true" aria-label="Navigation">
+      <AnimatePresence>
+        {navOpen && (
+          <div className="fixed inset-0 z-40 lg:hidden">
+            <motion.div
+              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="absolute inset-0 bg-ink/40" onClick={() => setNavOpen(false)} aria-hidden />
+            <motion.aside
+              initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }}
+              transition={{ type: 'spring', stiffness: 380, damping: 36 }}
+              className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-white shadow-pop"
+              role="dialog" aria-modal="true" aria-label="Navigation"
+            >
             <div className="flex h-14 items-center justify-between border-b border-line px-4">
               <div className="flex items-center gap-2">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-brand text-sm font-bold text-white">F</div>
@@ -124,13 +135,14 @@ export function AdminShell() {
               <button className="btn-ghost !px-2" onClick={() => setNavOpen(false)} aria-label="Close menu">✕</button>
             </div>
             <NavItems nav={nav} collapsed={false} onNavigate={() => setNavOpen(false)} />
-            <div className="border-t border-line p-3">
-              <div className="truncate text-xs text-muted">{user.email}</div>
-              <button className="btn-secondary mt-2 w-full !py-1.5 text-xs" onClick={onLogout}>Sign out</button>
-            </div>
-          </aside>
-        </div>
-      )}
+              <div className="border-t border-line p-3">
+                <div className="truncate text-xs text-muted">{user.email}</div>
+                <button className="btn-secondary mt-2 w-full !py-1.5 text-xs" onClick={onLogout}>Sign out</button>
+              </div>
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-14 items-center gap-2 border-b border-line bg-white px-3 sm:gap-3 sm:px-5">
@@ -179,15 +191,22 @@ export function AdminShell() {
                 <span className="block text-[11px] leading-tight text-muted">{roles.map(roleLabel).join(', ')}</span>
               </span>
             </button>
-            {menuOpen && (
-              <>
-                <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
-                <div className="absolute right-0 z-20 mt-1 w-48 rounded-md border border-line bg-white py-1 shadow-pop">
-                  <div className="border-b border-line px-3 py-2 text-xs text-muted">{user.email}</div>
-                  <button className="block w-full px-3 py-2 text-left text-sm hover:bg-neutral-soft" onClick={onLogout}>Sign out</button>
-                </div>
-              </>
-            )}
+            <AnimatePresence>
+              {menuOpen && (
+                <>
+                  <motion.div
+                    initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                    className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
+                  <motion.div
+                    initial={{ opacity: 0, y: -4, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                    transition={{ duration: 0.15 }}
+                    className="absolute right-0 z-20 mt-1 w-48 rounded-md border border-line bg-white py-1 shadow-pop">
+                    <div className="border-b border-line px-3 py-2 text-xs text-muted">{user.email}</div>
+                    <button className="block w-full px-3 py-2 text-left text-sm hover:bg-neutral-soft" onClick={onLogout}>Sign out</button>
+                  </motion.div>
+                </>
+              )}
+            </AnimatePresence>
           </div>
         </header>
         <ConnectivityBanner />
@@ -198,7 +217,7 @@ export function AdminShell() {
             </div>
           ) : (
             <Suspense fallback={<RouteFallback />}>
-              <Outlet />
+              <PageTransition key={location.pathname}><Outlet /></PageTransition>
             </Suspense>
           )}
         </main>

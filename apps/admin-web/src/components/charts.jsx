@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 
 import { api } from '../lib/api.js';
 import { money } from '../lib/format.js';
 import { Skeleton } from './ui.jsx';
+import { useReduced } from './animate.jsx';
 
 const DAY_MS = 86400000;
 const ZONE = 'Asia/Kolkata';
@@ -84,6 +86,7 @@ export function useDailyRevenue(stores, scopeStoreId, range) {
 
 /** Responsive SVG area/line chart for daily revenue. */
 export function RevenueAreaChart({ data, height = 180 }) {
+  const reduce = useReduced();
   const W = 640, H = height, PAD = { t: 12, r: 8, b: 22, l: 8 };
   const iw = W - PAD.l - PAD.r, ih = H - PAD.t - PAD.b;
   const max = Math.max(...(data || []).map((d) => d.value), 1);
@@ -111,8 +114,16 @@ export function RevenueAreaChart({ data, height = 180 }) {
         {[0.25, 0.5, 0.75].map((f) => (
           <line key={f} x1={PAD.l} x2={W - PAD.r} y1={PAD.t + ih * f} y2={PAD.t + ih * f} stroke="#e2e8e3" strokeWidth="1" strokeDasharray="3 4" />
         ))}
-        {!allZero && <path d={area} fill={`url(#${gid})`} />}
-        {!allZero && <path d={line} fill="none" stroke="#1b7a43" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />}
+        {!allZero && (
+          <motion.path d={area} fill={`url(#${gid})`}
+            initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }}
+            transition={{ duration: 0.7, delay: 0.5, ease: 'easeOut' }} />
+        )}
+        {!allZero && (
+          <motion.path d={line} fill="none" stroke="#1b7a43" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round"
+            initial={reduce ? false : { pathLength: 0 }} animate={{ pathLength: 1 }}
+            transition={{ duration: 0.9, ease: 'easeInOut' }} />
+        )}
         {pts.map((p) => (
           <g key={p.key}>
             {!allZero && p.value > 0 && <circle cx={p.x} cy={p.y} r="3" fill="#1b7a43" stroke="#fff" strokeWidth="1.5" />}
@@ -137,15 +148,18 @@ const STATUS_COLORS = {
 
 /** Horizontal 100%-stacked breakdown bar + legend for order statuses. */
 export function StatusBreakdown({ byStatus }) {
+  const reduce = useReduced();
   const entries = Object.entries(byStatus || {}).filter(([, c]) => Number(c) > 0);
   const total = entries.reduce((a, [, c]) => a + Number(c), 0);
   if (!entries.length) return <p className="text-sm text-muted">No orders yet.</p>;
   return (
     <div>
       <div className="flex h-3.5 w-full overflow-hidden rounded-full bg-neutral-soft">
-        {entries.map(([st, c]) => (
-          <div key={st} title={`${st.replace(/_/g, ' ')}: ${c}`}
-            style={{ width: `${(Number(c) / total) * 100}%`, background: STATUS_COLORS[st] || '#6b7280' }} />
+        {entries.map(([st, c], i) => (
+          <motion.div key={st} title={`${st.replace(/_/g, ' ')}: ${c}`}
+            initial={reduce ? false : { scaleX: 0 }} animate={{ scaleX: 1 }}
+            transition={{ duration: 0.5, delay: i * 0.06, ease: 'easeOut' }}
+            style={{ width: `${(Number(c) / total) * 100}%`, background: STATUS_COLORS[st] || '#6b7280', transformOrigin: 'left' }} />
         ))}
       </div>
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5">
@@ -164,6 +178,7 @@ export function StatusBreakdown({ byStatus }) {
 
 /** Simple horizontal comparison bars (e.g. gross sales per outlet). */
 export function CompareBars({ rows, getLabel, getValue, format = money }) {
+  const reduce = useReduced();
   const max = Math.max(...rows.map((r) => Number(getValue(r) || 0)), 1);
   return (
     <div className="space-y-2.5">
@@ -173,7 +188,10 @@ export function CompareBars({ rows, getLabel, getValue, format = money }) {
           <div key={i} className="flex items-center gap-3 text-sm">
             <span className="w-36 shrink-0 truncate text-ink-soft sm:w-44" title={getLabel(r)}>{getLabel(r)}</span>
             <div className="h-5 min-w-0 flex-1 overflow-hidden rounded bg-neutral-soft">
-              <div className="h-full rounded bg-gradient-to-r from-brand/80 to-brand transition-all"
+              <motion.div
+                initial={reduce ? false : { scaleX: 0 }} animate={{ scaleX: 1 }}
+                transition={{ duration: 0.6, delay: Math.min(i * 0.05, 0.4), ease: 'easeOut' }}
+                className="h-full origin-left rounded bg-gradient-to-r from-brand/80 to-brand"
                 style={{ width: `${Math.max(2, (v / max) * 100)}%` }} />
             </div>
             <span className="w-24 shrink-0 text-right font-tabular text-xs font-semibold sm:w-28">{format(v)}</span>

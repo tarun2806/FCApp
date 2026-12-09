@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 
 const ToastContext = createContext(null);
 
@@ -38,8 +39,13 @@ export function ToastProvider({ children }) {
     <ToastContext.Provider value={api}>
       {children}
       <div className="pointer-events-none fixed bottom-4 left-1/2 z-[100] flex w-full max-w-sm -translate-x-1/2 flex-col gap-2 px-4" role="status" aria-live="polite">
+        <AnimatePresence initial={false}>
         {toasts.map((t) => (
-          <div key={t.id}
+          <motion.div key={t.id} layout
+            initial={{ opacity: 0, y: 16, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, scale: 0.97 }}
+            transition={{ type: 'spring', stiffness: 400, damping: 32 }}
             className={`pointer-events-auto flex items-center justify-between gap-3 rounded-md px-4 py-3 text-sm font-medium shadow-pop ${
               t.kind === 'error' ? 'bg-danger text-white'
                 : t.kind === 'success' ? 'bg-ink text-white'
@@ -53,8 +59,9 @@ export function ToastProvider({ children }) {
               )}
               <button onClick={() => dismiss(t.id)} aria-label="Dismiss" className="opacity-70 hover:opacity-100">✕</button>
             </span>
-          </div>
+          </motion.div>
         ))}
+        </AnimatePresence>
       </div>
     </ToastContext.Provider>
   );

@@ -1,4 +1,5 @@
 import { Outlet } from 'react-router-dom';
+import { MotionConfig } from 'motion/react';
 
 import { Layout } from '../components/Layout.jsx';
 import LoginPopup from '../components/LoginPopup.jsx';
@@ -11,6 +12,7 @@ import { AuthProvider } from '../lib/auth.jsx';
 
 export default function AppProviders() {
   return (
+    <MotionConfig reducedMotion="user">
     <ToastProvider>
       <AuthProvider>
         <LoginModalProvider>
@@ -25,5 +27,6 @@ export default function AppProviders() {
         </LoginModalProvider>
       </AuthProvider>
     </ToastProvider>
+    </MotionConfig>
   );
 }

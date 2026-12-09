@@ -9,6 +9,7 @@ import { useAuth } from '../lib/auth.jsx';
 import { useCart } from '../lib/cart.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { ProductGrid, ProductGridSkeleton, CategoryRowSkeleton, EmptyState, ErrorCard, OutletStatusNotice } from '../components/ui.jsx';
+import { Stagger, StaggerItem } from '../components/animate.jsx';
 import { HarvestScene } from '../components/BotanicalArt.jsx';
 import BannerCarousel from '../components/BannerCarousel.jsx';
 import ProductRail from '../components/ProductRail.jsx';
@@ -186,15 +187,17 @@ export default function HomePage() {
             <h2 className="text-lg font-semibold">Shop by category</h2>
             <Link to="/categories" className="inline-flex items-center py-2 text-sm font-medium text-brand hover:underline">View all</Link>
           </div>
-          <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-2">
+          <Stagger className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-2">
             {categories.map((c) => (
-              <Link key={c.id} to={`/c/${c.slug}`}
-                className="flex min-w-[104px] flex-1 basis-[104px] flex-col items-center gap-2 rounded-md border border-line bg-white p-3 text-center shadow-card hover:border-brand sm:min-w-[120px] sm:basis-[120px]">
+              <StaggerItem key={c.id} className="min-w-[104px] flex-1 basis-[104px] sm:min-w-[120px] sm:basis-[120px]">
+              <Link to={`/c/${c.slug}`}
+                className="flex h-full min-w-[104px] flex-1 basis-[104px] flex-col items-center gap-2 rounded-md border border-line bg-white p-3 text-center shadow-card hover:border-brand sm:min-w-[120px] sm:basis-[120px]">
                 <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-soft text-2xl" aria-hidden>{CATEGORY_EMOJI[c.slug] || '🥬'}</span>
                 <span className="line-clamp-2 text-xs font-medium leading-tight">{c.name}</span>
               </Link>
+              </StaggerItem>
             ))}
-          </div>
+          </Stagger>
         </section>
       )}
 
@@ -220,18 +223,20 @@ export default function HomePage() {
       ))}
 
       {/* Trust row */}
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <Stagger className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {[
           ['Picked fresh daily', 'Produce sourced and packed the same day.'],
           ['Transparent outlet', 'You always know which outlet serves your order.'],
           ['Easy refunds', 'Something wrong? Raise a ticket — we make it right.'],
         ].map(([t, d]) => (
-          <div key={t} className="rounded-md border border-line bg-white p-4 shadow-card">
+          <StaggerItem key={t}>
+          <div className="rounded-md border border-line bg-white p-4 shadow-card">
             <p className="font-semibold">{t}</p>
             <p className="mt-1 text-sm text-ink-soft">{d}</p>
           </div>
+          </StaggerItem>
         ))}
-      </section>
+      </Stagger>
     </div>
   );
 }

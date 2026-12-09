@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { AnimatePresence, motion } from 'motion/react';
 
 import { api } from '../lib/api.js';
 import { ConnectivityBanner } from './ConnectivityBanner.jsx';
@@ -12,6 +13,7 @@ import { useCartDrawer } from '../lib/cartDrawer.jsx';
 import { useLoginModal } from '../lib/loginModal.jsx';
 import { useLocationSheet } from '../lib/locationSheet.jsx';
 import { APP_NAME } from '../constants/config.js';
+import { PageTransition } from './animate.jsx';
 
 export function useBrand() {
   const [brand, setBrand] = useState(null);
@@ -94,15 +96,24 @@ export function Header() {
           <button type="button" onClick={openCart} className="relative flex h-9 w-9 items-center justify-center rounded-md hover:bg-brand-soft sm:h-10 sm:w-10" aria-label={`Cart, ${itemCount} items`}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"><path d="M6 7h15l-1.5 9h-12z"/><path d="M6 7L5 3H2"/><circle cx="9" cy="20" r="1.5"/><circle cx="17" cy="20" r="1.5"/></svg>
             {itemCount > 0 && (
-              <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 font-tabular text-[10px] font-bold text-white">{itemCount}</span>
+              <motion.span
+                key={itemCount}
+                initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
+                transition={{ type: 'spring', stiffness: 500, damping: 20 }}
+                className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 font-tabular text-[10px] font-bold text-white">{itemCount}</motion.span>
             )}
           </button>
           <ProfileMenu />
         </nav>
       </div>
 
-      {menuOpen && (
-        <nav className="border-t border-line bg-white px-4 py-3 lg:hidden">
+      <AnimatePresence initial={false}>
+        {menuOpen && (
+          <motion.nav
+            initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.22, ease: 'easeInOut' }}
+            className="overflow-hidden border-t border-line bg-white px-4 py-3 lg:hidden"
+          >
           <form onSubmit={submitSearch} className="mb-3">
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search products" className="h-10 w-full rounded-md border border-line px-3 text-base" />
           </form>
@@ -139,8 +150,9 @@ export function Header() {
             {!isAuthed && <button onClick={() => { setMenuOpen(false); openLogin(); }} className="rounded-md px-2 py-2 text-left hover:bg-brand-soft">Sign in</button>}
             {isAuthed && <button onClick={logout} className="rounded-md px-2 py-2 text-left text-danger hover:bg-danger-soft">Sign out</button>}
           </div>
-        </nav>
-      )}
+          </motion.nav>
+        )}
+      </AnimatePresence>
 
       {outletName && (
         <div className="border-t border-brand-soft bg-brand-soft/60">
@@ -161,8 +173,13 @@ export function Header() {
                 Shop by category
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden><path d="m6 9 6 6 6-6"/></svg>
               </button>
-              {catOpen && (
-                <div className="absolute left-0 top-full z-50 mt-0 w-[560px] rounded-b-md border border-line bg-white p-4 shadow-lg">
+              <AnimatePresence>
+                {catOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.18, ease: 'easeOut' }}
+                    className="absolute left-0 top-full z-50 mt-0 w-[560px] rounded-b-md border border-line bg-white p-4 shadow-lg"
+                  >
                   <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
                     {categories.map((c) => (
                       <div key={c.id}>
@@ -180,8 +197,9 @@ export function Header() {
                     ))}
                   </div>
                   <Link to="/categories" className="mt-3 inline-block border-t border-line pt-3 text-xs font-semibold text-brand hover:underline">View all categories</Link>
-                </div>
-              )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           )}
           <Link to="/products" className="px-3 py-2 text-sm font-medium text-ink-soft hover:text-brand">All products</Link>
@@ -243,12 +261,15 @@ export function Footer() {
 }
 
 export function Layout({ children }) {
+  const loc = useLocation();
   return (
     <div className="flex min-h-screen flex-col">
       <div className="hidden md:block"><Header /></div>
       <div className="md:hidden"><MobileHeader /></div>
       <ConnectivityBanner />
-      <main className="mx-auto flex w-full max-w-[1280px] flex-1 flex-col px-4 py-6 md:px-4">{children}</main>
+      <main className="mx-auto flex w-full max-w-[1280px] flex-1 flex-col px-4 py-6 md:px-4">
+        <PageTransition key={loc.pathname}>{children}</PageTransition>
+      </main>
       <Footer />
       <CartDrawer />
       <MobileBottomNav />
