@@ -27,7 +27,7 @@ export default function SupportPage() {
 }
 
 function Inbox({ selectedId, onSelect }) {
-  const toast = useToast();
+  const { toast, error: toastError } = useToast();
   const [filters, setFilters] = useState({ status: '', category: '', priority: '', storeId: '', search: '', unassignedOnly: false });
   const [stores, setStores] = useState([]);
   const [queue, setQueue] = useState(null);
@@ -125,21 +125,21 @@ function Inbox({ selectedId, onSelect }) {
       {/* Middle — conversation */}
       <div className="flex min-h-0 flex-col bg-neutral-soft/40">
         {selectedId
-          ? <Conversation key={selectedId} ticketId={selectedId} toast={toast} onChanged={() => load(page)} />
+          ? <Conversation key={selectedId} ticketId={selectedId} toast={toast} toastError={toastError} onChanged={() => load(page)} />
           : <div className="flex flex-1 items-center justify-center text-sm text-muted">Select a ticket to view the conversation</div>}
       </div>
 
       {/* Right — details */}
       <div className="hidden min-h-0 overflow-y-auto border-l border-line bg-white p-4 lg:block">
         {selectedId
-          ? <TicketDetails key={`d-${selectedId}`} ticketId={selectedId} toast={toast} onChanged={() => { load(page); }} />
+          ? <TicketDetails key={`d-${selectedId}`} ticketId={selectedId} toast={toast} toastError={toastError} onChanged={() => { load(page); }} />
           : <p className="text-sm text-muted">Ticket details appear here.</p>}
       </div>
     </div>
   );
 }
 
-function Conversation({ ticketId, toast, onChanged }) {
+function Conversation({ ticketId, toast, toastError, onChanged }) {
   const [data, setData] = useState(null);
   const [err, setErr] = useState(null);
   const [text, setText] = useState('');
@@ -185,7 +185,7 @@ function Conversation({ ticketId, toast, onChanged }) {
 
   const send = async (e) => {
     e.preventDefault();
-    if (!text.trim() && !file) return;
+    if (busy || (!text.trim() && !file)) return;
     setBusy(true);
     try {
       let res;
@@ -204,7 +204,7 @@ function Conversation({ ticketId, toast, onChanged }) {
       }
       toast(noteMode ? 'Internal note added' : 'Reply sent');
       onChanged();
-    } catch (e2) { toast.error(e2.message); }
+    } catch (e2) { toastError(e2.message); }
     finally { setBusy(false); }
   };
 
@@ -247,7 +247,7 @@ function Conversation({ ticketId, toast, onChanged }) {
               </div>
             </li>
           ))}
-          {messages.length === 0 && <li className="text-center text-sm text-muted">No messages yet.</li>}
+          {messages.length === 0 && <li key="empty" className="text-center text-sm text-muted">No messages yet.</li>}
         </ul>
         <div ref={bottomRef} />
       </div>
@@ -262,7 +262,7 @@ function Conversation({ ticketId, toast, onChanged }) {
               <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
                 onChange={(e) => {
                   const f = e.target.files?.[0] || null;
-                  if (f && f.size > 5 * 1024 * 1024) { toast.error('Image must be under 5 MB'); return; }
+                  if (f && f.size > 5 * 1024 * 1024) { toastError('Image must be under 5 MB'); return; }
                   setFile(f);
                 }} />
             </label>
@@ -282,7 +282,7 @@ function Conversation({ ticketId, toast, onChanged }) {
   );
 }
 
-function TicketDetails({ ticketId, toast, onChanged }) {
+function TicketDetails({ ticketId, toast, toastError, onChanged }) {
   const [data, setData] = useState(null);
   const [assignee, setAssignee] = useState('');
   const [history, setHistory] = useState([]);
@@ -301,7 +301,7 @@ function TicketDetails({ ticketId, toast, onChanged }) {
       await api(`/admin/support/tickets/${ticketId}`, { method: 'PUT', body });
       toast('Ticket updated');
       load(); onChanged();
-    } catch (e) { toast.error(e.message); }
+    } catch (e) { toastError(e.message); }
   };
 
   if (!data) return <Skeleton className="h-64" />;
