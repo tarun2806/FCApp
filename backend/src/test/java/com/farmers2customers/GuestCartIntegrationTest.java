@@ -1,5 +1,6 @@
 package com.farmers2customers;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -9,7 +10,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +33,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mysql.MySQLContainer;
 
 import com.farmers2customers.auth.service.LoggingOtpSender;
+import com.farmers2customers.cart.repository.CartItemRepository;
+import com.farmers2customers.cart.repository.CartRepository;
 import com.farmers2customers.catalog.entity.Product;
 import com.farmers2customers.catalog.entity.ProductVariant;
 import com.farmers2customers.catalog.entity.StoreInventory;
@@ -67,6 +77,8 @@ class GuestCartIntegrationTest {
     @Autowired private StoreProductRepository storeProductRepository;
     @Autowired private StoreProductPriceRepository priceRepository;
     @Autowired private StoreInventoryRepository inventoryRepository;
+    @Autowired private CartRepository cartRepository;
+    @Autowired private CartItemRepository cartItemRepository;
 
     private static int counter = 0;
     private static int phoneSeq = 0;
@@ -216,6 +228,74 @@ class GuestCartIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"storeId\":" + offline.getId() + "}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    /**
+     * Concurrent first-touch on the same guest token must not hit
+     * uk_carts_guest / uk_cart_items duplicate-key errors (previously a 500).
+     */
+    @Test
+    void guestCart_concurrentFirstRequests_shareOneCartAndItem() throws Exception {
+        for (int round = 0; round < 3; round++) {
+            String gt = guestToken();
+            Store s = activeStore("CC" + round + "-" + counter);
+            long variantId = offerVariant(s, new BigDecimal("20.00"), new BigDecimal("50"));
+
+            // 12 simultaneous context writes race to create the guest cart row
+            runConcurrently(12, () -> {
+                try {
+                    mvc.perform(put("/api/v1/cart/context").header(G, gt)
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content("{\"storeId\":" + s.getId() + "}"))
+                            .andExpect(status().isOk());
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+            });
+            assertEquals(1, cartRepository.findAll().stream()
+                    .filter(c -> gt.equals(c.getGuestToken())).count(),
+                    "expected exactly one cart row for guest token");
+
+            // 8 simultaneous adds of the same variant race on uk_cart_items
+            runConcurrently(8, () -> {
+                try {
+                    mvc.perform(put("/api/v1/cart/items/" + variantId).header(G, gt)
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content("{\"quantity\":2}"))
+                            .andExpect(status().isOk());
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+            });
+            Long cartId = cartRepository.findByGuestToken(gt).orElseThrow().getId();
+            assertEquals(1, cartItemRepository.findByCartId(cartId).size(),
+                    "expected exactly one cart_items row for the variant");
+        }
+    }
+
+    private void runConcurrently(int threads, Runnable task) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch ready = new CountDownLatch(threads);
+        CountDownLatch go = new CountDownLatch(1);
+        List<Future<?>> futures = new ArrayList<>();
+        for (int i = 0; i < threads; i++) {
+            futures.add(pool.submit(() -> {
+                ready.countDown();
+                try {
+                    go.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                task.run();
+                return null;
+            }));
+        }
+        ready.await();
+        go.countDown();
+        for (Future<?> f : futures) {
+            f.get(60, TimeUnit.SECONDS);
+        }
+        pool.shutdown();
     }
 
     @Test

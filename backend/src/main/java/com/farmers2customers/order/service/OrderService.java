@@ -1,5 +1,6 @@
 package com.farmers2customers.order.service;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -192,7 +193,10 @@ public class OrderService {
         Order o = ownedOrder(userId, orderNumber);
         Cart cart = cartRepository.findByUserId(userId).orElse(null);
         if (cart == null) {
-            cart = cartRepository.save(Cart.forUser(userId));
+            Instant now = Instant.now();
+            cartRepository.insertIfAbsent(userId, null, null, now);
+            cart = cartRepository.findByUserIdForUpdate(userId)
+                    .orElseThrow(() -> new IllegalStateException("Cart insert failed"));
         }
         List<Map<String, Object>> unavailable = new ArrayList<>();
         int added = 0;

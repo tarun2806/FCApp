@@ -1,6 +1,7 @@
 package com.farmers2customers.cart.service;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -29,6 +30,9 @@ import com.farmers2customers.user.service.AddressService;
 @Service
 @Transactional
 public class CartService {
+
+    /** Matches Cart.forGuest expiry: guest carts live for 30 days. */
+    private static final long GUEST_CART_TTL_SECONDS = 30L * 24 * 3600;
 
     private final CartRepository cartRepository;
     private final CartItemRepository itemRepository;
@@ -64,13 +68,35 @@ public class CartService {
     public Cart getOrCreate(Long userId) {
         return cartRepository.findByUserId(userId)
                 .map(this::reactivate)
-                .orElseGet(() -> cartRepository.save(Cart.forUser(userId)));
+                .orElseGet(() -> createUserCart(userId));
     }
 
     public Cart getOrCreateGuest(String guestToken) {
         return cartRepository.findByGuestToken(guestToken)
                 .map(this::reactivate)
-                .orElseGet(() -> cartRepository.save(Cart.forGuest(guestToken)));
+                .orElseGet(() -> createGuestCart(guestToken));
+    }
+
+    /**
+     * insertIfAbsent is atomic on uk_carts_user: a concurrent creator turns
+     * into a no-op, and the FOR UPDATE re-read (a current read) sees the
+     * committed winner even though this tx's repeatable-read snapshot does
+     * not. Returns a managed entity attached to this transaction.
+     */
+    private Cart createUserCart(Long userId) {
+        Instant now = Instant.now();
+        cartRepository.insertIfAbsent(userId, null, null, now);
+        return cartRepository.findByUserIdForUpdate(userId)
+                .map(this::reactivate)
+                .orElseThrow(() -> new IllegalStateException("Cart insert failed for user " + userId));
+    }
+
+    private Cart createGuestCart(String guestToken) {
+        Instant now = Instant.now();
+        cartRepository.insertIfAbsent(null, guestToken, now.plusSeconds(GUEST_CART_TTL_SECONDS), now);
+        return cartRepository.findByGuestTokenForUpdate(guestToken)
+                .map(this::reactivate)
+                .orElseThrow(() -> new IllegalStateException("Cart insert failed for guest cart"));
     }
 
     /**
@@ -172,12 +198,28 @@ public class CartService {
             throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
                     "Requested quantity exceeds available stock (" + view.availableQty() + ")");
         }
-        CartItem item = itemRepository
-                .findByCartIdAndProductIdAndVariantId(cart.getId(), v.getProductId(), variantId)
-                .orElseGet(() -> CartItem.of(cart.getId(), v.getProductId(), variantId, qty));
+        upsertItem(cart.getId(), v.getProductId(), variantId, qty);
+        return toDto(cart);
+    }
+
+    /**
+     * Set-quantity upsert on uk_cart_items. The plain find may miss a row a
+     * concurrent request just committed (repeatable-read snapshot); the
+     * insert-or-update plus FOR UPDATE re-read makes duplicate adds safe.
+     */
+    private void upsertItem(Long cartId, Long productId, Long variantId, BigDecimal qty) {
+        boolean exists = variantId == null
+                ? itemRepository.findByCartIdAndProductIdAndVariantIdIsNull(cartId, productId).isPresent()
+                : itemRepository.findByCartIdAndProductIdAndVariantId(cartId, productId, variantId).isPresent();
+        if (!exists) {
+            itemRepository.insertOrUpdateQuantity(cartId, productId, variantId, qty, Instant.now());
+        }
+        CartItem item = (variantId == null
+                ? itemRepository.findForUpdateByCartIdAndProductIdAndVariantIdIsNull(cartId, productId)
+                : itemRepository.findForUpdateByCartIdAndProductIdAndVariantId(cartId, productId, variantId))
+                .orElseThrow(() -> new IllegalStateException("Cart item upsert failed"));
         item.setQuantity(qty);
         itemRepository.save(item);
-        return toDto(cart);
     }
 
     /**
@@ -237,11 +279,7 @@ public class CartService {
             throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
                     "Requested quantity exceeds available stock (" + view.availableQty() + ")");
         }
-        CartItem item = itemRepository
-                .findByCartIdAndProductIdAndVariantIdIsNull(cart.getId(), productId)
-                .orElseGet(() -> CartItem.of(cart.getId(), productId, null, qty));
-        item.setQuantity(qty);
-        itemRepository.save(item);
+        upsertItem(cart.getId(), productId, null, qty);
         return toDto(cart);
     }
 

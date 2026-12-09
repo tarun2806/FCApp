@@ -37,7 +37,13 @@ public class WishlistService {
 
     private Wishlist defaultWishlist(Long userId) {
         return wishlistRepository.findByUserId(userId)
-                .orElseGet(() -> wishlistRepository.save(Wishlist.forUser(userId)));
+                .orElseGet(() -> {
+                    // Atomic on uk_wishlists_user; the FOR UPDATE re-read is a
+                    // current read, so it sees a concurrently committed row.
+                    wishlistRepository.insertIfAbsent(userId, java.time.Instant.now());
+                    return wishlistRepository.findByUserIdForUpdate(userId)
+                            .orElseThrow(() -> new IllegalStateException("Wishlist insert failed"));
+                });
     }
 
     @Transactional(readOnly = true)
@@ -54,8 +60,16 @@ public class WishlistService {
         // contract adds by productId; pick first active variant if present, else null
         Long variantId = variantRepository.findByProductIdOrderBySortOrderAscIdAsc(p.getId()).stream()
                 .filter(ProductVariant::isActive).findFirst().map(ProductVariant::getId).orElse(null);
-        return itemRepository.findByWishlistIdAndProductIdAndVariantId(w.getId(), productId, variantId)
-                .orElseGet(() -> itemRepository.save(WishlistItem.of(w.getId(), productId, variantId)));
+        Long wid = w.getId();
+        boolean exists = itemRepository
+                .findByWishlistIdAndProductIdAndVariantId(wid, productId, variantId).isPresent();
+        if (!exists) {
+            itemRepository.insertIfAbsent(wid, productId, variantId, java.time.Instant.now());
+        }
+        return (variantId == null
+                ? itemRepository.findForUpdateByWishlistIdAndProductIdAndVariantIdIsNull(wid, productId)
+                : itemRepository.findForUpdateByWishlistIdAndProductIdAndVariantId(wid, productId, variantId))
+                .orElseThrow(() -> new IllegalStateException("Wishlist item insert failed"));
     }
 
     public void remove(Long userId, Long productId) {
