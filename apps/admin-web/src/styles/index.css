@@ -85,3 +85,9 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Keyboard focus visibility — consistent ring for all interactive elements */
+:focus-visible {
+  outline: 2px solid var(--color-brand, #1b7a43);
+  outline-offset: 2px;
+}
