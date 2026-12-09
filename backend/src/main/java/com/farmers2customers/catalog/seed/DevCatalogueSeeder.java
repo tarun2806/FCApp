@@ -63,12 +63,14 @@ public class DevCatalogueSeeder implements ApplicationRunner {
     private final StoreInventoryRepository inventoryRepository;
     private final StoreRepository storeRepository;
     private final ImageStorageService imageStorage;
+    private final String envLabel;
 
     public DevCatalogueSeeder(ObjectMapper objectMapper, ProductRepository productRepository,
                               ProductVariantRepository variantRepository, ProductImageRepository imageRepository,
                               CategoryRepository categoryRepository, StoreProductRepository storeProductRepository,
                               StoreProductPriceRepository priceRepository, StoreInventoryRepository inventoryRepository,
-                              StoreRepository storeRepository, ImageStorageService imageStorage) {
+                              StoreRepository storeRepository, ImageStorageService imageStorage,
+                              @org.springframework.beans.factory.annotation.Value("${f2c.env-label:dev}") String envLabel) {
         this.objectMapper = objectMapper;
         this.productRepository = productRepository;
         this.variantRepository = variantRepository;
@@ -79,11 +81,19 @@ public class DevCatalogueSeeder implements ApplicationRunner {
         this.inventoryRepository = inventoryRepository;
         this.storeRepository = storeRepository;
         this.imageStorage = imageStorage;
+        this.envLabel = envLabel;
     }
 
     @Override
     @Transactional
     public void run(ApplicationArguments args) throws Exception {
+        // E2E runs on the dev profile against a disposable schema — the 87-product
+        // dev catalogue would bury the deterministic E2E fixtures off the
+        // home page's top-20 rail and make UI specs flaky. Skip it there.
+        if ("e2e".equalsIgnoreCase(envLabel)) {
+            log.info("DevCatalogueSeeder: env=e2e — skipping dev catalogue seed");
+            return;
+        }
         JsonNode root = objectMapper.readTree(new ClassPathResource(DATA).getInputStream());
         List<Store> stores = storeRepository.findAll().stream()
                 .filter(s -> s.getStatus() == Store.Status.ACTIVE).toList();

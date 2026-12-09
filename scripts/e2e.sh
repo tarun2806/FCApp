@@ -17,9 +17,11 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BACKEND_PORT=18082
 WEB_PORT=5199
 ADMIN_PORT=5298
-BACKEND_LOG="$(mktemp -t f2c-e2e-backend).log"
-VITE_LOG="$(mktemp -t f2c-e2e-vite).log"
-ADMIN_VITE_LOG="$(mktemp -t f2c-e2e-admin-vite).log"
+# GNU mktemp requires X's in the template; macOS mktemp -t appends them.
+# Use an explicit template under $TMPDIR so the script works on both.
+BACKEND_LOG="$(mktemp "${TMPDIR:-/tmp}/f2c-e2e-backend.XXXXXX")"
+VITE_LOG="$(mktemp "${TMPDIR:-/tmp}/f2c-e2e-vite.XXXXXX")"
+ADMIN_VITE_LOG="$(mktemp "${TMPDIR:-/tmp}/f2c-e2e-admin-vite.XXXXXX")"
 API_BASE="http://localhost:${BACKEND_PORT}/api/v1"
 
 MYSQL_ROOT_PASSWORD="${F2C_DB_ROOT_PASSWORD:-f2c-root-password}"
