@@ -6,6 +6,7 @@ import { useAuth } from '../lib/auth.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { EmptyState, ErrorCard, Field, inputCls, Skeleton } from '../components/ui.jsx';
 import { geocodeAddress } from '../lib/geocode.js';
+import { FadeIn, Stagger, StaggerItem } from '../components/animate.jsx';
 
 const EMPTY = { label: 'Home', contactName: '', contactPhone: '', line1: '', line2: '', landmark: '', area: '', city: 'Bengaluru', state: 'Karnataka', pincode: '' };
 const LABELS = ['Home', 'Work', 'Other'];
@@ -97,9 +98,10 @@ export default function AddressesPage() {
           action={<button onClick={openNew} className="rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white">Add address</button>} />
       )}
 
-      <ul className="mt-4 space-y-3">
+      <Stagger className="mt-4 space-y-3">
         {(list || []).map((a) => (
-          <li key={a.id} className="rounded-md border border-line bg-white p-4 shadow-card">
+          <StaggerItem key={a.id}>
+          <div className="rounded-xl border border-black/[0.06] bg-white p-4 shadow-xs">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="font-semibold">{a.label || 'Address'}{a.isDefault && <span className="ml-2 rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-semibold text-brand">Default</span>}</p>
@@ -112,12 +114,14 @@ export default function AddressesPage() {
                 <button onClick={() => remove(a)} className="font-medium text-danger hover:underline">Delete</button>
               </div>
             </div>
-          </li>
+          </div>
+          </StaggerItem>
         ))}
-      </ul>
+      </Stagger>
 
       {editing && (
-        <form onSubmit={save} className="mt-5 grid grid-cols-1 gap-4 rounded-md border border-line bg-white p-5 shadow-card sm:grid-cols-2">
+        <FadeIn className="mt-5">
+        <form onSubmit={save} className="grid grid-cols-1 gap-4 rounded-xl border border-black/[0.06] bg-white p-5 shadow-xs sm:grid-cols-2">
           <h2 className="font-semibold sm:col-span-2">{editing === 'new' ? 'New address' : 'Edit address'}</h2>
           <Field label="Label">
         <select className={inputCls} value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })}>
@@ -138,6 +142,7 @@ export default function AddressesPage() {
             <button disabled={busy} className="h-11 rounded-md bg-brand px-5 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Saving…' : 'Save address'}</button>
           </div>
         </form>
+        </FadeIn>
       )}
     </div>
   );

@@ -3,11 +3,8 @@ import { Link } from 'react-router-dom';
 
 import { api } from '../lib/api.js';
 import { EmptyState, ErrorCard, Skeleton } from '../components/ui.jsx';
-
-const CATEGORY_EMOJI = {
-  fruits: '🍎', vegetables: '🥦', 'leafy-vegetables': '🥬', flowers: '🌸', sprouts: '🌱',
-  'dairy-products': '🥛', 'masala-items': '🧂', 'masala': '🧂',
-};
+import CategoryFallbackIllustration from '../components/BotanicalArt.jsx';
+import { Stagger, StaggerItem } from '../components/animate.jsx';
 
 export default function CategoriesPage() {
   const [categories, setCategories] = useState([]);
@@ -42,18 +39,17 @@ export default function CategoriesPage() {
         <div className="mt-5"><EmptyState title="No categories yet" body="Categories will appear here once the catalogue is set up." /></div>
       )}
       {state === 'ready' && categories.length > 0 && (
-        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <Stagger className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {categories.map((c) => (
-            <div key={c.id} className="flex flex-col rounded-md border border-line bg-white p-4 shadow-card transition hover:border-brand">
+            <StaggerItem key={c.id}>
+            <div className="group flex h-full flex-col rounded-xl border border-black/[0.06] bg-white p-4 shadow-xs transition hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-md">
               <Link to={`/c/${c.slug}`} className="flex items-center gap-3">
                 {c.imageUrl ? (
-                  <img src={c.imageUrl} alt={c.name} className="h-12 w-12 rounded-full object-cover" loading="lazy" />
+                  <img src={c.imageUrl} alt={c.name} className="h-14 w-14 rounded-2xl object-cover" loading="lazy" />
                 ) : (
-                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-soft text-2xl" aria-hidden>
-                    {CATEGORY_EMOJI[c.slug] || '🥬'}
-                  </span>
+                  <CategoryFallbackIllustration categorySlug={c.slug} categoryName={c.name} className="h-14 w-14 shrink-0 rounded-2xl" />
                 )}
-                <span className="text-sm font-semibold leading-tight">{c.name}</span>
+                <span className="text-sm font-semibold leading-tight group-hover:text-brand">{c.name}</span>
               </Link>
               {c.children?.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-1.5 border-t border-line pt-3">
@@ -66,8 +62,9 @@ export default function CategoriesPage() {
                 </div>
               )}
             </div>
+            </StaggerItem>
           ))}
-        </div>
+        </Stagger>
       )}
     </div>
   );

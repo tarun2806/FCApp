@@ -9,6 +9,7 @@ import { Field, inputCls, ErrorCard } from '../components/ui.jsx';
 import MapPicker from '../components/MapPicker.jsx';
 import { geocodeAddress } from '../lib/geocode.js';
 import { money, etaLabel } from '../lib/format.js';
+import { FadeIn } from '../components/animate.jsx';
 
 export default function LocationPage() {
   const { location, setLocation, isAuthed, user, setAddressId } = useAuth();
@@ -140,7 +141,7 @@ export default function LocationPage() {
         ))}
       </div>
 
-      <div className="mt-4 rounded-lg border border-line bg-white p-5 shadow-card">
+      <FadeIn className="mt-4 rounded-2xl border border-black/[0.06] bg-white p-5 shadow-xs">
         {tab === 'map' ? (
           <MapPicker busy={discovering}
             onConfirm={async ({ latitude, longitude, address }) => {
@@ -184,11 +185,11 @@ export default function LocationPage() {
         )}
         {discovering && <p className="mt-3 text-sm text-ink-soft">Checking which outlets serve you…</p>}
         {error && <div className="mt-3"><ErrorCard error={error} /></div>}
-      </div>
+      </FadeIn>
 
       {/* Discovery result */}
       {result && (
-        <div className="mt-5 rounded-lg border border-line bg-white p-5 shadow-card">
+        <FadeIn className="mt-5 rounded-2xl border border-black/[0.06] bg-white p-5 shadow-xs">
           {result.serviceable ? (
             <>
               <p className="font-semibold text-success">✓ We deliver to you</p>
@@ -244,7 +245,7 @@ export default function LocationPage() {
               <NotifyForm />
             </div>
           )}
-        </div>
+        </FadeIn>
       )}
 
       {cart?.storeName && (

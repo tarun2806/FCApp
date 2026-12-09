@@ -7,6 +7,7 @@ import { useCart } from '../lib/cart.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { AvailabilityBadge, canAdd, EmptyState, ErrorCard, Skeleton } from '../components/ui.jsx';
 import CategoryFallbackIllustration from '../components/BotanicalArt.jsx';
+import { Stagger, StaggerItem } from '../components/animate.jsx';
 import { money, variantLabel } from '../lib/format.js';
 
 export default function WishlistPage() {
@@ -60,9 +61,10 @@ export default function WishlistPage() {
           action={<Link to="/products" className="rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white">Browse products</Link>} />
       )}
       {items.length > 0 && (
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        <Stagger className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {items.map((i) => (
-            <div key={i.id} className="flex flex-col overflow-hidden rounded-md border border-line bg-white shadow-card">
+            <StaggerItem key={i.id} className="min-w-0">
+            <div className="flex h-full flex-col overflow-hidden rounded-xl border border-black/[0.06] bg-white shadow-xs transition hover:shadow-md">
               <Link to={`/p/${i.productSlug}`} className="block aspect-square overflow-hidden bg-gradient-to-br from-brand-soft/70 via-[#f3efe6] to-brand-soft/50">
                 <CategoryFallbackIllustration product={{ name: i.productName, slug: i.productSlug }} className="h-full w-full" />
               </Link>
@@ -84,8 +86,9 @@ export default function WishlistPage() {
                 </div>
               </div>
             </div>
+            </StaggerItem>
           ))}
-        </div>
+        </Stagger>
       )}
     </div>
   );

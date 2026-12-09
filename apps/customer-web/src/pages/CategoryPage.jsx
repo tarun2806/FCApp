@@ -6,6 +6,8 @@ import { ProductGrid, ProductGridSkeleton, EmptyState, ErrorCard, OutletStatusNo
 import { useAddToCart, useOutletProducts } from '../lib/products.js';
 import { useStoreStatus } from '../lib/storeStatus.js';
 import { useAuth } from '../lib/auth.jsx';
+import CategoryFallbackIllustration from '../components/BotanicalArt.jsx';
+import { FadeIn } from '../components/animate.jsx';
 
 export default function CategoryPage() {
   const { slug } = useParams();
@@ -37,22 +39,28 @@ export default function CategoryPage() {
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <nav className="text-xs text-muted"><Link to="/" className="inline-block py-1 hover:text-brand">Home</Link> / <span>{category?.name || slug}</span></nav>
-          <h1 className="text-xl font-bold">{category?.name || slug.replace(/-/g, ' ')}</h1>
-          <p className="text-xs text-muted">{total} items{storeId ? '' : ''}</p>
-          {category?.children?.length > 0 && (
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {category.children.map((c) => (
-                <Link key={c.id} to={`/c/${c.slug}`}
-                  className="rounded-full border border-line bg-white px-3 py-1 text-xs font-medium text-ink-soft hover:border-brand hover:text-brand">
-                  {c.name}
-                </Link>
-              ))}
-            </div>
-          )}
+      <FadeIn className="mb-5 overflow-hidden rounded-2xl border border-black/[0.06] bg-gradient-to-br from-brand-soft/80 via-[#eef6ec] to-[#f6f1e4] p-5 shadow-xs">
+        <div className="flex items-center gap-4">
+          <CategoryFallbackIllustration categorySlug={category?.slug} categoryName={category?.name} className="h-16 w-16 shrink-0 rounded-2xl bg-white/70 sm:h-20 sm:w-20" />
+          <div className="min-w-0">
+            <nav className="text-xs text-muted"><Link to="/" className="inline-block py-1 hover:text-brand">Home</Link> / <Link to="/categories" className="inline-block py-1 hover:text-brand">Categories</Link> / <span>{category?.name || slug}</span></nav>
+            <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{category?.name || slug.replace(/-/g, ' ')}</h1>
+            <p className="text-xs text-muted">{total} items</p>
+          </div>
         </div>
+        {category?.children?.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {category.children.map((c) => (
+              <Link key={c.id} to={`/c/${c.slug}`}
+                className="rounded-full border border-white/70 bg-white/80 px-3 py-1 text-xs font-medium text-ink-soft backdrop-blur hover:border-brand hover:text-brand">
+                {c.name}
+              </Link>
+            ))}
+          </div>
+        )}
+      </FadeIn>
+
+      <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
         <div className="flex items-center gap-2">
           <select value={availability} onChange={(e) => setAvailability(e.target.value)} className="h-9 rounded-md border border-line bg-white px-2 text-sm">
             <option value="">All availability</option>

@@ -5,6 +5,7 @@ import { ProductGrid, ProductGridSkeleton, EmptyState, ErrorCard, OutletStatusNo
 import { useStoreStatus } from '../lib/storeStatus.js';
 import { useAuth } from '../lib/auth.jsx';
 import { Link } from 'react-router-dom';
+import { FadeIn } from '../components/animate.jsx';
 
 const SORTS = [
   ['name', 'Name'],
@@ -39,9 +40,9 @@ export default function ProductsPage() {
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+      <FadeIn className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold">{q ? `Results for "${q}"` : 'All products'}</h1>
+          <h1 className="text-xl font-bold tracking-tight">{q ? <>Results for “{q}”</> : 'All products'}</h1>
           <p className="text-xs text-muted">{total} items</p>
         </div>
         <div className="flex items-center gap-2">
@@ -56,7 +57,7 @@ export default function ProductsPage() {
             {SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
         </div>
-      </div>
+      </FadeIn>
       <OutletStatusNotice store={outlet} showChangeLocation={!!location?.storeId && location.storeId === storeId} />
       {state === 'loading' && <ProductGridSkeleton count={12} />}
       {state === 'error' && <ErrorCard error={error} onRetry={retry} />}

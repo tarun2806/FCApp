@@ -5,22 +5,25 @@ import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { Field, inputCls } from '../components/ui.jsx';
+import { FadeIn, Stagger, StaggerItem } from '../components/animate.jsx';
 
 function Section({ title, children }) {
   return (
-    <section className="mt-8">
+    <FadeIn className="mt-8">
       <h2 className="text-xs font-bold uppercase tracking-wider text-muted">{title}</h2>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">{children}</div>
-    </section>
+      <Stagger className="mt-3 grid gap-3 sm:grid-cols-2">{children}</Stagger>
+    </FadeIn>
   );
 }
 
 function Card({ to, title, sub }) {
   return (
-    <Link to={to} className="rounded-md border border-line bg-white p-4 shadow-card transition hover:border-brand">
+    <StaggerItem>
+    <Link to={to} className="block rounded-xl border border-black/[0.06] bg-white p-4 shadow-xs transition hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-md">
       <p className="font-semibold">{title}</p>
       <p className="mt-1 text-xs text-muted">{sub}</p>
     </Link>
+    </StaggerItem>
   );
 }
 
@@ -91,7 +94,7 @@ export default function AccountPage() {
       </Section>
 
       <Section title="Edit profile">
-        <form onSubmit={save} className="rounded-md border border-line bg-white p-5 shadow-card sm:col-span-2">
+        <form onSubmit={save} className="rounded-xl border border-black/[0.06] bg-white p-5 shadow-xs sm:col-span-2">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Full name">
               <input className={inputCls} value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />
@@ -134,10 +137,12 @@ export default function AccountPage() {
       </Section>
 
       <Section title="Account actions">
-        <button onClick={signOut} className="rounded-md border border-line bg-white p-4 text-left shadow-card transition hover:border-brand">
+        <StaggerItem>
+        <button onClick={signOut} className="block w-full rounded-xl border border-black/[0.06] bg-white p-4 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-md">
           <p className="font-semibold">Sign out</p>
           <p className="mt-1 text-xs text-muted">Sign out of this device</p>
         </button>
+        </StaggerItem>
         <Card to="/profile/delete-account" title="Delete Account" sub="Permanently remove your account" />
       </Section>
     </div>

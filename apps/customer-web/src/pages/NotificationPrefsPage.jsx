@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useToast } from '../lib/toast.jsx';
+import { FadeIn } from '../components/animate.jsx';
 
 const GROUPS = [
   { title: 'Order & delivery', note: 'Essential service messages — recommended on', keys: [
@@ -58,7 +59,8 @@ export default function NotificationPrefsPage() {
 
       <div className="mt-5 space-y-5">
         {GROUPS.map((g) => (
-          <section key={g.title} className="rounded-md border border-line bg-white p-5 shadow-card">
+          <FadeIn key={g.title} className="rounded-xl border border-black/[0.06] bg-white p-5 shadow-xs">
+            <section>
             <h2 className="text-sm font-semibold">{g.title}</h2>
             {g.note && <p className="mt-0.5 text-xs text-muted">{g.note}</p>}
             <div className="mt-3 space-y-3">
@@ -70,7 +72,8 @@ export default function NotificationPrefsPage() {
                 </label>
               ))}
             </div>
-          </section>
+            </section>
+          </FadeIn>
         ))}
       </div>
 

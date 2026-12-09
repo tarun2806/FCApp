@@ -5,6 +5,7 @@ import { useAuth } from '../lib/auth.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { Field, inputCls } from '../components/ui.jsx';
 import { ApiError } from '../lib/api.js';
+import { FadeIn } from '../components/animate.jsx';
 
 const INDIAN_MOBILE = /^[6-9]\d{9}$/;
 
@@ -81,7 +82,7 @@ export default function LoginPage() {
       </div>
 
       {step === 'phone' ? (
-        <form onSubmit={sendOtp} className="flex flex-col gap-4 rounded-lg border border-line bg-white p-6 shadow-card" noValidate>
+        <FadeIn key="phone"><form onSubmit={sendOtp} className="flex flex-col gap-4 rounded-2xl border border-black/[0.06] bg-white p-6 shadow-xs" noValidate>
           <Field label="Mobile number" required error={error}>
             <div className="flex gap-2">
               <span className="flex h-11 w-[7.5rem] shrink-0 items-center justify-center rounded-sm border border-line bg-canvas px-3 text-sm font-medium text-ink-soft">
@@ -100,9 +101,9 @@ export default function LoginPage() {
             className="h-11 rounded-md bg-brand font-semibold text-white hover:bg-brand-dark disabled:opacity-50">
             {busy ? 'Sending…' : 'Send OTP'}
           </button>
-        </form>
+        </form></FadeIn>
       ) : (
-        <form onSubmit={verify} className="flex flex-col gap-4 rounded-lg border border-line bg-white p-6 shadow-card">
+        <FadeIn key="otp"><form onSubmit={verify} className="flex flex-col gap-4 rounded-2xl border border-black/[0.06] bg-white p-6 shadow-xs">
           <Field label="6-digit OTP" required hint={expiresIn ? `Valid for ${Math.floor(expiresIn / 60)} minutes` : undefined}>
             <input className={`${inputCls} rounded-lg text-center text-2xl tracking-[0.5em]`} inputMode="numeric"
               placeholder="••••••" value={code} maxLength={6}
@@ -121,7 +122,7 @@ export default function LoginPage() {
               Change number
             </button>
           </div>
-        </form>
+        </form></FadeIn>
       )}
 
       <p className="text-center text-xs text-muted">

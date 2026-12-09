@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { motion } from 'motion/react';
 
 import { api } from '../lib/api.js';
 import RazorpayCheckout from '../components/RazorpayCheckout.jsx';
@@ -25,9 +26,17 @@ export default function OrderConfirmedPage() {
 
   return (
     <div className="mx-auto max-w-lg">
-      <div className="rounded-lg border border-success/30 bg-success-soft p-6 text-center">
-        <div className="text-4xl">✓</div>
-        <h1 className="mt-2 text-2xl font-bold text-success">Order placed!</h1>
+      <motion.div
+        initial={{ opacity: 0, y: 16, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+        className="rounded-2xl border border-success/30 bg-success-soft p-6 text-center shadow-xs"
+      >
+        <motion.div
+          initial={{ scale: 0 }} animate={{ scale: 1 }}
+          transition={{ type: 'spring', stiffness: 380, damping: 18, delay: 0.15 }}
+          className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-success text-2xl text-white"
+        >✓</motion.div>
+        <h1 className="mt-3 text-2xl font-bold tracking-tight text-success">Order placed!</h1>
         <p className="mt-1 text-sm text-ink-soft">
           Order <strong className="font-tabular">{order.orderNumber}</strong> · {order.store?.name || 'outlet'}
         </p>
@@ -44,10 +53,13 @@ export default function OrderConfirmedPage() {
         <p className="mt-1 text-sm text-ink-soft">
           {order.paymentMethod === 'COD' ? 'Pay on delivery' : `Payment: ${order.paymentStatus}`}
         </p>
-      </div>
+      </motion.div>
 
       {order.items?.length > 0 && (
-        <div className="mt-4 rounded-md border border-line bg-white p-4">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15, duration: 0.4 }}
+          className="mt-4 rounded-xl border border-black/[0.06] bg-white p-4 shadow-xs"
+        >
           <h2 className="font-semibold">Items</h2>
           <ul className="mt-2 divide-y divide-line text-sm">
             {order.items.map((i) => (
@@ -60,7 +72,7 @@ export default function OrderConfirmedPage() {
           <div className="mt-2 flex justify-between border-t border-line pt-2 font-semibold">
             <span>Total</span><span className="font-tabular">{money(order.totals?.grandTotal)}</span>
           </div>
-        </div>
+        </motion.div>
       )}
 
       <div className="mt-5 flex gap-3">

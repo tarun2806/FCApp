@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
-import { EmptyState, ErrorCard, Skeleton } from '../components/ui.jsx';
+import { EmptyState, ErrorCard, OrderStatusBadge, Skeleton } from '../components/ui.jsx';
+import { Stagger, StaggerItem } from '../components/animate.jsx';
 import { formatDate, money, ORDER_STATUS_LABELS } from '../lib/format.js';
 
 const STATUSES = ['', 'PLACED', 'CONFIRMED', 'PICKING', 'PACKED', 'READY_FOR_DISPATCH', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED', 'FAILED'];
@@ -54,11 +55,11 @@ export default function OrdersPage() {
           action={<Link to="/products" className="rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white">Start shopping</Link>} />
       )}
 
-      <ul className="mt-4 space-y-3">
+      <Stagger className="mt-4 space-y-3">
         {(items || []).map((o) => (
-          <li key={o.id || o.orderNumber}>
+          <StaggerItem key={o.id || o.orderNumber}>
             <Link to={`/orders/${o.orderNumber}`}
-              className="flex items-center justify-between gap-3 rounded-md border border-line bg-white p-4 shadow-card transition hover:border-brand">
+              className="flex items-center justify-between gap-3 rounded-xl border border-black/[0.06] bg-white p-4 shadow-xs transition hover:border-brand hover:shadow-sm">
               <div className="min-w-0">
                 <p className="font-mono text-sm font-semibold">{o.orderNumber}</p>
                 <p className="mt-0.5 text-xs text-muted">
@@ -67,12 +68,12 @@ export default function OrdersPage() {
               </div>
               <div className="flex shrink-0 items-center gap-3">
                 <span className="font-tabular text-sm font-bold">{money(total(o))}</span>
-                <span className="rounded-full bg-brand-soft px-2.5 py-1 text-[11px] font-semibold text-brand">{ORDER_STATUS_LABELS[o.status] || (o.status || '').replace(/_/g, ' ')}</span>
+                <OrderStatusBadge status={o.status} className="px-2.5 py-1 text-[11px]" />
               </div>
             </Link>
-          </li>
+          </StaggerItem>
         ))}
-      </ul>
+      </Stagger>
 
       {page.totalPages > 1 && (
         <div className="mt-4 flex items-center justify-center gap-3 text-sm">

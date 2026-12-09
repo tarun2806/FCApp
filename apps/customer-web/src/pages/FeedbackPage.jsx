@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 
 import { api, ApiError } from '../lib/api.js';
 import { useToast } from '../lib/toast.jsx';
+import { motion } from 'motion/react';
 
 const STARS = [1, 2, 3, 4, 5];
 
@@ -94,12 +95,13 @@ export default function FeedbackPage() {
             <p className="mb-2 text-sm font-medium">Overall rating</p>
             <div className="flex gap-1" role="radiogroup" aria-label="Rating">
               {STARS.map((n) => (
-                <button key={n} type="button" aria-label={`${n} star${n > 1 ? 's' : ''}`}
+                <motion.button key={n} type="button" aria-label={`${n} star${n > 1 ? 's' : ''}`}
+                  whileTap={{ scale: 1.25 }} transition={{ type: 'spring', stiffness: 500, damping: 18 }}
                   onClick={() => setRating(n)}
                   onMouseEnter={() => setHover(n)} onMouseLeave={() => setHover(0)}
                   className={`text-3xl transition ${(hover || rating) >= n ? 'text-amber-400' : 'text-line'}`}>
                   ★
-                </button>
+                </motion.button>
               ))}
             </div>
           </div>

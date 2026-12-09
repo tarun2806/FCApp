@@ -5,7 +5,7 @@ import { motion } from 'motion/react';
 import { api } from '../lib/api.js';
 import RazorpayCheckout from '../components/RazorpayCheckout.jsx';
 import { useToast } from '../lib/toast.jsx';
-import { ErrorCard, Skeleton } from '../components/ui.jsx';
+import { ErrorCard, OrderStatusBadge, Skeleton } from '../components/ui.jsx';
 import { formatDateTime, money, ORDER_STATUS_LABELS, STATUS_STEPS, qty } from '../lib/format.js';
 
 const CANCELABLE = new Set(['PLACED']);
@@ -69,7 +69,7 @@ export default function OrderDetailPage() {
           <h1 className="font-mono text-xl font-bold">{o.orderNumber}</h1>
           <p className="mt-0.5 text-sm text-muted">{o.store?.name || 'Outlet'} · placed {formatDateTime(totals.placedAt || o.createdAt)}</p>
         </div>
-        <span className="rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand">{ORDER_STATUS_LABELS[o.status] || (o.status || '').replace(/_/g, ' ')}</span>
+        <OrderStatusBadge status={o.status} className="px-3 py-1 text-xs" />
       </div>
 
       {/* Status timeline — connectors draw left→right, dots pop in order */}
@@ -96,7 +96,7 @@ export default function OrderDetailPage() {
       <div className="mt-1 flex justify-between text-[10px] text-muted"><span>Placed</span><span>Delivered</span></div>
 
       {/* Items */}
-      <section className="mt-6 rounded-md border border-line bg-white p-5">
+      <section className="mt-6 rounded-xl border border-black/[0.06] bg-white p-5 shadow-xs">
         <h2 className="font-semibold">Items</h2>
         <ul className="mt-3 divide-y divide-line text-sm">
           {(o.items || []).map((i) => (
@@ -121,7 +121,7 @@ export default function OrderDetailPage() {
 
       {/* Delivery + payment */}
       <section className="mt-4 grid gap-4 sm:grid-cols-2">
-        <div className="rounded-md border border-line bg-white p-5 text-sm">
+        <div className="rounded-xl border border-black/[0.06] bg-white p-5 shadow-xs text-sm">
           <h2 className="font-semibold">Delivery</h2>
           <p className="mt-2 text-ink-soft">
             {[addr.line1, addr.area, addr.city, addr.pincode].filter(Boolean).join(', ') || '—'}
@@ -133,7 +133,7 @@ export default function OrderDetailPage() {
             </p>
           )}
         </div>
-        <div className="rounded-md border border-line bg-white p-5 text-sm">
+        <div className="rounded-xl border border-black/[0.06] bg-white p-5 shadow-xs text-sm">
           <h2 className="font-semibold">Payment</h2>
           <p className="mt-2 text-ink-soft">{o.paymentMethod === 'COD' ? 'Cash on delivery' : o.paymentMethod}{o.paymentStatus ? ` · ${o.paymentStatus}` : ''}</p>
           {resumePayment?.razorpayOrderId && (
@@ -145,7 +145,7 @@ export default function OrderDetailPage() {
 
       {/* Status history */}
       {(o.statusHistory || []).length > 0 && (
-        <section className="mt-4 rounded-md border border-line bg-white p-5">
+        <section className="mt-4 rounded-xl border border-black/[0.06] bg-white p-5 shadow-xs">
           <h2 className="font-semibold">History</h2>
           <ul className="mt-2 space-y-1.5 text-sm">
             {o.statusHistory.map((h, i) => (

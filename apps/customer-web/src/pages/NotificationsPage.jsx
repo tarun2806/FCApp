@@ -5,6 +5,7 @@ import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { EmptyState, ErrorCard, Skeleton } from '../components/ui.jsx';
+import { Stagger, StaggerItem } from '../components/animate.jsx';
 import { formatDateTime } from '../lib/format.js';
 
 export default function NotificationsPage() {
@@ -51,11 +52,12 @@ export default function NotificationsPage() {
       {!items && !error && <div className="mt-4 space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-16" />)}</div>}
       {items?.length === 0 && <EmptyState title={unreadOnly ? 'No unread notifications' : 'No notifications'} />}
 
-      <ul className="mt-4 space-y-2">
+      <Stagger className="mt-4 space-y-2">
         {(items || []).map((n) => (
-          <li key={n.id}
+          <StaggerItem key={n.id}>
+          <div
             onClick={() => markRead(n)}
-            className={`cursor-pointer rounded-md border p-4 ${isUnread(n) ? 'border-brand/40 bg-brand-soft/50' : 'border-line bg-white'}`}>
+            className={`cursor-pointer rounded-xl border p-4 shadow-xs transition ${isUnread(n) ? 'border-brand/40 bg-brand-soft/50' : 'border-black/[0.06] bg-white hover:border-brand/30'}`}>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-sm font-semibold">{n.title || n.type || 'Notification'}</p>
@@ -63,9 +65,10 @@ export default function NotificationsPage() {
               </div>
               <span className="shrink-0 text-xs text-muted">{formatDateTime(n.createdAt)}</span>
             </div>
-          </li>
+          </div>
+          </StaggerItem>
         ))}
-      </ul>
+      </Stagger>
     </div>
   );
 }

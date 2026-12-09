@@ -11,7 +11,7 @@ import { useLoginModal } from '../lib/loginModal.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { outletBlockedReason } from '../lib/storeStatus.js';
 
-import { assetUrl, money, qty, variantLabel } from '../lib/format.js';
+import { assetUrl, money, qty, variantLabel, ORDER_STATUS_LABELS } from '../lib/format.js';
 import CategoryFallbackIllustration, { categoryKeyFor } from './BotanicalArt.jsx';
 import { Stagger, StaggerItem } from './animate.jsx';
 
@@ -383,6 +383,18 @@ export function Badge({ tone = 'gray', children, className = '' }) {
       {children}
     </span>
   );
+}
+
+const ORDER_STATUS_TONES = {
+  PLACED: 'blue', CONFIRMED: 'brand', PICKING: 'brand', PACKED: 'brand',
+  READY_FOR_DISPATCH: 'amber', OUT_FOR_DELIVERY: 'amber',
+  DELIVERED: 'green', CANCELLED: 'red', FAILED: 'red',
+};
+
+/** Semantic-toned badge for order statuses. */
+export function OrderStatusBadge({ status, className = '' }) {
+  const label = ORDER_STATUS_LABELS[status] || (status || '').replace(/_/g, ' ');
+  return <Badge tone={ORDER_STATUS_TONES[status] || 'gray'} className={className}>{label}</Badge>;
 }
 
 /* ---------- Modal ---------- */

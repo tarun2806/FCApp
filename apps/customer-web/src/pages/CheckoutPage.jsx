@@ -11,6 +11,7 @@ import { money } from '../lib/format.js';
 import { dedupeAddresses } from '../lib/addresses.js';
 import { savePendingPayment } from '../lib/pendingPayment.js';
 import { outletBlockedReason, useStoreStatus } from '../lib/storeStatus.js';
+import { FadeIn } from '../components/animate.jsx';
 
 export default function CheckoutPage() {
   const { isAuthed, user } = useAuth();
@@ -133,7 +134,7 @@ export default function CheckoutPage() {
     <div className="grid gap-6 lg:grid-cols-3">
       <div className="flex flex-col gap-6 lg:col-span-2">
         {/* Address */}
-        <section className="rounded-md border border-line bg-white p-5">
+        <FadeIn><section className="rounded-xl border border-black/[0.06] bg-white p-5 shadow-xs">
           <h2 className="font-semibold">1. Delivery address</h2>
           <div className="mt-3 flex flex-col gap-2">
             {addresses.map((a) => (
@@ -161,10 +162,10 @@ export default function CheckoutPage() {
             )}
           </div>
           {!addressId && <p className="mt-2 text-sm text-warning">Select or add a delivery address to see pricing.</p>}
-        </section>
+        </section></FadeIn>
 
         {/* Payment */}
-        <section className="rounded-md border border-line bg-white p-5">
+        <FadeIn delay={0.08}><section className="rounded-xl border border-black/[0.06] bg-white p-5 shadow-xs">
           <h2 className="font-semibold">2. Payment method</h2>
           <div className="mt-3 flex flex-col gap-2">
             {methods.map((m) => (
@@ -177,12 +178,12 @@ export default function CheckoutPage() {
           {onlineEnabled && (
             <p className="mt-2 text-xs text-muted">You'll be redirected to our secure payment partner to complete payment.</p>
           )}
-        </section>
+        </section></FadeIn>
       </div>
 
       {/* Summary */}
       <aside className="lg:sticky lg:top-24 lg:self-start">
-        <div className="rounded-md border border-line bg-white p-5 shadow-card">
+        <FadeIn delay={0.12} className="rounded-xl border border-black/[0.06] bg-white p-5 shadow-xs">
           <h2 className="font-semibold">3. Order summary</h2>
           {state === 'loading' && <p className="mt-3 text-sm text-muted">Calculating…</p>}
           {state === 'error' && <div className="mt-3"><ErrorCard error={error} onRetry={loadQuote} /></div>}
@@ -222,7 +223,7 @@ export default function CheckoutPage() {
           {!quote?.eligible && quote?.issues?.length > 0 && (
             <p className="mt-2 text-xs text-danger">{quote.issues[0]}</p>
           )}
-        </div>
+        </FadeIn>
       </aside>
     </div>
   );

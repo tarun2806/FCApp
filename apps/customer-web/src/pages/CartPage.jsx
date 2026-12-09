@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { AnimatePresence, motion } from 'motion/react';
 
 import { api, newIdempotencyKey } from '../lib/api.js';
 import { getGuestToken } from '../lib/guestCart.js';
@@ -10,6 +11,7 @@ import { useToast } from '../lib/toast.jsx';
 import { EmptyState, ErrorCard, Stepper, inputCls } from '../components/ui.jsx';
 import CategoryFallbackIllustration from '../components/BotanicalArt.jsx';
 import { money, qty, variantLabel } from '../lib/format.js';
+import { FadeIn } from '../components/animate.jsx';
 
 export default function CartPage() {
   const { isAuthed, ready } = useAuth();
@@ -99,9 +101,14 @@ export default function CartPage() {
           </div>
         )}
 
-        <div className="overflow-hidden rounded-md border border-line bg-white">
+        <div className="overflow-hidden rounded-xl border border-black/[0.06] bg-white shadow-xs">
+          <AnimatePresence initial={false}>
           {cart.items.map((item) => (
-            <div key={item.variantId ?? `p${item.productId}`} className="flex items-center gap-3 border-b border-line p-3 last:border-0">
+            <motion.div key={item.variantId ?? `p${item.productId}`}
+              layout
+              initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: -24, transition: { duration: 0.18 } }}
+              transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+              className="flex items-center gap-3 border-b border-line p-3 last:border-0">
               <div className="h-16 w-16 shrink-0 overflow-hidden rounded-md bg-gradient-to-br from-brand-soft/70 to-[#f3efe6]"><CategoryFallbackIllustration product={{ name: item.productName }} className="h-full w-full" /></div>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold">{item.productName}{item.offlinePending && <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">PENDING</span>}</p>
@@ -118,14 +125,15 @@ export default function CartPage() {
                 className="rounded-md p-1.5 text-muted hover:bg-danger-soft hover:text-danger" aria-label={`Remove ${item.productName}`}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 7h16M9 7V4h6v3m-8 0l1 13h8l1-13"/></svg>
               </button>
-            </div>
+            </motion.div>
           ))}
+          </AnimatePresence>
         </div>
         <Link to="/products" className="text-sm font-medium text-brand hover:underline">← Continue shopping</Link>
       </div>
 
       <aside className="lg:sticky lg:top-24 lg:self-start">
-        <div className="rounded-md border border-line bg-white p-5 shadow-card">
+        <FadeIn className="rounded-xl border border-black/[0.06] bg-white p-5 shadow-xs">
           <h2 className="text-lg font-semibold">Order summary</h2>
           <div className="mt-3 flex justify-between text-sm"><span className="text-ink-soft">Items subtotal</span><span className="font-tabular">{money(subtotal)}</span></div>
           {couponInfo && (
@@ -150,7 +158,7 @@ export default function CartPage() {
             className="mt-4 h-12 w-full rounded-md bg-brand font-semibold text-white hover:bg-brand-dark disabled:opacity-50">
             {busy ? 'Checking…' : outletBlocked ? 'Outlet unavailable' : 'Proceed to Checkout'}
           </button>
-        </div>
+        </FadeIn>
       </aside>
     </div>
   );

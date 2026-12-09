@@ -7,6 +7,7 @@ import { useCart } from '../lib/cart.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { EmptyState, ErrorCard, inputCls, Skeleton } from '../components/ui.jsx';
 import { money, qty, variantLabel } from '../lib/format.js';
+import { FadeIn } from '../components/animate.jsx';
 
 const ACTION_LABEL = {
   RETAINED: 'Kept', UNAVAILABLE: 'Unavailable', QTY_REDUCED: 'Quantity reduced',
@@ -95,7 +96,7 @@ export default function MigrationPage() {
         Your cart is priced for <strong>{cart.storeName || 'the current outlet'}</strong>. Choose a different delivery address or outlet to see what changes before anything is applied.
       </p>
 
-      <div className="mt-4 flex flex-col gap-3 rounded-md border border-line bg-white p-4 sm:flex-row sm:items-end">
+      <div className="mt-4 flex flex-col gap-3 rounded-xl border border-black/[0.06] bg-white p-4 shadow-xs sm:flex-row sm:items-end">
         <label className="flex-1 text-sm">
           <span className="mb-1 block font-medium">Migrate to</span>
           <select className={inputCls} value={`${target.type}:${target.id}`}
@@ -125,7 +126,7 @@ export default function MigrationPage() {
       {state === 'loading' && <div className="mt-4 space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-14" />)}</div>}
 
       {preview && (
-        <div className="mt-5 rounded-md border border-line bg-white p-5 shadow-card">
+        <FadeIn className="mt-5 rounded-xl border border-black/[0.06] bg-white p-5 shadow-xs">
           <p className="text-sm">
             <strong>{preview.fromStore?.name || 'Current outlet'}</strong> → <strong>{preview.toStore?.name || 'new outlet'}</strong>
             {preview.expiresAt && <span className="ml-2 text-xs text-muted">preview expires {new Date(preview.expiresAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</span>}
@@ -175,7 +176,7 @@ export default function MigrationPage() {
               Keep current cart
             </button>
           </div>
-        </div>
+        </FadeIn>
       )}
     </div>
   );

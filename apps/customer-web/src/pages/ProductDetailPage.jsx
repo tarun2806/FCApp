@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { motion } from 'motion/react';
 
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
@@ -10,6 +11,7 @@ import { assetUrl, money, qty, variantLabel } from '../lib/format.js';
 import CategoryFallbackIllustration from '../components/BotanicalArt.jsx';
 import { useAddToCart } from '../lib/products.js';
 import { resolveBrowseOutlet, locationSyncPatch, firstActiveStore, rememberBrowseOutlet } from '../lib/browseOutlet.js';
+import { FadeIn, Stagger, StaggerItem } from '../components/animate.jsx';
 
 export default function ProductDetailPage() {
   const { slug } = useParams();
@@ -118,18 +120,27 @@ export default function ProductDetailPage() {
       </nav>
 
       <div className="grid gap-8 md:grid-cols-2">
-        <div className="overflow-hidden rounded-lg border border-line bg-white">
-          {img ? <img src={img} alt={product.name} className="aspect-square w-full object-cover" onError={() => setImgFailed(true)} />
-            : <CategoryFallbackIllustration product={product} categorySlug={product.category?.slug} categoryName={product.category?.name} className="aspect-square w-full" />}
-        </div>
+        <FadeIn className="overflow-hidden rounded-xl border border-black/[0.06] bg-white shadow-xs">
+          <motion.div
+            initial={{ opacity: 0, scale: 1.04 }} animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+            className="aspect-square w-full"
+          >
+            {img ? <img src={img} alt={product.name} className="h-full w-full object-cover" onError={() => setImgFailed(true)} />
+              : <CategoryFallbackIllustration product={product} categorySlug={product.category?.slug} categoryName={product.category?.name} className="h-full w-full" />}
+          </motion.div>
+        </FadeIn>
 
         <div className="flex flex-col gap-4">
-          <div>
-            <h1 className="text-2xl font-bold">{product.name}</h1>
-            {product.nameKn && <p className="mt-1 text-lg text-ink-soft" lang="kn">{product.nameKn}</p>}
-            {product.description && <p className="mt-2 text-sm text-ink-soft">{product.description}</p>}
-          </div>
+          <FadeIn>
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight">{product.name}</h1>
+              {product.nameKn && <p className="mt-1 text-lg text-ink-soft" lang="kn">{product.nameKn}</p>}
+              {product.description && <p className="mt-2 text-sm leading-relaxed text-ink-soft">{product.description}</p>}
+            </div>
+          </FadeIn>
 
+          <FadeIn delay={0.08}>
           {product.variants?.length > 1 && (
             <div>
               <p className="mb-2 text-sm font-medium">Choose variant</p>
@@ -143,6 +154,7 @@ export default function ProductDetailPage() {
               </div>
             </div>
           )}
+          </FadeIn>
 
           {variant && (
             <div className="flex items-center gap-3">
@@ -164,6 +176,7 @@ export default function ProductDetailPage() {
             {variant?.unit && <span className="text-xs text-muted">per {variant.unit}</span>}
           </div>
 
+          <FadeIn delay={0.16}>
           <div className="flex flex-wrap items-center gap-3">
             {addable ? (
               <>
@@ -182,6 +195,7 @@ export default function ProductDetailPage() {
               {wishlisted ? '♥ Saved' : '♡ Wishlist'}
             </button>
           </div>
+          </FadeIn>
 
           <p className="text-xs text-muted">Available at your selected outlet. Prices and stock are outlet-specific.</p>
         </div>
@@ -190,11 +204,12 @@ export default function ProductDetailPage() {
       {related.length > 0 && (
         <section className="mt-12">
           <h2 className="mb-3 text-lg font-semibold">You may also like</h2>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          <Stagger className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {related.map((p) => {
               const v = p.variants?.[0];
               return (
-                <Link key={p.productId} to={`/p/${p.slug}?storeId=${storeId}`}
+                <StaggerItem key={p.productId} className="min-w-0">
+                <Link to={`/p/${p.slug}?storeId=${storeId}`}
                   className="overflow-hidden rounded-md border border-line bg-white shadow-card hover:border-brand">
                   <div className="aspect-square overflow-hidden bg-gradient-to-br from-brand-soft/70 via-[#f3efe6] to-brand-soft/50">{p.imageUrl ? <img src={assetUrl(p.imageUrl)} alt={p.name} className="h-full w-full object-cover" loading="lazy" decoding="async" /> : <CategoryFallbackIllustration product={p} className="h-full w-full" />}</div>
                   <div className="p-2.5 sm:p-3">
@@ -202,15 +217,20 @@ export default function ProductDetailPage() {
                     <p className="mt-1 font-tabular text-sm font-bold">{money(v?.unitPrice)}</p>
                   </div>
                 </Link>
+                </StaggerItem>
               );
             })}
-          </div>
+          </Stagger>
         </section>
       )}
 
       {/* Sticky mobile add-to-cart */}
       {addable && variant && (
-        <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-40 border-t border-line bg-white px-4 py-2.5 shadow-pop md:hidden">
+        <motion.div
+          initial={{ y: '100%' }} animate={{ y: 0 }}
+          transition={{ type: 'spring', stiffness: 320, damping: 32 }}
+          className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-40 border-t border-line bg-white px-4 py-2.5 shadow-pop md:hidden"
+        >
           <div className="mx-auto flex max-w-md items-center gap-3">
             <div className="min-w-0">
               <p className="font-tabular text-base font-bold">{money(price)}</p>
@@ -224,7 +244,7 @@ export default function ProductDetailPage() {
               </button>
             </div>
           </div>
-        </div>
+        </motion.div>
       )}
     </div>
   );

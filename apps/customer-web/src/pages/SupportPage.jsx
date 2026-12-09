@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { motion } from 'motion/react';
 
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { EmptyState, ErrorCard, Field, inputCls, Skeleton } from '../components/ui.jsx';
+import { Stagger, StaggerItem, FadeIn } from '../components/animate.jsx';
 import { formatDateTime } from '../lib/format.js';
 
 const CATEGORIES = [
@@ -95,10 +97,10 @@ function TicketList({ ready, onOpen, onNew }) {
         <EmptyState title={tab ? 'No tickets in this state' : 'No support tickets'} body="Questions about an order or a product? Raise a ticket and our team will help." />
       )}
 
-      <ul className="mt-4 space-y-2">
+      <Stagger className="mt-4 space-y-2">
         {filtered.map((t) => (
-          <li key={t.id}>
-            <button onClick={() => onOpen(t.id)} className="flex w-full items-start justify-between gap-3 rounded-md border border-line bg-white p-4 text-left shadow-card hover:border-brand">
+          <StaggerItem key={t.id}>
+            <button onClick={() => onOpen(t.id)} className="flex w-full items-start justify-between gap-3 rounded-xl border border-black/[0.06] bg-white p-4 text-left shadow-xs transition hover:border-brand hover:shadow-sm">
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-xs font-semibold text-brand">{t.ticketNumber}</span>
@@ -114,9 +116,9 @@ function TicketList({ ready, onOpen, onNew }) {
               </div>
               <StatusBadge status={t.status} />
             </button>
-          </li>
+          </StaggerItem>
         ))}
-      </ul>
+      </Stagger>
     </div>
   );
 }
@@ -160,7 +162,7 @@ function NewTicket({ ready, presetOrderId = '', onDone, onBack }) {
     <div className="mx-auto max-w-2xl">
       <button onClick={onBack} className="text-sm font-medium text-brand hover:underline">← All tickets</button>
       <h1 className="mt-2 text-xl font-bold">Raise a support ticket</h1>
-      <form onSubmit={submit} className="mt-4 grid gap-4 rounded-md border border-line bg-white p-5 shadow-card">
+      <form onSubmit={submit} className="mt-4 grid gap-4 rounded-xl border border-black/[0.06] bg-white p-5 shadow-xs">
         <Field label="Issue category" required>
           <select className={inputCls} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
             {CATEGORIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -282,11 +284,14 @@ function TicketChat({ id, onBack }) {
         <StatusBadge status={t.status} />
       </div>
 
-      <div className="mt-3 flex-1 overflow-y-auto rounded-md border border-line bg-white p-4 shadow-card">
+      <FadeIn className="mt-3 flex-1 overflow-y-auto rounded-xl border border-black/[0.06] bg-[#fbfaf7] p-4">
         <ul className="space-y-3">
           {messages.map((m) => (
-            <li key={m.id} className={`flex ${m.staff ? 'justify-start' : 'justify-end'}`}>
-              <div className={`max-w-[80%] rounded-lg px-3 py-2 text-sm ${m.staff ? 'bg-brand-soft' : 'bg-brand text-white'}`}>
+            <motion.li key={m.id}
+              initial={{ opacity: 0, y: 10, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+              className={`flex ${m.staff ? 'justify-start' : 'justify-end'}`}>
+              <div className={`max-w-[80%] rounded-2xl px-3.5 py-2.5 text-sm shadow-xs ${m.staff ? 'rounded-bl-md bg-white border border-black/[0.06] text-ink' : 'rounded-br-md bg-brand text-white'}`}>
                 {m.attachmentUrl && (
                   <a href={m.attachmentUrl} target="_blank" rel="noreferrer">
                     <img src={m.attachmentUrl} alt="attachment" className="mb-1 max-h-40 rounded-md" />
@@ -295,12 +300,12 @@ function TicketChat({ id, onBack }) {
                 <p className="whitespace-pre-wrap">{m.body}</p>
                 <p className={`mt-1 text-[10px] ${m.staff ? 'text-muted' : 'text-white/70'}`}>{formatDateTime(m.createdAt)}</p>
               </div>
-            </li>
+            </motion.li>
           ))}
           {messages.length === 0 && <li className="text-center text-sm text-muted">No messages yet — say hello below.</li>}
         </ul>
         <div ref={bottomRef} />
-      </div>
+      </FadeIn>
 
       {resolved && (
         <div className="mt-3 flex items-center justify-between rounded-md border border-green-200 bg-green-50 px-4 py-2.5 text-sm">
