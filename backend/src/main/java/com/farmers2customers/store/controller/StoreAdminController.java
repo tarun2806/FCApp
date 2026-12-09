@@ -1,6 +1,7 @@
 package com.farmers2customers.store.controller;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 
@@ -156,7 +157,11 @@ public class StoreAdminController {
     private static Instant parseInstant(Object v) {
         if (v == null) return null;
         try {
-            return Instant.parse(String.valueOf(v));
+            // offline_until is MySQL datetime(6): microsecond precision, and the
+            // server rounds half-up on write. Normalize to the same precision so
+            // the API echoes exactly what is persisted.
+            return Instant.parse(String.valueOf(v))
+                    .plusNanos(500).truncatedTo(ChronoUnit.MICROS);
         } catch (Exception e) {
             throw com.farmers2customers.common.error.ApiException.badRequest(
                     com.farmers2customers.common.error.ErrorCode.VALIDATION_ERROR,

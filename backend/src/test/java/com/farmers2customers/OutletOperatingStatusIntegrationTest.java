@@ -125,8 +125,13 @@ class OutletOperatingStatusIntegrationTest {
         mvc.perform(get("/api/v1/admin/stores/" + storeId).header(H, "Bearer " + admin))
                 .andExpect(jsonPath("$.operatingStatus").value("ONLINE"));
 
-        // go OFFLINE with metadata
-        String reopen = Instant.now().plus(3, ChronoUnit.HOURS).toString();
+        // go OFFLINE with metadata — offline_until is datetime(6): the API
+        // normalizes to microseconds (MySQL rounds half-up on write), so the
+        // echoed value is the rounded instant, not the raw nanosecond input.
+        Instant reopenInstant = Instant.now().plus(3, ChronoUnit.HOURS);
+        String reopen = reopenInstant.toString();
+        String reopenExpected = reopenInstant.plusNanos(500)
+                .truncatedTo(ChronoUnit.MICROS).toString();
         mvc.perform(put("/api/v1/admin/stores/" + storeId + "/status").header(H, "Bearer " + admin)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"acceptingOrders\":false,\"offlineReason\":\"Kitchen renovation\","
@@ -135,12 +140,12 @@ class OutletOperatingStatusIntegrationTest {
                 .andExpect(jsonPath("$.operatingStatus").value("OFFLINE"))
                 .andExpect(jsonPath("$.acceptsOrders").value(false))
                 .andExpect(jsonPath("$.offlineReason").value("Kitchen renovation"))
-                .andExpect(jsonPath("$.expectedReopenAt").value(reopen));
+                .andExpect(jsonPath("$.expectedReopenAt").value(reopenExpected));
 
         // public DTO exposes reopen time to customers (no staff internals)
         mvc.perform(get("/api/v1/stores/" + storeId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.expectedReopenAt").value(reopen))
+                .andExpect(jsonPath("$.expectedReopenAt").value(reopenExpected))
                 .andExpect(jsonPath("$.acceptsOrders").value(false));
 
         // history endpoint returns the transitions
