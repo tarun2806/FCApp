@@ -9,7 +9,7 @@ Resumable: progress is checkpointed to /tmp/f2c-image-state.json.
 Images are public-domain/CC-licensed Commons files matched by product name —
 review mismatches before production use.
 """
-import csv, json, os, re, ssl, time, urllib.request, urllib.parse
+import csv, json, os, re, ssl, time, urllib.error, urllib.request, urllib.parse
 
 BASE = os.environ.get('F2C_API', 'http://localhost:8082/api/v1')
 ROOT = os.environ.get('F2C_DATASET', 'original-product-catalogue')
@@ -23,28 +23,33 @@ def api(path, method='GET', data=None, headers=None):
         headers={'Authorization': f'Bearer {TOKEN}', **(headers or {})})
     return json.load(urllib.request.urlopen(req, timeout=30))
 
-def get_json(url):
-    req = urllib.request.Request(url, headers={'User-Agent': 'F2C-catalogue-loader/1.0'})
-    return urllib.request.urlopen(req, timeout=30, context=SSL_CTX)
+def get_json(url, retries=2):
+    for attempt in range(retries + 1):
+        try:
+            req = urllib.request.Request(url, headers={'User-Agent': 'F2C-catalogue-loader/1.0 (dev@farmers2customers.local)'})
+            return urllib.request.urlopen(req, timeout=30, context=SSL_CTX)
+        except urllib.error.HTTPError as e:
+            if e.code == 429 and attempt < retries:
+                wait = int(e.headers.get('Retry-After') or 3)
+                time.sleep(max(wait, 3))
+                continue
+            raise
 
-ids = {}
+products = []
 page = 0
 while True:
     d = api(f'/admin/products?size=100&page={page}')
     content = d.get('content', d if isinstance(d, list) else [])
-    for p in content:
-        ids[p.get('sku')] = p.get('id')
+    products.extend(content)
     if len(content) < 100:
         break
     page += 1
-print('products indexed:', len(ids), flush=True)
+print('products indexed:', len(products), flush=True)
 
-rows = [r for r in csv.DictReader(open(f'{ROOT}/data/products.csv', encoding='utf-8-sig'))]
-already = {r['sku'] for r in rows
-           if r['image_local_path'] and os.path.exists(os.path.join(ROOT, r['image_local_path']))}
 state = json.load(open(STATE)) if os.path.exists(STATE) else {}
-for s in already:
-    state.setdefault(s, 'ok')
+for p in products:
+    if p.get('primaryImageUrl') or p.get('images'):
+        state[p.get('sku') or str(p.get('id'))] = 'ok'
 
 # Indian-market produce names -> terms Wikimedia Commons actually indexes.
 # Each entry maps a lowercased catalogue name to ordered fallback queries;
@@ -705,16 +710,17 @@ def upload(pid, name, img_bytes, ctype):
     return json.load(urllib.request.urlopen(req, timeout=60))
 
 done = skipped = failed = 0
-for i, r in enumerate(rows):
-    sku = r['sku']
-    pid = ids.get(sku)
-    if not pid:
+for i, p in enumerate(products):
+    pid = p.get('id')
+    sku = p.get('sku') or str(pid)
+    name = p.get('name') or ''
+    if not pid or not name:
         failed += 1; continue
     if state.get(sku) == 'ok':
         skipped += 1; continue
     try:
         url = None
-        for query in query_candidates(r['name_en']):
+        for query in query_candidates(name):
             url = commons_image_url(query)
             if url:
                 break
@@ -730,8 +736,8 @@ for i, r in enumerate(rows):
         failed += 1
     if (i + 1) % 25 == 0:
         json.dump(state, open(STATE, 'w'))
-        print(f'{i+1}/{len(rows)} done={done} skip={skipped} fail={failed}', flush=True)
-    time.sleep(0.15)
+        print(f'{i+1}/{len(products)} done={done} skip={skipped} fail={failed}', flush=True)
+    time.sleep(1.2)
 
 json.dump(state, open(STATE, 'w'))
 print(f'FINISHED done={done} skipped={skipped} failed={failed}', flush=True)

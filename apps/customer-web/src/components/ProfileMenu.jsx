@@ -31,7 +31,7 @@ export default function ProfileMenu() {
   if (!isAuthed) {
     return (
       <button type="button" onClick={openLogin}
-        className="rounded-md px-3 py-2 text-sm font-medium hover:bg-brand-soft">
+        className="rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark">
         Sign in
       </button>
     );
@@ -48,7 +48,7 @@ export default function ProfileMenu() {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label="Account menu"
-        className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-soft text-sm font-bold text-brand-dark hover:bg-brand"
+        className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-soft text-sm font-bold text-brand-dark transition hover:bg-brand hover:text-white"
       >
         {initial}
       </button>

@@ -165,17 +165,15 @@ export default function LoginPopup() {
                 </div>
 
                 <Field label="Mobile number" required error={touched && !phoneValid ? 'Enter a valid 10-digit Indian mobile number' : error}>
-                  <div className="flex gap-2">
-                    <select
-                      aria-label="Country code"
-                      className={`${inputCls} w-[7.5rem] shrink-0 cursor-default rounded-lg bg-canvas`}
-                      value="+91"
-                      disabled
+                  <div className="flex h-11 items-center overflow-hidden rounded-lg border border-line bg-white focus-within:border-brand focus-within:ring-2 focus-within:ring-brand-soft">
+                    <span
+                      aria-label="India country code +91"
+                      className="flex h-full shrink-0 select-none items-center border-r border-line bg-canvas px-3 text-sm font-semibold text-ink-soft"
                     >
-                      <option value="+91">+91 India</option>
-                    </select>
+                      +91
+                    </span>
                     <input
-                      className={`${inputCls} rounded-lg`}
+                      className="h-full min-w-0 flex-1 bg-transparent px-3 text-base text-ink placeholder:text-muted outline-none"
                       type="tel"
                       inputMode="numeric"
                       autoComplete="tel-national"

@@ -68,49 +68,57 @@ export function Header() {
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-stone-200/70 bg-white/85 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-[1280px] items-center gap-1.5 px-2 sm:gap-3 sm:px-4">
-        <button className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md hover:bg-brand-soft sm:h-10 sm:w-10 lg:hidden" onClick={() => setMenuOpen(!menuOpen)} aria-label="Menu" aria-expanded={menuOpen}>
+    <header className="sticky top-0 z-40 border-b border-stone-200/80 bg-white/95 shadow-[0_1px_12px_-4px_rgba(0,0,0,0.06)] backdrop-blur-md">
+      <div className="mx-auto flex h-16 max-w-[1280px] items-center gap-2 px-3 sm:gap-4 sm:px-6">
+        <button className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full hover:bg-brand-soft sm:h-10 sm:w-10 lg:hidden" onClick={() => setMenuOpen(!menuOpen)} aria-label="Menu" aria-expanded={menuOpen}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
         </button>
-        <Link to="/" className="flex min-w-0 items-center gap-2 overflow-hidden">
+        <Link to="/" className="flex min-w-0 shrink-0 items-center gap-2.5 overflow-hidden">
           <BrandMark />
-          <span className="min-w-0 truncate font-display text-sm font-bold tracking-tight text-ink min-[400px]:text-base sm:text-lg">{brand?.brandName || APP_NAME}</span>
+          <span className="min-w-0 truncate font-display text-base font-bold tracking-tight text-ink sm:text-lg">{brand?.brandName || APP_NAME}</span>
         </Link>
 
-        <button type="button" onClick={openLocation} aria-label={`Delivery location: ${locationText}. Change`}
-          className="ml-1 hidden max-w-[150px] shrink-0 items-center gap-1.5 rounded-full border border-line px-3 py-1 text-left hover:border-brand lg:ml-2 lg:flex lg:max-w-[220px]">
-          <svg className="shrink-0" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 21s-7-5.5-7-11a7 7 0 1 1 14 0c0 5.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
-          <span className="min-w-0">
-            <span className="block text-[9px] font-medium uppercase tracking-wide text-muted">Delivering to</span>
-            <span className="block truncate text-xs font-semibold">{locationText}</span>
+        <button type="button" onClick={openLocation} aria-label={`Delivery location: ${locationText}${outletName ? `, from ${outletName} outlet` : ''}. Change`}
+          className="hidden max-w-[260px] shrink-0 items-center gap-2 rounded-full border border-stone-200 bg-stone-50/80 px-3.5 py-1.5 text-left transition hover:border-brand/50 hover:bg-brand-soft/40 lg:flex">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M12 21s-7-5.5-7-11a7 7 0 1 1 14 0c0 5.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
           </span>
-          <svg className="shrink-0" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden><path d="m6 9 6 6 6-6"/></svg>
+          <span className="min-w-0">
+            <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-muted">
+              <span>Delivering to</span>
+              {outletName && (
+                <span className="truncate font-semibold normal-case tracking-normal text-brand-dark">· {outletName}</span>
+              )}
+            </span>
+            <span className="block truncate text-xs font-semibold text-ink">{locationText}</span>
+          </span>
+          <svg className="shrink-0 text-muted" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden><path d="m6 9 6 6 6-6"/></svg>
         </button>
 
-        <form onSubmit={submitSearch} className="relative mx-2 hidden min-w-0 flex-1 md:block lg:mx-4">
-          <svg className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <form onSubmit={submitSearch} className="relative hidden min-w-0 flex-1 md:block">
+          <svg className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search vegetables, fruits, flowers…"
-            className="h-11 w-full min-w-0 rounded-full border border-line bg-canvas pl-10 pr-4 text-sm outline-none focus:border-brand focus:bg-white"
+            className="h-10 w-full min-w-0 rounded-full border border-stone-200 bg-stone-50/90 pl-10 pr-4 text-sm text-ink placeholder:text-muted outline-none transition focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand-soft"
             aria-label="Search products"
           />
         </form>
 
-        <nav className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
-          <Link to="/wishlist" className="flex h-9 w-9 items-center justify-center rounded-md hover:bg-brand-soft sm:h-10 sm:w-10" aria-label="Wishlist">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"><path d="M12 21s-7.5-4.7-9.5-9A5.5 5.5 0 0 1 12 6.5 5.5 5.5 0 0 1 21.5 12c-2 4.3-9.5 9-9.5 9z"/></svg>
+        <nav className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+          <Link to="/wishlist" className="flex h-9 w-9 items-center justify-center rounded-full text-ink-soft transition hover:bg-brand-soft hover:text-brand sm:h-10 sm:w-10" aria-label="Wishlist">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85"><path d="M12 21s-7.5-4.7-9.5-9A5.5 5.5 0 0 1 12 6.5 5.5 5.5 0 0 1 21.5 12c-2 4.3-9.5 9-9.5 9z"/></svg>
           </Link>
-          <button type="button" onClick={openCart} className="relative flex h-9 w-9 items-center justify-center rounded-md hover:bg-brand-soft sm:h-10 sm:w-10" aria-label={`Cart, ${itemCount} items`}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"><path d="M6 7h15l-1.5 9h-12z"/><path d="M6 7L5 3H2"/><circle cx="9" cy="20" r="1.5"/><circle cx="17" cy="20" r="1.5"/></svg>
+          <button type="button" onClick={openCart} className="relative flex h-9 items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3 text-sm font-medium text-ink transition hover:border-brand/50 hover:bg-brand-soft/40 sm:h-10" aria-label={`Cart, ${itemCount} items`}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85"><path d="M6 7h15l-1.5 9h-12z"/><path d="M6 7L5 3H2"/><circle cx="9" cy="20" r="1.5"/><circle cx="17" cy="20" r="1.5"/></svg>
+            <span className="hidden sm:inline">Cart</span>
             {itemCount > 0 && (
               <motion.span
                 key={itemCount}
                 initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
                 transition={{ type: 'spring', stiffness: 500, damping: 20 }}
-                className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 font-tabular text-[10px] font-bold text-white">{itemCount}</motion.span>
+                className="flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1.5 font-tabular text-[11px] font-bold text-white">{itemCount}</motion.span>
             )}
           </button>
           <ProfileMenu />
@@ -164,31 +172,23 @@ export function Header() {
         )}
       </AnimatePresence>
 
-      {outletName && (
-        <div className="border-t border-brand-soft bg-brand-soft/60">
-          <div className="mx-auto flex max-w-[1280px] items-center justify-between px-4 py-1.5 text-xs text-brand-dark">
-            <span>Delivering from <strong>{outletName}</strong> outlet</span>
-            <button type="button" onClick={openLocation} className="font-semibold underline">Change</button>
-          </div>
-        </div>
-      )}
-
       {/* Desktop category navigation */}
-      <div className="hidden border-t border-line bg-white md:block">
-        <div className="mx-auto flex max-w-[1280px] items-center gap-1 px-4">
+      <div className="hidden border-t border-stone-100 bg-white/90 md:block">
+        <div className="mx-auto flex max-w-[1280px] items-center gap-1.5 px-6 py-1.5">
           {categories.length > 0 && (
             <div className="relative" onMouseLeave={() => setCatOpen(false)}>
               <button type="button" onClick={() => setCatOpen(!catOpen)} aria-expanded={catOpen} aria-haspopup="true"
-                className="flex items-center gap-1 px-3 py-2 text-sm font-medium text-ink-soft hover:text-brand">
+                className="flex items-center gap-1.5 rounded-full bg-brand-soft/70 px-3.5 py-1.5 text-xs font-semibold text-brand-dark transition hover:bg-brand-soft">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
                 Shop by category
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden><path d="m6 9 6 6 6-6"/></svg>
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden><path d="m6 9 6 6 6-6"/></svg>
               </button>
               <AnimatePresence>
                 {catOpen && (
                   <motion.div
                     initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}
                     transition={{ duration: 0.18, ease: 'easeOut' }}
-                    className="absolute left-0 top-full z-50 mt-0 w-[560px] rounded-b-md border border-line bg-white p-4 shadow-lg"
+                    className="absolute left-0 top-full z-50 mt-1.5 w-[560px] rounded-xl border border-stone-200 bg-white p-5 shadow-xl"
                   >
                   <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
                     {categories.map((c) => (
@@ -212,7 +212,15 @@ export function Header() {
               </AnimatePresence>
             </div>
           )}
-          <Link to="/products" className="px-3 py-2 text-sm font-medium text-ink-soft hover:text-brand">All products</Link>
+          <span className="mx-1 h-4 w-px bg-stone-200" aria-hidden />
+          <NavLink to="/products" className={({ isActive }) => `rounded-full px-3 py-1.5 text-xs font-medium transition ${isActive ? 'bg-stone-900 text-white' : 'text-ink-soft hover:bg-stone-100 hover:text-ink'}`}>
+            All products
+          </NavLink>
+          {categories.slice(0, 5).map((c) => (
+            <NavLink key={c.id} to={`/c/${c.slug}`} className={({ isActive }) => `hidden rounded-full px-3 py-1.5 text-xs font-medium transition lg:inline-block ${isActive ? 'bg-brand-soft font-semibold text-brand-dark' : 'text-ink-soft hover:bg-stone-100 hover:text-ink'}`}>
+              {c.name}
+            </NavLink>
+          ))}
         </div>
       </div>
     </header>
