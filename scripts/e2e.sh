@@ -37,8 +37,8 @@ cleanup() {
     lsof -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null | xargs kill 2>/dev/null || true
   done
   [ -n "$MVN_PID" ] && kill "$MVN_PID" 2>/dev/null || true
-  docker exec f2c-mysql-3308 mysql -uroot -p"$MYSQL_ROOT_PASSWORD" \
-    -e "DROP SCHEMA IF EXISTS $DB_NAME" >/dev/null 2>&1 || true
+  docker exec -e MYSQL_PWD="$MYSQL_ROOT_PASSWORD" f2c-mysql-3308 \
+    mysql -uroot -e "DROP SCHEMA IF EXISTS \`$DB_NAME\`" >/dev/null 2>&1 || true
   echo "e2e: teardown complete (logs: $BACKEND_LOG, $VITE_LOG, $ADMIN_VITE_LOG)"
 }
 trap cleanup EXIT
@@ -50,11 +50,27 @@ for port in "$BACKEND_PORT" "$WEB_PORT" "$ADMIN_PORT"; do
   fi
 done
 
+echo "e2e: waiting for authenticated MySQL on f2c-mysql-3308 ..."
+for i in $(seq 1 30); do
+  if docker exec -e MYSQL_PWD="$MYSQL_ROOT_PASSWORD" f2c-mysql-3308 \
+    mysql -uroot -e "SELECT 1" >/dev/null 2>&1; then
+    break
+  fi
+  if [ "$i" = 30 ]; then
+    echo "e2e: MySQL on f2c-mysql-3308 did not accept authenticated SQL" >&2
+    docker ps --filter "name=f2c-mysql-3308" >&2 || true
+    docker logs --tail 30 f2c-mysql-3308 >&2 || true
+    exit 1
+  fi
+  sleep 2
+done
+
 echo "e2e: recreating disposable schema $DB_NAME on dev MySQL (:3308) ..."
-docker exec -i f2c-mysql-3308 mysql -uroot -p"$MYSQL_ROOT_PASSWORD" <<SQL
-DROP SCHEMA IF EXISTS $DB_NAME;
-CREATE SCHEMA $DB_NAME;
-GRANT ALL PRIVILEGES ON $DB_NAME.* TO '$DB_USERNAME'@'%';
+docker exec -i -e MYSQL_PWD="$MYSQL_ROOT_PASSWORD" f2c-mysql-3308 mysql -uroot <<SQL
+DROP SCHEMA IF EXISTS \`$DB_NAME\`;
+CREATE SCHEMA \`$DB_NAME\`;
+CREATE USER IF NOT EXISTS '$DB_USERNAME'@'%' IDENTIFIED BY '$DB_PASSWORD';
+GRANT ALL PRIVILEGES ON \`$DB_NAME\`.* TO '$DB_USERNAME'@'%';
 FLUSH PRIVILEGES;
 SQL
 

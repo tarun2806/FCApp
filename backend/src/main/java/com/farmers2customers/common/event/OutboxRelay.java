@@ -1,11 +1,16 @@
 package com.farmers2customers.common.event;
 
-import java.math.BigInteger;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+
+import javax.sql.DataSource;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -13,12 +18,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
-
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 
 /**
  * Transactional-outbox relay. Claims due PENDING rows with
@@ -44,18 +44,17 @@ public class OutboxRelay {
     private final OutboxEventRepository repository;
     private final Map<String, OutboxConsumer> consumers;
     private final TransactionTemplate txTemplate;
+    private final DataSource dataSource;
     private final int batchSize;
     private final int maxAttempts;
     private final int staleProcessingMinutes;
     private final int purgeRetentionDays;
     private final boolean enabled;
 
-    @PersistenceContext
-    private EntityManager entityManager;
-
     public OutboxRelay(OutboxEventRepository repository,
                        List<OutboxConsumer> consumerList,
                        PlatformTransactionManager transactionManager,
+                       DataSource dataSource,
                        @Value("${f2c.events.outbox.enabled:true}") boolean enabled,
                        @Value("${f2c.events.outbox.batch-size:50}") int batchSize,
                        @Value("${f2c.events.outbox.max-attempts:8}") int maxAttempts,
@@ -73,6 +72,7 @@ public class OutboxRelay {
             }
         }
         this.txTemplate = new TransactionTemplate(transactionManager);
+        this.dataSource = dataSource;
         this.enabled = enabled;
         this.batchSize = batchSize;
         this.maxAttempts = maxAttempts;
@@ -86,19 +86,14 @@ public class OutboxRelay {
         if (!enabled) {
             return;
         }
-        if (!tryLock("f2c:job:event-outbox-relay")) {
-            return;
-        }
-        try {
+        withNamedLock("f2c:job:event-outbox-relay", () -> {
             recoverStaleProcessing();
             int processed = processBatch();
             purgeProcessed();
             if (processed > 0) {
                 log.info("Outbox relay processed {} event(s)", processed);
             }
-        } finally {
-            releaseLock("f2c:job:event-outbox-relay");
-        }
+        });
     }
 
     /** One relay cycle: claim a batch, deliver each, finalize. Returns delivered count. */
@@ -151,16 +146,15 @@ public class OutboxRelay {
             consumer.consume(event);
             finalize(event.getId(), OutboxEvent::markProcessed);
         } catch (Exception e) {
-            // Log type + id only — never the payload (may contain PII).
+            String safeErr = formatSafeError(e);
+            // Log type + id + sanitized classification only — never the payload or raw provider bodies.
             log.warn("Outbox event {} ({}) failed (attempt {}): {}",
-                    event.getId(), event.getEventType(), event.getAttempts(),
-                    e.getClass().getSimpleName() + ": " + e.getMessage());
+                    event.getId(), event.getEventType(), event.getAttempts(), safeErr);
             finalize(event.getId(), fresh -> {
                 if (fresh.getAttempts() >= maxAttempts) {
-                    fresh.markDead(e.getClass().getSimpleName() + ": " + e.getMessage());
+                    fresh.markDead(safeErr);
                 } else {
-                    fresh.markFailed(e.getClass().getSimpleName() + ": " + e.getMessage(),
-                            nextAttemptAt(fresh.getAttempts()));
+                    fresh.markFailed(safeErr, nextAttemptAt(fresh.getAttempts()));
                 }
             });
         }
@@ -199,21 +193,74 @@ public class OutboxRelay {
                 repository.deleteProcessedBefore(cutoff, 500));
     }
 
-    private boolean tryLock(String name) {
-        Object result = entityManager
-                .createNativeQuery("SELECT GET_LOCK(:name, 0)")
-                .setParameter("name", name)
-                .getSingleResult();
-        return result != null && BigInteger.ONE.equals(new BigInteger(result.toString()));
+    public static String formatSafeError(Throwable t) {
+        if (t == null) {
+            return "Unknown error";
+        }
+        String type = t.getClass().getSimpleName();
+        String msg = t.getMessage();
+        if (msg == null || msg.isBlank()) {
+            return type;
+        }
+        // Strip JSON/XML/HTML bodies and cap length so raw provider responses never persist.
+        String stripped = msg.replaceAll("[\\r\\n\\t]+", " ")
+                .replaceAll("\\{.*\\}", "[BODY_REDACTED]")
+                .replaceAll("<[^>]+>", " ")
+                .replaceAll("(?i)Bearer\\s+[A-Za-z0-9._-]+", "Bearer [REDACTED]")
+                .replaceAll("(?i)(authorization|api[_-]?key|token|secret|password)\\s*[:=]\\s*\\S+", "$1=[REDACTED]")
+                .replaceAll("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "[REDACTED_EMAIL]")
+                .replaceAll("\\+?\\d[\\d\\s-]{8,}\\d", "[REDACTED_PHONE]")
+                .replaceAll("\\s{2,}", " ")
+                .trim();
+        String combined = type + ": " + stripped;
+        return combined.length() <= 250 ? combined : combined.substring(0, 250);
     }
 
-    private void releaseLock(String name) {
-        try {
-            entityManager.createNativeQuery("SELECT RELEASE_LOCK(:name)")
-                    .setParameter("name", name)
-                    .getSingleResult();
+    /**
+     * Pins a single physical JDBC connection (auto-commit, no open transaction)
+     * for {@code GET_LOCK} -> work -> {@code RELEASE_LOCK} so MySQL session locks
+     * are always acquired and released on the exact same connection.
+     */
+    public boolean withNamedLock(String lockName, Runnable work) {
+        try (Connection conn = dataSource.getConnection()) {
+            boolean acquired = false;
+            try (PreparedStatement ps = conn.prepareStatement("SELECT GET_LOCK(?, 0)")) {
+                ps.setString(1, lockName);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        Object val = rs.getObject(1);
+                        acquired = val != null && ((Number) val).intValue() == 1;
+                    }
+                }
+            }
+            if (!acquired) {
+                return false;
+            }
+            try {
+                work.run();
+                return true;
+            } finally {
+                releaseLock(conn, lockName);
+            }
+        } catch (SQLException e) {
+            log.warn("Outbox lock acquisition failed for {}: {}", lockName, formatSafeError(e));
+            return false;
+        }
+    }
+
+    private void releaseLock(Connection conn, String lockName) {
+        try (PreparedStatement ps = conn.prepareStatement("SELECT RELEASE_LOCK(?)")) {
+            ps.setString(1, lockName);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    Object val = rs.getObject(1);
+                    if (val == null || ((Number) val).intValue() != 1) {
+                        log.warn("Outbox lock {} was not held at release (result={})", lockName, val);
+                    }
+                }
+            }
         } catch (Exception e) {
-            log.warn("Failed to release outbox lock {}: {}", name, e.getMessage());
+            log.warn("Failed to release outbox lock {}: {}", lockName, formatSafeError(e));
         }
     }
 }

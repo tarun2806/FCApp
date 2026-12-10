@@ -409,4 +409,106 @@ class OutboxRelayIntegrationTest {
                 "ORDER", "F2C-X"));
         assertThat(outboxRepository.count()).isZero();
     }
+
+    // ---------- 12: two-instance MySQL named lock exclusion ----------
+
+    @Test
+    void twoInstances_onlyOneRelayOwnsNamedLock() throws Exception {
+        String lockName = "f2c:test:lock-" + System.nanoTime();
+        CountDownLatch lockHeld = new CountDownLatch(1);
+        CountDownLatch releaseFirst = new CountDownLatch(1);
+        AtomicInteger runs = new AtomicInteger();
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        var first = pool.submit(() -> relay.withNamedLock(lockName, () -> {
+            runs.incrementAndGet();
+            lockHeld.countDown();
+            try {
+                releaseFirst.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }));
+
+        assertThat(lockHeld.await(5, TimeUnit.SECONDS)).isTrue();
+        boolean secondAcquired = relay.withNamedLock(lockName, runs::incrementAndGet);
+        assertThat(secondAcquired).isFalse();
+
+        releaseFirst.countDown();
+        assertThat(first.get(5, TimeUnit.SECONDS)).isTrue();
+        pool.shutdown();
+        assertThat(runs.get()).isEqualTo(1);
+    }
+
+    // ---------- 13: lock released even when consumer/work fails ----------
+
+    @Test
+    void namedLock_releasedAfterFailure_soNextRelayCanAcquire() {
+        String lockName = "f2c:test:fail-lock-" + System.nanoTime();
+        assertThatThrownBy(() -> relay.withNamedLock(lockName, () -> {
+            throw new IllegalStateException("simulated consumer failure");
+        })).isInstanceOf(IllegalStateException.class);
+
+        AtomicInteger nextRuns = new AtomicInteger();
+        boolean reacquired = relay.withNamedLock(lockName, nextRuns::incrementAndGet);
+        assertThat(reacquired).isTrue();
+        assertThat(nextRuns.get()).isEqualTo(1);
+    }
+
+    // ---------- 14: serialization failure rolls back business + outbox ----------
+
+    @Test
+    void serializationFailure_rollsBackBusinessTransaction() {
+        tools.jackson.databind.ObjectMapper broken = org.mockito.Mockito.mock(
+                tools.jackson.databind.ObjectMapper.class);
+        org.mockito.Mockito.when(broken.writeValueAsString(org.mockito.ArgumentMatchers.any()))
+                .thenThrow(new RuntimeException("json boom"));
+        DomainEvents failingEvents = new DomainEvents(
+                outboxRepository,
+                org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class),
+                broken,
+                "TestPingEvent");
+
+        long storesBefore = storeRepository.count();
+        assertThatThrownBy(() -> tx().executeWithoutResult(s -> {
+            Store st = Store.create("RB-" + System.nanoTime() % 100000, "Rollback Store", "Bengaluru");
+            st.setLatitude(BigDecimal.valueOf(12.91));
+            st.setLongitude(BigDecimal.valueOf(77.64));
+            st.setStatus(Store.Status.ACTIVE);
+            storeRepository.save(st);
+            failingEvents.emit(new TestPingEvent("fail"), "STORE", "rb");
+        })).isInstanceOf(IllegalStateException.class);
+
+        assertThat(storeRepository.count()).isEqualTo(storesBefore);
+        assertThat(outboxRepository.count()).isZero();
+    }
+
+    // ---------- 15: failure diagnostics sanitize PII, tokens & raw bodies ----------
+
+    @Test
+    void consumerFailure_sanitizesLastError() {
+        OutboxEvent event = OutboxEvent.pending(
+                java.util.UUID.randomUUID().toString(),
+                "TestPingEvent",
+                "PING",
+                "1",
+                "{\"label\":\"x\"}",
+                Instant.now());
+        event.markProcessing();
+        event.markFailed(
+                "HttpException: Bearer eyJhbGciOiJIUzI1NiJ9.secret {\"email\":\"user@example.com\",\"phone\":\"+919876543210\"}",
+                Instant.now().plusSeconds(30));
+
+        assertThat(event.getLastError()).doesNotContain("eyJhbGciOiJIUzI1NiJ9");
+        assertThat(event.getLastError()).doesNotContain("user@example.com");
+        assertThat(event.getLastError()).doesNotContain("9876543210");
+        assertThat(event.getLastError().length()).isLessThanOrEqualTo(500);
+
+        String relayFormatted = OutboxRelay.formatSafeError(
+                new RuntimeException("Provider 502: Bearer tok_123 {\"secret\":\"abc\"} user@test.com +919876543210"));
+        assertThat(relayFormatted).doesNotContain("tok_123");
+        assertThat(relayFormatted).doesNotContain("user@test.com");
+        assertThat(relayFormatted).doesNotContain("9876543210");
+        assertThat(relayFormatted).contains("RuntimeException");
+    }
 }

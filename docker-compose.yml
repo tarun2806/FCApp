@@ -11,6 +11,12 @@ services:
       MYSQL_PASSWORD: ${F2C_DB_PASSWORD:-f2c-dev-password}
     volumes:
       - f2c-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysql -uroot -e 'SELECT 1' >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
   redis:
     image: redis:7-alpine
     container_name: f2capp-redis-1

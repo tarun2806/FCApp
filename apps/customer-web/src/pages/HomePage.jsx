@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Clock, Leaf, Store } from 'lucide-react';
 
@@ -32,18 +32,28 @@ export default function HomePage() {
   const outlet = useStoreStatus(storeId);
   const outletBlocked = outletBlockedReason(outlet);
 
+  const reqIdRef = useRef(0);
+  const locationKey = location
+    ? `${location.addressId ?? ''}|${location.pincode ?? ''}|${location.latitude ?? ''}|${location.longitude ?? ''}|${location.storeId ?? ''}`
+    : 'none';
+
   // Resolve browsing outlet: saved location's store, else recommended discovery, else first active store.
   useEffect(() => {
     let cancelled = false;
+    const reqId = ++reqIdRef.current;
+    const stale = () => cancelled || reqId !== reqIdRef.current;
+    setState('loading');
+    setError(null);
     (async () => {
       try {
         let sid = null;
         let sname = null;
         let isDelivery = false;
         if (location) {
-          // Re-resolve against live discovery on every visit — a saved
-          // storeId is only a hint and may be stale (coverage/status changes).
+          // Re-resolve against live discovery on every visit or location change —
+          // a saved storeId is only a hint and may be stale (coverage/status changes).
           const { pick, res } = await resolveBrowseOutlet(location);
+          if (stale()) return;
           const patch = locationSyncPatch(location, res, pick);
           if (patch) setLocation({ ...location, ...patch });
           if (pick) {
@@ -53,6 +63,8 @@ export default function HomePage() {
           } else if (res != null) {
             // Discovery ran and nothing serves this location — honest empty
             // state instead of silently browsing an unrelated outlet.
+            setStoreId(null); setStoreName(null); setDeliveryOutlet(false);
+            setProducts([]); setRails([]);
             setState('empty');
             return;
           }
@@ -63,18 +75,24 @@ export default function HomePage() {
           // No location at all: browse the first ACTIVE outlet's catalogue.
           // Display-only — does NOT set the delivery location.
           const pick = await firstActiveStore();
+          if (stale()) return;
           sid = pick?.storeId || null;
           sname = pick?.name || null;
         }
-        if (cancelled) return;
-        if (!sid) { setState('empty'); return; }
+        if (stale()) return;
+        if (!sid) {
+          setStoreId(null); setStoreName(null); setDeliveryOutlet(false);
+          setProducts([]); setRails([]);
+          setState('empty');
+          return;
+        }
         setStoreId(sid); setStoreName(sname); setDeliveryOutlet(isDelivery);
         rememberBrowseOutlet(sid);
         const [cats, prods] = await Promise.all([
           api('/categories', { auth: false }).catch(() => ({ content: [] })),
           api(`/stores/${sid}/products`, { auth: false, params: { size: 20, sort: 'name' } }),
         ]);
-        if (cancelled) return;
+        if (stale()) return;
         // GET /categories returns a bare array (category tree), not a page.
         const catList = Array.isArray(cats) ? cats : (cats.content || []);
         const list = prods.content || [];
@@ -88,13 +106,13 @@ export default function HomePage() {
             return { ...c, items: r.content || [] };
           } catch { return { ...c, items: [] }; }
         }));
-        if (!cancelled) setRails(railData.filter((r) => r.items.length > 0));
+        if (!stale()) setRails(railData.filter((r) => r.items.length > 0));
       } catch (e) {
-        if (!cancelled) { setError(e); setState('error'); }
+        if (!stale()) { setError(e); setState('error'); }
       }
     })();
     return () => { cancelled = true; };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [locationKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleAdd = async (variant) => {
     if (outletBlocked) { toast.error(outletBlocked); return; }

@@ -1,6 +1,7 @@
 package com.farmers2customers.common.event;
 
 import java.time.Instant;
+import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.UUID;
 
@@ -36,9 +37,29 @@ public class DomainEvents {
         this.outboxRepository = outboxRepository;
         this.eventPublisher = eventPublisher;
         this.objectMapper = objectMapper;
-        this.outboxTypes = outboxTypes == null || outboxTypes.isBlank()
-                ? Set.of()
-                : Set.of(outboxTypes.split(","));
+        this.outboxTypes = parseOutboxTypes(outboxTypes);
+    }
+
+    static Set<String> parseOutboxTypes(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return Set.of();
+        }
+        Set<String> parsed = new LinkedHashSet<>();
+        for (String part : raw.split(",", -1)) {
+            String trimmed = part.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            if (!parsed.add(trimmed)) {
+                throw new IllegalArgumentException(
+                        "Duplicate outbox event type in f2c.events.outbox.types: " + trimmed);
+            }
+        }
+        return Set.copyOf(parsed);
+    }
+
+    public Set<String> getOutboxTypes() {
+        return outboxTypes;
     }
 
     /**
@@ -54,15 +75,16 @@ public class DomainEvents {
             eventPublisher.publishEvent(event);
             return;
         }
+        String payload;
         try {
-            String payload = objectMapper.writeValueAsString(event);
-            outboxRepository.save(OutboxEvent.pending(
-                    UUID.randomUUID().toString(), type, aggregateType, aggregateId,
-                    payload, Instant.now()));
+            payload = objectMapper.writeValueAsString(event);
         } catch (Exception e) {
-            // Serialization failure must not silently drop a committed event —
-            // fall back to the in-memory path rather than lose it entirely.
-            eventPublisher.publishEvent(event);
+            // Outbox-configured events must never silently fall back to non-durable
+            // in-memory publishing; failing here rolls back the business transaction.
+            throw new IllegalStateException("Failed to serialize outbox event " + type, e);
         }
+        outboxRepository.save(OutboxEvent.pending(
+                UUID.randomUUID().toString(), type, aggregateType, aggregateId,
+                payload, Instant.now()));
     }
 }

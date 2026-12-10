@@ -144,7 +144,11 @@ export function ProductCard({ product, onAdd, adding }) {
           <CategoryFallbackIllustration product={product} className="h-full w-full" />
         )}
         {discount && <span className="absolute left-2 top-2 rounded-full bg-accent px-2 py-0.5 font-tabular text-[11px] font-bold text-white shadow-xs">{discount}% off</span>}
-        {out && <span className="absolute bottom-2 left-2 rounded-full bg-stone-900/80 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-xs">Out of stock</span>}
+        {out && (
+          <span className="absolute bottom-2 left-2">
+            <AvailabilityBadge status={status} availableQty={first?.availableQty} />
+          </span>
+        )}
         <motion.button
           type="button"
           onClick={toggleWish}

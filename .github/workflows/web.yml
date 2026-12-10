@@ -64,13 +64,24 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Start MySQL + Redis
         run: docker compose up -d mysql redis
-      - name: Wait for MySQL
+        env:
+          F2C_DB_NAME: f2c
+          F2C_DB_ROOT_PASSWORD: f2c-root-password
+          F2C_DB_USERNAME: f2c
+          F2C_DB_PASSWORD: f2c-dev-password
+      - name: Wait for MySQL (authenticated SQL)
         run: |
           for i in $(seq 1 60); do
-            docker exec f2c-mysql-3308 mysqladmin ping -uroot -p"${F2C_DB_ROOT_PASSWORD:-f2c-root-password}" --silent && exit 0
+            if docker exec -e MYSQL_PWD="$F2C_DB_ROOT_PASSWORD" f2c-mysql-3308 \
+              mysql -uroot -e "SELECT 1" >/dev/null 2>&1; then
+              echo "MySQL authenticated SQL ready (attempt $i)"
+              exit 0
+            fi
             sleep 2
           done
-          echo "MySQL did not become ready" >&2
+          echo "MySQL did not become ready for authenticated SQL within timeout" >&2
+          docker compose ps >&2 || true
+          docker logs --tail 40 f2c-mysql-3308 >&2 || true
           exit 1
         env:
           F2C_DB_ROOT_PASSWORD: f2c-root-password
@@ -80,5 +91,15 @@ jobs:
           F2C_DB_ROOT_PASSWORD: f2c-root-password
           F2C_DB_USERNAME: f2c
           F2C_DB_PASSWORD: f2c-dev-password
+      - name: Verify disposable schema cleaned up
+        if: always()
+        run: |
+          if docker exec -e MYSQL_PWD="$F2C_DB_ROOT_PASSWORD" f2c-mysql-3308 \
+            mysql -uroot -Nse "SHOW SCHEMAS LIKE 'f2c_e2e'" 2>/dev/null | grep -q '^f2c_e2e$'; then
+            echo "WARNING: disposable schema f2c_e2e still present after e2e.sh" >&2
+            exit 1
+          fi
+        env:
+          F2C_DB_ROOT_PASSWORD: f2c-root-password
       - if: always()
         run: docker compose down -v

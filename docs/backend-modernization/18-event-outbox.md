@@ -42,10 +42,15 @@ Key properties:
 - **No TX during external calls**: claim commits before `consume()` runs;
   each finalize is its own short TX. `DeliveryDispatchService
   .handleOrderStatusChanged` keeps its `REQUIRES_NEW` boundary.
-- **Multi-instance safe**: scheduled entry holds MySQL `GET_LOCK`
-  (`f2c:job:event-outbox-relay`, same convention as `SchedulerJobs`); the claim
-  query's `SKIP LOCKED` makes concurrent `processBatch()` calls disjoint even
-  without the named lock.
+- **Multi-instance safe**: scheduled entry pins a single physical JDBC
+  connection (`autoCommit=true`, no open transaction) for `GET_LOCK` → relay →
+  `RELEASE_LOCK` (`f2c:job:event-outbox-relay`); the claim query's `SKIP LOCKED`
+  makes concurrent `processBatch()` calls disjoint even without the named lock.
+- **No silent fallback on serialization failure**: if an outbox-enabled event
+  fails JSON serialization, `DomainEvents.emit` throws `IllegalStateException`
+  so the business transaction rolls back rather than dropping durability.
+- **Normalized event-type config**: `f2c.events.outbox.types` trims whitespace,
+  ignores empty tokens, and rejects duplicates at startup.
 - **Ordering**: claims are `ORDER BY id` and delivery is sequential per relay
   cycle → per-aggregate order preserved for events emitted in order.
 - **No double-handling during migration**: the flag is evaluated once, at
@@ -189,6 +194,7 @@ unaffected with the outbox flag empty.
   transitions emit two rows delivered in order — dispatch only acts on
   PACKED/READY_FOR_DISPATCH so intermediate states are no-ops.
 - Ops: monitor `event_outbox` — `SELECT status, COUNT(*) ... GROUP BY status`;
-  alert on DEAD > 0 or FAILED growing; `last_error` has class+message only.
+  alert on DEAD > 0 or FAILED growing; `last_error` is sanitized (tokens,
+  credentials, emails, phones, and JSON/HTML bodies redacted; ≤500 chars).
 - Purge keeps table bounded; do not delete FAILED/DEAD manually without
   checking `last_error`.

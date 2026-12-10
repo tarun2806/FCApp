@@ -89,5 +89,5 @@ Shell: `components/Layout.jsx` (sidebar/topbar/outlet selector/mobile drawer), `
 | Notifications | `Notifications` | `screens/NotificationsScreen.js` | |
 | Support | `Support` | `screens/SupportScreen.js` | tickets |
 | Login | `Login` | `screens/LoginScreen.js` | OTP, best-in-class keyboard/safe-area |
-| Notification prefs | **NOT REGISTERED** | `screens/NotificationPrefsScreen.js` | orphan |
-| Suggest product | **NOT REGISTERED** | `screens/SuggestScreen.js` | orphan |
+| Notification prefs | `NotificationPrefs` | `screens/NotificationPrefsScreen.js` | `RootNavigator.js` |
+| Suggest product | `Suggest` | `screens/SuggestScreen.js` | `RootNavigator.js` |

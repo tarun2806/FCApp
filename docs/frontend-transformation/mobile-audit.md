@@ -62,8 +62,8 @@ Mapping to routes in `src/navigation/RootNavigator.js`. 19 screen files enumerat
 | Support | `Support` | `src/screens/SupportScreen.js` | Good | Ticket list + create form. Uses raw `TextInput` instead of `Input` for subject/description (`:65-66`). | Use shared `Input`/`Field` sizes. |
 | Login | `Login` (ProfileStack + root modal) | `src/screens/LoginScreen.js` | **Strong** | OTP flow with autofocus, backspace nav, resend timer, error state. Only screen using `SafeAreaView` + `KeyboardAvoidingView`. | Reuse its safe-area/keyboard patterns app-wide. |
 | Location | `Location` (HomeStack + root) | `src/screens/LocationScreen.js` | **Needs work** | Public-Nominatim map + parity gaps (§4); guest manual submit ignores line1/area; hardcoded `city:'Bengaluru'`, no `state`. | See §4/§8. |
-| Notification Prefs | **NOROUTE (orphan)** | `src/screens/NotificationPrefsScreen.js` | Good (unreachable) | File exists but is never imported/registered anywhere (`grep SuggestScreen|NotificationPrefsScreen` → only its own definition). Users cannot manage notification prefs. | Register in `ProfileStack` and link from Profile. |
-| Suggest Product | **NOROUTE (orphan)** | `src/screens/SuggestScreen.js` | Good (unreachable) | Never imported/registered. Feature unreachable. | Register a route (e.g. ProfileStack) or remove. |
+| Notification Prefs | `NotificationPrefs` (`ProfileStack`) | `src/screens/NotificationPrefsScreen.js` | Good | Registered in `RootNavigator.js` (`NotificationPrefs`). | — |
+| Suggest Product | `Suggest` (`ProfileStack`) | `src/screens/SuggestScreen.js` | Good | Registered in `RootNavigator.js` (`Suggest`). | — |
 
 ---
 
@@ -166,7 +166,7 @@ Net: mobile is **not at parity** with web for location — it uses an unpolicied
 2. **Mobile uses public Nominatim directly, bypassing the backend geocoder** — `MapPicker.js:9,11-16,63-66`. Violates the documented policy (`customer-web/src/lib/geocode.js:9-11`) and the backend `/geo/search`+`/geo/reverse` provider/quota abstraction (`backend/.../geo/controller/GeoController.java`). Download/quota/policy risk. *(High)*
 3. **Hardcoded Bengaluru map fallback** — `MapPicker.js:8,118`. Non-Bengaluru users open a mis-centered map; no env seam. *(High)*
 4. **Manual address never geocoded on mobile (parity gap)** — `LocationScreen.js:65-76`; guests drop `line1`/`area` and send `pincode` only (`:75`). Web geocodes via `geocodeAddress` (`LocationPage.jsx:208`). *(High)*
-5. **Two unreachable screens** — `NotificationPrefsScreen.js` and `SuggestScreen.js` are defined but never imported/registered in `RootNavigator.js`. Notification preferences (a compliance-relevant control) cannot be reached. *(High)*
+5. ~~**Two unreachable screens**~~ *(Resolved: `NotificationPrefsScreen.js` and `SuggestScreen.js` are registered in `RootNavigator.js` as `NotificationPrefs` and `Suggest`.)*
 6. **Reduced address schema on mobile** — `LocationScreen.js:21` lacks `state`/`line2`/`landmark`; `AddressesScreen.js:10` lacks `line2`/`landmark`. Inconsistent with web (`AddressesPage.jsx:13`) and creates `state`-less saved addresses. *(Medium)*
 7. **Keyboard occlusion in forms** — no `KeyboardAvoidingView` in `CheckoutScreen.js:273`/`SuggestScreen.js:41`/`NotificationPrefsScreen.js`; only `LoginScreen.js:79` handles it. *(Medium)*
 8. **Safe-area / tab-bar gap** — no `useSafeAreaInsets` anywhere; fixed `tabBarStyle.height:60` (`RootNavigator.js:120`) and top-anchored `ConnectivityBanner` overlay at `RootNavigator.js:211` can overlap the status bar/notch/home indicator. *(Medium)*

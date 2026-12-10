@@ -28,6 +28,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private static final String AUTH_PREFIX = "/api/v1/auth/";
     private static final String CART_PREFIX = "/api/v1/cart";
     private static final String GEO_PREFIX = "/api/v1/geo/";
+    private static final String STORE_DISCOVERY_PATH = "/api/v1/store-discovery";
 
     private final SecurityProperties properties;
     private final ObjectMapper objectMapper;
@@ -54,6 +55,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (uri.startsWith(GEO_PREFIX)) {
             return false;
         }
+        if (uri.equals(STORE_DISCOVERY_PATH)) {
+            return false;
+        }
         // Guest carts are unauthenticated (X-Guest-Token capability) — throttle
         // them per IP. Authenticated cart calls carry a Bearer token and are
         // already behind auth; they skip this bucket.
@@ -69,6 +73,16 @@ public class RateLimitFilter extends OncePerRequestFilter {
             // minute stays well under this; scripted abuse does not.
             Limit geoLimit = new Limit("geo-search", 300, 60);
             if (!allow(request, response, geoLimit)) {
+                return;
+            }
+            chain.doFilter(request, response);
+            return;
+        }
+        if (uri.equals(STORE_DISCOVERY_PATH)) {
+            // Public store-discovery (anonymous + authenticated): generous per-IP
+            // cap preserves normal location picking while preventing scraping.
+            Limit discoveryLimit = new Limit("store-discovery", 60, 60);
+            if (!allow(request, response, discoveryLimit)) {
                 return;
             }
             chain.doFilter(request, response);

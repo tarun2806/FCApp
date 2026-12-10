@@ -131,7 +131,13 @@ public class OutboxEvent {
 
     private static String truncate(String s) {
         if (s == null) return null;
-        return s.length() <= 500 ? s : s.substring(0, 500);
+        String clean = s.replaceAll("[\\r\\n\\t]+", " ")
+                .replaceAll("(?i)Bearer\\s+[A-Za-z0-9._-]+", "Bearer [REDACTED]")
+                .replaceAll("(?i)(authorization|api[_-]?key|token|secret|password)\\s*[:=]\\s*\\S+", "$1=[REDACTED]")
+                .replaceAll("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "[REDACTED_EMAIL]")
+                .replaceAll("\\+?\\d[\\d\\s-]{8,}\\d", "[REDACTED_PHONE]")
+                .trim();
+        return clean.length() <= 500 ? clean : clean.substring(0, 500);
     }
 
     public Long getId() { return id; }

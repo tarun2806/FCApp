@@ -33,7 +33,7 @@ Deep per-app forensic audits (file-level evidence) already exist in this directo
 - **Crash**: `HomeScreen.js` renders `<ProductImage>` without importing it.
 - **Policy violation**: `MapPicker.js` calls public Nominatim directly, bypassing backend `/geo/search|reverse` provider abstraction; hardcoded Bengaluru fallback; device `reverseGeocodeAsync`.
 - Manual address never geocoded; reduced schema (no `state`/`line2`/`landmark`).
-- Two orphan screens never registered: `NotificationPrefsScreen`, `SuggestScreen`.
+- `NotificationPrefsScreen` and `SuggestScreen` are registered in `RootNavigator.js` (`NotificationPrefs`, `Suggest`).
 - Only `LoginScreen` has SafeAreaView + KeyboardAvoidingView; tab bar ignores safe-area insets.
 - `expo-image` installed but unused; RN `Image` everywhere; no a11y labels; emoji icons.
 - No `android.package`/iOS bundle id in `app.json` — not release-configured.
