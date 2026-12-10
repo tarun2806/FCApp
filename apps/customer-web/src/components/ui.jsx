@@ -135,15 +135,16 @@ export function ProductCard({ product, onAdd, adding }) {
   const notifyMe = () => toast.info(`We'll let you know when ${product.name} is back in stock.`);
 
   return (
-    <div className={`group flex flex-col overflow-hidden rounded-xl border border-black/[0.06] bg-white shadow-xs transition-shadow duration-200 hover:shadow-md ${out ? 'opacity-65' : ''}`}>
-      <Link to={`/p/${product.slug}?storeId=${product.storeId ?? ''}`} className="relative block aspect-square overflow-hidden bg-gradient-to-br from-brand-soft/70 via-[#f3efe6] to-brand-soft/50">
+    <div className={`group flex h-full flex-col overflow-hidden rounded-xl border border-stone-200/80 bg-white shadow-xs transition-all duration-200 hover:border-brand/30 hover:shadow-md ${out ? 'opacity-75' : ''}`}>
+      <Link to={`/p/${product.slug}?storeId=${product.storeId ?? ''}`} className="relative block aspect-[4/3] overflow-hidden bg-stone-50">
         {product.imageUrl && !imgFailed ? (
-          <img src={assetUrl(product.imageUrl)} alt={product.name} className="h-full w-full object-cover" loading="lazy" decoding="async"
+          <img src={assetUrl(product.imageUrl)} alt={product.name} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" loading="lazy" decoding="async"
             onError={() => setImgFailed(true)} />
         ) : (
           <CategoryFallbackIllustration product={product} className="h-full w-full" />
         )}
-        {discount && <span className="absolute left-2 top-2 rounded-full bg-accent px-2 py-0.5 font-tabular text-[11px] font-bold text-white">{discount}% off</span>}
+        {discount && <span className="absolute left-2 top-2 rounded-full bg-accent px-2 py-0.5 font-tabular text-[11px] font-bold text-white shadow-xs">{discount}% off</span>}
+        {out && <span className="absolute bottom-2 left-2 rounded-full bg-stone-900/80 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-xs">Out of stock</span>}
         <motion.button
           type="button"
           onClick={toggleWish}
@@ -161,7 +162,7 @@ export function ProductCard({ product, onAdd, adding }) {
         <Link to={`/p/${product.slug}?storeId=${product.storeId ?? ''}`} className="line-clamp-2 font-display text-sm font-semibold leading-snug text-ink hover:text-brand">
           {product.name}
         </Link>
-        {product.nameKn && <p className="text-xs text-muted" lang="kn">{product.nameKn}</p>}
+        {product.nameKn && <p className="line-clamp-1 text-xs text-muted" lang="kn">{product.nameKn}</p>}
         <p className="text-xs text-muted">{unitLabel}</p>
         {showVariants && (
           <div className="mt-0.5 flex gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Pack sizes">
@@ -242,9 +243,6 @@ export function ProductCard({ product, onAdd, adding }) {
             </AnimatePresence>
           </motion.div>
         </div>
-        {showVariants && status !== 'IN_STOCK' && status !== 'LOW_STOCK' && (
-          <AvailabilityBadge status={status} availableQty={first?.availableQty} />
-        )}
       </div>
     </div>
   );
@@ -255,7 +253,7 @@ export function ProductGrid({ products, onAdd, addingId }) {
   return (
     <Stagger className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
       {products.map((p) => (
-        <StaggerItem key={p.productId}>
+        <StaggerItem key={p.productId} className="h-full">
           <ProductCard product={{ ...p, storeId: p.storeId }} onAdd={onAdd} adding={addingId === p.variants?.[0]?.variantId} />
         </StaggerItem>
       ))}

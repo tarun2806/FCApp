@@ -48,13 +48,18 @@ print('products indexed:', len(products), flush=True)
 
 state = json.load(open(STATE)) if os.path.exists(STATE) else {}
 for p in products:
-    if p.get('primaryImageUrl') or p.get('images'):
+    if p.get('imageUrl') or p.get('primaryImageUrl') or p.get('images'):
         state[p.get('sku') or str(p.get('id'))] = 'ok'
 
 # Indian-market produce names -> terms Wikimedia Commons actually indexes.
 # Each entry maps a lowercased catalogue name to ordered fallback queries;
 # the catalogue name itself is always tried first.
 ALIASES = {
+    'amla': ['indian gooseberry', 'phyllanthus emblica', 'amla fruit'],
+    'amaranthus leaves': ['amaranth greens', 'red amaranth', 'amaranthus tricolor'],
+    'amaranthus leaves / dantu': ['amaranth greens', 'red amaranth', 'amaranthus tricolor'],
+    'banana stem': ['banana pseudostem', 'vazhaithandu', 'banana stem food'],
+    'bay leaf': ['laurus nobilis', 'bay laurel', 'tej patta'],
     'drumstick': ['moringa oleifera', 'drumstick tree', 'moringa'],
     'drumstick leaves': ['moringa leaves', 'moringa oleifera leaves'],
     'moringa pods': ['moringa pods', 'drumstick', 'moringa oleifera'],
@@ -658,13 +663,13 @@ def query_candidates(name_en):
     for b in bases:
         if b is None:
             continue
-        add(b)
         low = b.lower()
+        for alias in ALIASES.get(low, []):
+            add(alias)
+        add(b)
         for suf in PART_SUFFIXES:
             if low.endswith(suf):
                 add(b[:len(b) - len(suf)])
-        for alias in ALIASES.get(low, []):
-            add(alias)
         toks = low.split()
         if len(toks) > 1 and toks[-1] in PRODUCE_WORDS:
             add(toks[-1])
@@ -677,6 +682,7 @@ def query_candidates(name_en):
 
 
 FOOD_WORDS = ('fruit', 'vegetable', 'food', 'produce', 'plant', 'leaf', 'leaves')
+BAD_TITLE_WORDS = ('cricket', 'cricketer', 'hashim', 'player', 'jersey', 'butterfly', 'moth', 'herbarium', 'specimen', 'cartoon', 'clipart', 'logo', 'diagram')
 
 
 def commons_image_url(query):
@@ -693,6 +699,8 @@ def commons_image_url(query):
         ii = (pg.get('imageinfo') or [{}])[0]
         if ii.get('mime') in ('image/jpeg', 'image/png') and ii.get('thumburl'):
             title = pg.get('title', '').lower()
+            if any(b in title for b in BAD_TITLE_WORDS):
+                continue
             tokens = [t for t in re.findall(r'[a-z]+', query.lower()) if len(t) > 2]
             score = (2 if query.lower() in title else 0) \
                     + sum(1 for t in tokens if t in title) \

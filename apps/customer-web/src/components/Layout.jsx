@@ -84,7 +84,7 @@ export function Header() {
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M12 21s-7-5.5-7-11a7 7 0 1 1 14 0c0 5.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
           </span>
           <span className="min-w-0">
-            <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-muted">
+            <span className="flex items-center gap-1 whitespace-nowrap text-[10px] font-semibold uppercase tracking-wide text-muted">
               <span>Delivering to</span>
               {outletName && (
                 <span className="truncate font-semibold normal-case tracking-normal text-brand-dark">· {outletName}</span>
@@ -231,7 +231,7 @@ export function Footer() {
   const brand = useBrand();
   return (
     <footer className="mt-16 border-t border-line bg-white">
-      <div className="mx-auto grid max-w-[1280px] gap-8 px-4 py-10 sm:grid-cols-3">
+      <div className="mx-auto grid max-w-[1280px] gap-8 px-4 py-10 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr_1fr]">
         <div>
           <div className="flex items-center gap-2">
             <BrandMark className="h-7 w-7" />
