@@ -7,7 +7,7 @@ import { useAuth } from '../lib/auth';
 import { COLORS } from '../lib/format';
 import { Badge, Card, EmptyState, ErrorState, Field, H1, Input, ListSkeleton, Muted, PrimaryButton } from '../components/ui';
 
-const EMPTY = { label: 'Home', contactName: '', contactPhone: '', line1: '', area: '', city: 'Bengaluru', state: 'Karnataka', pincode: '' };
+const EMPTY = { label: 'Home', contactName: '', contactPhone: '', line1: '', line2: '', landmark: '', area: '', city: 'Bengaluru', state: 'Karnataka', pincode: '' };
 
 export default function AddressesScreen() {
   const navigation = useNavigation();
@@ -32,7 +32,7 @@ export default function AddressesScreen() {
   }
 
   const openNew = () => { setForm({ ...EMPTY, contactName: user?.fullName || '', contactPhone: user?.phone || '' }); setEditing('new'); setShowForm(true); };
-  const openEdit = (a) => { setEditing(a); setForm({ label: a.label || 'Home', contactName: a.contactName || '', contactPhone: a.contactPhone || '', line1: a.line1 || '', area: a.area || '', city: a.city || '', state: a.state || '', pincode: a.pincode || '' }); setShowForm(true); };
+  const openEdit = (a) => { setEditing(a); setForm({ label: a.label || 'Home', contactName: a.contactName || '', contactPhone: a.contactPhone || '', line1: a.line1 || '', line2: a.line2 || '', landmark: a.landmark || '', area: a.area || '', city: a.city || '', state: a.state || '', pincode: a.pincode || '' }); setShowForm(true); };
 
   const save = async () => {
     setBusy(true);
@@ -77,7 +77,9 @@ export default function AddressesScreen() {
               <Field label="Contact name"><Input value={form.contactName} onChangeText={(v) => setForm({ ...form, contactName: v })} /></Field>
               <Field label="Contact phone"><Input keyboardType="phone-pad" maxLength={10} value={String(form.contactPhone)} onChangeText={(v) => setForm({ ...form, contactPhone: v.replace(/\D/g, '').slice(0, 10) })} /></Field>
               <Field label="Address line"><Input value={form.line1} onChangeText={(v) => setForm({ ...form, line1: v })} placeholder="House no, street" /></Field>
+              <Field label="Address line 2 (optional)"><Input value={form.line2} onChangeText={(v) => setForm({ ...form, line2: v })} placeholder="Apartment, block" /></Field>
               <Field label="Area / locality"><Input value={form.area} onChangeText={(v) => setForm({ ...form, area: v })} /></Field>
+              <Field label="Landmark (optional)"><Input value={form.landmark} onChangeText={(v) => setForm({ ...form, landmark: v })} /></Field>
               <Field label="Pincode"><Input keyboardType="number-pad" maxLength={6} value={String(form.pincode)} onChangeText={(v) => setForm({ ...form, pincode: v.replace(/\D/g, '') })} /></Field>
               <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
                 <View style={{ flex: 1 }}><PrimaryButton title={busy ? 'Saving…' : 'Save'} onPress={save} loading={busy} disabled={!form.line1 || !form.pincode} /></View>

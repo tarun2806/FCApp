@@ -1,48 +1,50 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 import * as Location from 'expo-location';
 
+import { api } from '../lib/api';
 import { COLORS } from '../lib/format';
 
-const BENGALURU = { latitude: 12.9716, longitude: 77.5946, latitudeDelta: 0.08, longitudeDelta: 0.08 };
-const NOMINATIM = 'https://nominatim.openstreetmap.org';
-
-async function searchNominatim(q) {
-  const url = `${NOMINATIM}/search?format=jsonv2&countrycodes=in&limit=5&addressdetails=1&q=${encodeURIComponent(q)}`;
-  const res = await fetch(url, { headers: { Accept: 'application/json' } });
-  if (!res.ok) return [];
-  return res.json();
-}
+/**
+ * Interactive delivery-location picker.
+ *
+ * All geocoding routes through the backend proxy (`GET /geo/search`,
+ * `GET /geo/reverse`) so the provider key, quota and rate limits stay
+ * server-side and the vendor stays swappable (f2c.geo.provider). Public
+ * Nominatim is deliberately NOT used — its policy forbids autocomplete-style
+ * traffic. On provider outage the search shows a distinct "unavailable" state
+ * and the customer can still confirm a manually placed pin.
+ */
 
 function resultLabel(r) {
-  const a = r.address || {};
-  return [a.road || a.suburb, a.city || a.town || a.village || a.county, a.state, a.postcode]
-    .filter(Boolean).join(', ') || r.display_name;
+  if (r.label) return r.label;
+  return [r.locality, r.city, r.state, r.pincode].filter(Boolean).join(', ');
 }
 
-/**
- * Interactive delivery-location picker: tap/drag the pin or search an
- * address; onConfirm returns { latitude, longitude, address } for
- * /store-discovery. Same rules as the web MapPicker — provider-agnostic
- * seam for a future Google Maps swap.
- */
-export default function MapPicker({ onConfirm, busy = false }) {
+export default function MapPicker({ onConfirm, busy = false, initialRegion }) {
   const mapRef = useRef(null);
-  const [point, setPoint] = useState(null); // {latitude, longitude}
+  const [point, setPoint] = useState(null);
   const [address, setAddress] = useState('');
   const [geocoding, setGeocoding] = useState(false);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState('');
 
   const reverseAndSet = async (latitude, longitude) => {
     setGeocoding(true);
     try {
-      const [r] = await Location.reverseGeocodeAsync({ latitude, longitude });
-      setAddress(r ? [r.name || r.street, r.city || r.subregion || r.district, r.region, r.postalCode]
-        .filter(Boolean).join(', ') || `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`
-        : `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`);
+      const r = await api('/geo/reverse', { params: { lat: latitude, lng: longitude }, auth: false, noCache: true });
+      if (r && (r.label || r.locality)) {
+        setAddress(resultLabel(r) || `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`);
+      } else {
+        const [fallback] = await Location.reverseGeocodeAsync({ latitude, longitude }).catch(() => []);
+        setAddress(fallback
+          ? [fallback.name || fallback.street, fallback.city || fallback.subregion || fallback.district, fallback.region, fallback.postalCode]
+              .filter(Boolean).join(', ') || `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`
+          : `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`);
+      }
     } catch {
       setAddress(`${latitude.toFixed(5)}, ${longitude.toFixed(5)}`);
     } finally {
@@ -51,31 +53,41 @@ export default function MapPicker({ onConfirm, busy = false }) {
   };
 
   const setPointAndGeocode = (latitude, longitude) => {
-    const p = { latitude, longitude };
-    setPoint(p);
+    setPoint({ latitude, longitude });
     reverseAndSet(latitude, longitude);
   };
 
-  // debounced search
   useEffect(() => {
     const q = query.trim();
-    if (q.length < 3) { setResults([]); return undefined; }
+    if (q.length < 3) { setResults([]); setSearchError(''); return undefined; }
     const t = setTimeout(async () => {
       setSearching(true);
-      try { setResults(await searchNominatim(q)); }
-      catch { setResults([]); }
-      finally { setSearching(false); }
+      setSearchError('');
+      try {
+        const res = await api('/geo/search', { params: { q, limit: 5 }, auth: false, noCache: true });
+        setResults(Array.isArray(res?.results) ? res.results : []);
+      } catch (e) {
+        setResults([]);
+        setSearchError(e?.status === 429
+          ? 'Address search is busy — try again in a moment'
+          : e?.status === 503
+            ? 'Address search is temporarily unavailable'
+            : 'Could not search — try the map instead');
+      } finally {
+        setSearching(false);
+      }
     }, 450);
     return () => clearTimeout(t);
   }, [query]);
 
   const pickResult = (r) => {
-    const latitude = parseFloat(r.lat), longitude = parseFloat(r.lon);
+    const latitude = Number(r.latitude);
+    const longitude = Number(r.longitude);
     setPointAndGeocode(latitude, longitude);
-    setQuery(''); setResults([]);
-    mapRef.current?.animateToRegion({
-      latitude, longitude, latitudeDelta: 0.01, longitudeDelta: 0.01,
-    }, 400);
+    setQuery('');
+    setResults([]);
+    setSearchError('');
+    mapRef.current?.animateToRegion({ latitude, longitude, latitudeDelta: 0.01, longitudeDelta: 0.01 }, 400);
   };
 
   const useDeviceLocation = async () => {
@@ -85,11 +97,11 @@ export default function MapPicker({ onConfirm, busy = false }) {
       const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
       const { latitude, longitude } = pos.coords;
       setPointAndGeocode(latitude, longitude);
-      mapRef.current?.animateToRegion({
-        latitude, longitude, latitudeDelta: 0.02, longitudeDelta: 0.02,
-      }, 400);
+      mapRef.current?.animateToRegion({ latitude, longitude, latitudeDelta: 0.02, longitudeDelta: 0.02 }, 400);
     } catch { /* user can still tap the map */ }
   };
+
+  const startingRegion = initialRegion || (point ? { ...point, latitudeDelta: 0.01, longitudeDelta: 0.01 } : null);
 
   return (
     <View style={{ gap: 8 }}>
@@ -101,21 +113,22 @@ export default function MapPicker({ onConfirm, busy = false }) {
         onChangeText={setQuery}
         autoCorrect={false}
       />
+      {searching && <Text style={styles.hint}>Searching…</Text>}
+      {!!searchError && !searching && <Text style={styles.warn}>{searchError}</Text>}
       {results.length > 0 && (
         <View style={styles.results}>
           {results.map((r) => (
-            <Pressable key={r.place_id} onPress={() => pickResult(r)} style={styles.resultRow}>
+            <Pressable key={r.id || `${r.latitude},${r.longitude}`} onPress={() => pickResult(r)} style={styles.resultRow}>
               <Text style={styles.resultText}>{resultLabel(r)}</Text>
             </Pressable>
           ))}
         </View>
       )}
-      {searching && <Text style={styles.hint}>Searching…</Text>}
 
       <MapView
         ref={mapRef}
         style={styles.map}
-        initialRegion={point || BENGALURU}
+        initialRegion={startingRegion}
         onPress={(e) => setPointAndGeocode(e.nativeEvent.coordinate.latitude, e.nativeEvent.coordinate.longitude)}
       >
         {point && (
@@ -165,6 +178,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   link: { color: COLORS.brand, fontWeight: '600', fontSize: 13 },
   hint: { color: COLORS.muted, fontSize: 11, flexShrink: 1, textAlign: 'right' },
+  warn: { color: COLORS.warning, fontSize: 12 },
   addressBox: { backgroundColor: COLORS.canvas, borderRadius: 10, padding: 10 },
   addressLabel: { fontWeight: '700', color: COLORS.ink, fontSize: 13 },
   addressText: { color: COLORS.ink, fontSize: 13, marginTop: 2 },

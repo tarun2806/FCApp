@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useToast } from '../lib/toast.jsx';
-import { Badge, Card, EmptyState, ErrorState, PageHeader, Skeleton, statusTone, inputCls } from '../components/ui.jsx';
+import { Badge, Card, EmptyState, ErrorState, Modal, PageHeader, Skeleton, statusTone, inputCls } from '../components/ui.jsx';
 import { isAllOutlet } from '../lib/roles.js';
 
 export default function DeliveryPage() {
@@ -70,10 +70,9 @@ export default function DeliveryPage() {
         </Card>
       )}
 
-      {editing && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4" onClick={() => setEditing(null)}>
-          <div className="w-full max-w-sm rounded-md bg-white p-5 shadow-pop" onClick={(e) => e.stopPropagation()}>
-            <h2 className="mb-3 text-base font-semibold">{editing.name}</h2>
+      <Modal open={!!editing} onClose={() => setEditing(null)} title={editing ? `Edit ${editing.name}` : ''}>
+        {editing && (
+          <>
             <label className="mb-3 flex items-center gap-2 text-sm">
               <input type="checkbox" checked={!!form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} />
               Enabled
@@ -86,9 +85,9 @@ export default function DeliveryPage() {
               <button className="btn-secondary" onClick={() => setEditing(null)}>Cancel</button>
               <button className="btn-primary" disabled={busy} onClick={() => save(editing)}>{busy ? 'Saving…' : 'Save'}</button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </Modal>
     </div>
   );
 }

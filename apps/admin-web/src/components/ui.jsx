@@ -10,7 +10,7 @@ export function PageHeader({ title, subtitle, actions, children }) {
   return (
     <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
-        <h1 className="text-xl font-bold text-ink">{title}</h1>
+        <h1 className="font-display text-2xl font-bold tracking-tight text-ink">{title}</h1>
         {subtitle && <p className="mt-0.5 text-sm text-muted">{subtitle}</p>}
         {children}
       </div>
@@ -20,7 +20,7 @@ export function PageHeader({ title, subtitle, actions, children }) {
 }
 
 export function Card({ className = '', children, ...rest }) {
-  return <div className={`rounded-md border border-line bg-white shadow-card ${className}`} {...rest}>{children}</div>;
+  return <div className={`rounded-xl border border-black/[0.05] bg-white shadow-sm ${className}`} {...rest}>{children}</div>;
 }
 
 const TONES = {
@@ -299,27 +299,39 @@ export function Drawer({ open, onClose, title, children, footer, width = 'max-w-
 
 /* ---------- KPI / stat card ---------- */
 
+const ACCENT_BAR = {
+  brand: 'bg-brand',
+  green: 'bg-success',
+  red: 'bg-danger',
+  amber: 'bg-warning',
+  blue: 'bg-info',
+  gray: 'bg-neutral',
+};
+
 export function StatCard({ label, value, hint, icon, tone = 'brand', to }) {
   const inner = (
-    <>
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="truncate text-xs font-medium text-muted">{label}</div>
-          <div className="mt-1 break-words font-tabular text-xl font-semibold text-ink sm:text-2xl">{value}</div>
-          {hint && <div className="mt-0.5 text-xs text-muted">{hint}</div>}
-        </div>
-        {icon && (
-          <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md ${TONES[tone] || TONES.brand}`}>
-            {icon}
-          </span>
-        )}
+    <div className="flex items-start justify-between gap-2 pl-2">
+      <div className="min-w-0">
+        <div className="truncate text-[11px] font-semibold uppercase tracking-wide text-muted">{label}</div>
+        <div className="mt-1 break-words font-display font-tabular text-2xl font-bold tracking-tight text-ink">{value}</div>
+        {hint && <div className="mt-0.5 text-xs text-muted">{hint}</div>}
       </div>
-    </>
+      {icon && (
+        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${TONES[tone] || TONES.brand}`}>
+          {icon}
+        </span>
+      )}
+    </div>
   );
-  const cls = 'block rounded-md';
+  const card = (
+    <Card className="relative overflow-hidden p-4">
+      <span className={`absolute inset-y-3 left-0 w-1 rounded-r-full ${ACCENT_BAR[tone] || ACCENT_BAR.brand}`} aria-hidden />
+      {inner}
+    </Card>
+  );
   return to
-    ? <Link to={to} className={`${cls} transition-shadow hover:shadow-md`}><Card className="p-4">{inner}</Card></Link>
-    : <Card className="p-4">{inner}</Card>;
+    ? <Link to={to} className="block rounded-xl transition-shadow hover:shadow-md">{card}</Link>
+    : card;
 }
 
 /** Two-step destructive action: first click arms, second confirms. */

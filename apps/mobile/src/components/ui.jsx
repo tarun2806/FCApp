@@ -1,7 +1,8 @@
 import React from 'react';
 import { useCart } from '../lib/cart';
 import { useAddToCart } from '../lib/products';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { API_BASE_URL } from '../constants/config';
@@ -74,7 +75,7 @@ export function ProductImage({ url, style, emoji = '📦' }) {
   if (!src) {
     return <View style={[styles.productImage, styles.productImageEmpty, style]}><Text style={{ fontSize: 40 }}>{emoji}</Text></View>;
   }
-  return <Image source={{ uri: src }} style={[styles.productImage, style]} resizeMode="cover" />;
+  return <ExpoImage source={{ uri: src }} style={[styles.productImage, style]} contentFit="cover" transition={200} cachePolicy="memory-disk" />;
 }
 
 export function ProductCard({ product, onPress, style }) {
@@ -215,7 +216,7 @@ export function Divider({ style }) {
 }
 
 const styles = StyleSheet.create({
-  addBtn: { backgroundColor: COLORS.brand, borderRadius: 8, alignItems: 'center', justifyContent: 'center', paddingVertical: 7, minHeight: 36 },
+  addBtn: { backgroundColor: COLORS.brand, borderRadius: 999, alignItems: 'center', justifyContent: 'center', paddingVertical: 7, minHeight: 36 },
   addBtnText: { color: '#fff', fontWeight: '700', fontSize: 13 },
   screen: { flex: 1, backgroundColor: COLORS.canvas },
   content: { padding: 16, paddingBottom: 32 },
@@ -227,15 +228,15 @@ const styles = StyleSheet.create({
   badgeText: { fontSize: 11, fontWeight: '700' },
   productImage: { width: '100%', aspectRatio: 1, backgroundColor: COLORS.brandSoft },
   productImageEmpty: { alignItems: 'center', justifyContent: 'center' },
-  productCard: { flex: 1, backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: COLORS.line, overflow: 'hidden' },
+  productCard: { flex: 1, backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: 'rgba(20,32,26,0.06)', overflow: 'hidden' },
   productCardImage: { width: '100%', aspectRatio: 1 },
   discount: { position: 'absolute', top: 8, left: 8, backgroundColor: COLORS.accent, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
   discountText: { color: '#fff', fontSize: 10, fontWeight: '800' },
   productCardBody: { padding: 10 },
-  productCardName: { fontSize: 13, fontWeight: '600', color: COLORS.ink },
+  productCardName: { fontSize: 13, fontWeight: '700', color: COLORS.ink },
   productCardUnit: { fontSize: 11, color: COLORS.muted, marginTop: 2 },
   productCardRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
-  productCardPrice: { fontSize: 14, fontWeight: '800', color: COLORS.ink, fontVariant: ['tabular-nums'] },
+  productCardPrice: { fontSize: 15, fontWeight: '800', color: COLORS.ink, fontVariant: ['tabular-nums'] },
   stepper: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: COLORS.line, borderRadius: 8, backgroundColor: '#fff', overflow: 'hidden' },
   stepBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   stepBtnText: { fontSize: 18, fontWeight: '700', color: COLORS.inkSoft },

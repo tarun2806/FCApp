@@ -29,6 +29,17 @@ export function money(v) {
   return inr.format(Number(v));
 }
 
+/** Join address parts for display, tolerating stored values that carry
+ *  stray trailing commas ("5th Cross," → no ",," artifacts). */
+export function joinAddr(parts) {
+  return parts
+    .map((s) => String(s ?? '').trim().replace(/,+$/, '').trim())
+    .filter(Boolean)
+    // collapse adjacent duplicates from legacy rows (area already ends in the city)
+    .filter((s, i, arr) => i === 0 || s !== arr[i - 1])
+    .join(', ');
+}
+
 export function qty(v) {
   const n = Number(v);
   return Number.isInteger(n) ? String(n) : n.toFixed(3).replace(/0+$/, '').replace(/\.$/, '');

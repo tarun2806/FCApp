@@ -26,6 +26,17 @@ public interface UserRepository extends JpaRepository<User, Long> {
     /** Staff directory: users holding any of the given role codes. */
     List<User> findByRoles_CodeIn(Collection<String> roleCodes);
 
+    /**
+     * Staff &amp; Permissions listing: strictly user_type = 'STAFF'.
+     * CUSTOMER accounts (phone-OTP signups) must never appear here — roles
+     * alone are not a sufficient filter because customers can hold the
+     * CUSTOMER role row.
+     */
+    @Query("select u from User u where u.userType = :userType")
+    org.springframework.data.domain.Page<User> findStaffPage(
+            @Param("userType") com.farmers2customers.user.entity.UserType userType,
+            org.springframework.data.domain.Pageable pageable);
+
     @Query("select u from User u left join fetch u.roles where u.id = :id")
     Optional<User> findByIdWithRoles(@Param("id") Long id);
 

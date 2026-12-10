@@ -14,6 +14,7 @@ import { useLoginModal } from '../lib/loginModal.jsx';
 import { useLocationSheet } from '../lib/locationSheet.jsx';
 import { APP_NAME } from '../constants/config.js';
 import { PageTransition } from './animate.jsx';
+import BrandMark from './BrandMark.jsx';
 
 export function useBrand() {
   const [brand, setBrand] = useState(null);
@@ -56,6 +57,9 @@ export function Header() {
   }, [catOpen]);
 
   const outletName = cart?.storeName || location?.outletName;
+  // Zepto-style header selector: the delivery address leads; the outlet is
+  // secondary context shown in the banner below the header.
+  const locationText = location?.label || outletName || 'Set location';
 
   const submitSearch = (e) => {
     e.preventDefault();
@@ -69,22 +73,28 @@ export function Header() {
         <button className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md hover:bg-brand-soft sm:h-10 sm:w-10 lg:hidden" onClick={() => setMenuOpen(!menuOpen)} aria-label="Menu" aria-expanded={menuOpen}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
         </button>
-        <Link to="/" className="flex min-w-0 items-center gap-1.5 overflow-hidden">
-          <span className="hidden shrink-0 text-xl min-[400px]:inline" aria-hidden>🌿</span>
-          <span className="min-w-0 truncate text-sm font-bold tracking-tight text-brand min-[400px]:text-base sm:text-lg">{brand?.brandName || APP_NAME}</span>
+        <Link to="/" className="flex min-w-0 items-center gap-2 overflow-hidden">
+          <BrandMark />
+          <span className="min-w-0 truncate font-display text-sm font-bold tracking-tight text-ink min-[400px]:text-base sm:text-lg">{brand?.brandName || APP_NAME}</span>
         </Link>
 
-        <button type="button" onClick={openLocation} className="ml-2 hidden items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs font-medium hover:border-brand sm:flex">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 21s-7-5.5-7-11a7 7 0 1 1 14 0c0 5.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
-          <span className="max-w-[140px] truncate">{outletName || location?.label || 'Set location'}</span>
+        <button type="button" onClick={openLocation} aria-label={`Delivery location: ${locationText}. Change`}
+          className="ml-1 hidden max-w-[150px] shrink-0 items-center gap-1.5 rounded-full border border-line px-3 py-1 text-left hover:border-brand lg:ml-2 lg:flex lg:max-w-[220px]">
+          <svg className="shrink-0" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 21s-7-5.5-7-11a7 7 0 1 1 14 0c0 5.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+          <span className="min-w-0">
+            <span className="block text-[9px] font-medium uppercase tracking-wide text-muted">Delivering to</span>
+            <span className="block truncate text-xs font-semibold">{locationText}</span>
+          </span>
+          <svg className="shrink-0" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden><path d="m6 9 6 6 6-6"/></svg>
         </button>
 
-        <form onSubmit={submitSearch} className="mx-auto hidden w-full max-w-md md:block">
+        <form onSubmit={submitSearch} className="relative mx-2 hidden min-w-0 flex-1 md:block lg:mx-4">
+          <svg className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search vegetables, fruits…"
-            className="h-10 w-full rounded-full border border-line bg-canvas px-4 text-sm outline-none focus:border-brand focus:bg-white"
+            placeholder="Search vegetables, fruits, flowers…"
+            className="h-11 w-full min-w-0 rounded-full border border-line bg-canvas pl-10 pr-4 text-sm outline-none focus:border-brand focus:bg-white"
             aria-label="Search products"
           />
         </form>
@@ -142,7 +152,7 @@ export function Header() {
               </div>
             )}
             <button type="button" onClick={() => { setMenuOpen(false); openLocation(); }} className="rounded-md px-2 py-2 text-left hover:bg-brand-soft">
-              {outletName || location?.label ? `Delivering to ${outletName || location?.label}` : 'Set delivery location'}
+              {location?.label || outletName ? `Delivering to ${location?.label || outletName}` : 'Set delivery location'}
             </button>
             <Link to="/wishlist" className="rounded-md px-2 py-2 hover:bg-brand-soft">Wishlist</Link>
             <Link to="/orders" className="rounded-md px-2 py-2 hover:bg-brand-soft">Orders</Link>
@@ -215,8 +225,11 @@ export function Footer() {
     <footer className="mt-16 border-t border-line bg-white">
       <div className="mx-auto grid max-w-[1280px] gap-8 px-4 py-10 sm:grid-cols-3">
         <div>
-          <p className="text-lg font-bold text-brand">{brand?.brandName || APP_NAME}</p>
-          <p className="mt-1 text-sm text-ink-soft">{brand?.tagline || 'Fresh from Farmers to Your Home.'}</p>
+          <div className="flex items-center gap-2">
+            <BrandMark className="h-7 w-7" />
+            <p className="font-display text-lg font-bold text-ink">{brand?.brandName || APP_NAME}</p>
+          </div>
+          <p className="mt-2 text-sm text-ink-soft">{brand?.tagline || 'Fresh from Farmers to Your Home.'}</p>
         </div>
         <div className="text-sm">
           <p className="font-semibold">Shop</p>
@@ -278,12 +291,4 @@ export function Layout({ children }) {
   );
 }
 
-export function OutletBanner() {
-  const { cart } = useCart();
-  if (!cart?.storeName) return null;
-  return (
-    <div className="rounded-md border border-brand-soft bg-brand-soft px-3 py-2 text-xs text-brand-dark">
-      Items from <strong>{cart.storeName}</strong> outlet · <Link to="/location" className="font-semibold underline">Change</Link>
-    </div>
-  );
-}
+

@@ -40,6 +40,11 @@ public class InventoryService {
     public static final String REF_ORDER = "ORDER";
     public static final String REF_RESERVATION = "RESERVATION";
 
+    /** Reaper batch size — matches the SKIP LOCKED select limit. */
+    static final int EXPIRY_BATCH_SIZE = 100;
+    /** Upper bound on batches per sweep so one run cannot grow unbounded. */
+    static final int MAX_EXPIRY_BATCHES = 20;
+
     private final StoreInventoryRepository inventoryRepository;
     private final StockMovementRepository movementRepository;
     private final StockReservationRepository reservationRepository;
@@ -131,14 +136,28 @@ public class InventoryService {
                 poolQty = qty.multiply(per);
             }
         }
-        StoreInventory inv = inventoryForUpdate(storeId, productId, poolVariantId)
+        StoreInventory inv = inventoryRepository.findByStoreIdAndProductIdAndVariantId(storeId, productId, poolVariantId)
                 .orElseThrow(() -> ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
                         "No inventory configured for this item at the outlet"));
-        if (inv.available().compareTo(poolQty) < 0) {
+        // Atomic conditional UPDATE — the availability predicate runs under
+        // InnoDB's row lock, so concurrent checkouts across app instances
+        // cannot both pass (no read-modify-write oversell window).
+        int applied = inventoryRepository.incrementReservedIfAvailable(inv.getId(), poolQty);
+        if (applied == 0) {
+            BigDecimal[] q = currentQuantities(inv.getId());
             throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
-                    "Insufficient stock: requested " + poolQty + ", available " + inv.available());
+                    "Insufficient stock: requested " + poolQty + ", available "
+                            + (q == null ? "unknown" : q[0].subtract(q[1])));
         }
-        inv.setQuantityReserved(inv.getQuantityReserved().add(poolQty));
+        // Our UPDATE holds the row lock until commit; read post-update
+        // quantities via a current (locking) read — the REPEATABLE READ
+        // snapshot on the managed entity may predate concurrent commits.
+        BigDecimal[] q = currentQuantities(inv.getId());
+        if (q == null) {
+            throw ApiException.notFound(ErrorCode.NOT_FOUND, "Inventory row not found");
+        }
+        inv.setQuantityOnHand(q[0]);
+        inv.setQuantityReserved(q[1]);
         inv.touch();
         inventoryRepository.save(inv);
         StockReservation res = reservationRepository.save(StockReservation.of(storeId, productId, poolVariantId,
@@ -185,23 +204,41 @@ public class InventoryService {
         });
     }
 
-    /** Expires overdue ACTIVE reservations (scheduled/manual sweep). */
+    /**
+     * Expires overdue ACTIVE reservations in batches of {@link #EXPIRY_BATCH_SIZE}
+     * selected with {@code SELECT ... FOR UPDATE SKIP LOCKED}. Sibling
+     * application instances skip rows this transaction already holds, so
+     * quantity_reserved is never decremented twice under horizontal scaling.
+     */
     public int expireOverdue() {
-        List<StockReservation> overdue = reservationRepository
-                .findByStatusAndExpiresAtBefore(StockReservation.Status.ACTIVE.name(), Instant.now());
-        overdue.forEach(r -> {
-            r.setStatus(StockReservation.Status.EXPIRED.name());
-            reservationRepository.save(r);
-            lockedInventory(r).ifPresent(inv -> {
-                inv.setQuantityReserved(inv.getQuantityReserved().subtract(r.getQuantity()));
-                inv.touch();
-                inventoryRepository.save(inv);
-                movementRepository.save(StockMovement.of(r.getStoreId(), r.getProductId(), r.getVariantId(),
-                        "RELEASE", r.getQuantity().negate(), inv.getQuantityOnHand(), inv.getQuantityReserved(),
-                        r.getReferenceType(), r.getReferenceId(), "reservation expired", null));
-            });
-        });
-        return overdue.size();
+        int total = 0;
+        for (int batch = 0; batch < MAX_EXPIRY_BATCHES; batch++) {
+            List<StockReservation> overdue = reservationRepository
+                    .findExpiredActiveForUpdate(Instant.now(), EXPIRY_BATCH_SIZE);
+            if (overdue.isEmpty()) {
+                break;
+            }
+            for (StockReservation r : overdue) {
+                r.setStatus(StockReservation.Status.EXPIRED.name());
+                reservationRepository.save(r);
+                lockedInventory(r).ifPresent(inv -> {
+                    inv.setQuantityReserved(inv.getQuantityReserved().subtract(r.getQuantity()));
+                    inv.touch();
+                    inventoryRepository.save(inv);
+                    movementRepository.save(StockMovement.of(r.getStoreId(), r.getProductId(), r.getVariantId(),
+                            "RELEASE", r.getQuantity().negate(), inv.getQuantityOnHand(), inv.getQuantityReserved(),
+                            r.getReferenceType(), r.getReferenceId(), "reservation expired", null));
+                });
+            }
+            // Make the EXPIRED statuses visible to the next SKIP LOCKED select
+            // (native queries do not reliably trigger auto-flush).
+            reservationRepository.flush();
+            total += overdue.size();
+            if (overdue.size() < EXPIRY_BATCH_SIZE) {
+                break;
+            }
+        }
+        return total;
     }
 
     // ---------- reads ----------
@@ -224,13 +261,28 @@ public class InventoryService {
 
     /** Copies latest committed on-hand/reserved onto the locked entity. */
     private StoreInventory freshLockedQuantities(StoreInventory inv) {
-        Object[] row = (Object[]) entityManager.createNativeQuery(
-                        "SELECT quantity_on_hand, quantity_reserved FROM store_inventory WHERE id = :id FOR UPDATE")
-                .setParameter("id", inv.getId())
-                .getSingleResult();
-        inv.setQuantityOnHand((BigDecimal) row[0]);
-        inv.setQuantityReserved((BigDecimal) row[1]);
+        BigDecimal[] q = currentQuantities(inv.getId());
+        if (q != null) {
+            inv.setQuantityOnHand(q[0]);
+            inv.setQuantityReserved(q[1]);
+        }
         return inv;
+    }
+
+    /**
+     * Current (locking) read of on-hand/reserved for one inventory row.
+     * Returns null when the row no longer exists.
+     */
+    private BigDecimal[] currentQuantities(Long inventoryId) {
+        java.util.List<?> rows = entityManager.createNativeQuery(
+                        "SELECT quantity_on_hand, quantity_reserved FROM store_inventory WHERE id = :id FOR UPDATE")
+                .setParameter("id", inventoryId)
+                .getResultList();
+        if (rows.isEmpty()) {
+            return null;
+        }
+        Object[] row = (Object[]) rows.get(0);
+        return new BigDecimal[]{(BigDecimal) row[0], (BigDecimal) row[1]};
     }
 
     private java.util.Optional<StoreInventory> lockedInventory(StockReservation res) {

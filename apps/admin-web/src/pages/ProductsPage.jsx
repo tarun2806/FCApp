@@ -2,11 +2,9 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { api } from '../lib/api.js';
-import { useToast } from '../lib/toast.jsx';
 import { Badge, Card, EmptyState, ErrorState, inputCls, PageHeader, Pagination, Skeleton, statusTone } from '../components/ui.jsx';
 
 export default function ProductsPage() {
-  const { toast, error: toastError } = useToast();
   const [q, setQ] = useState('');
   const [qInput, setQInput] = useState('');
   const [page, setPage] = useState({ number: 0, totalPages: 0 });

@@ -57,7 +57,7 @@ public class OrderService {
     private final PaymentService paymentService;
     private final NotificationService notificationService;
     private final ObjectMapper objectMapper;
-    private final org.springframework.context.ApplicationEventPublisher eventPublisher;
+    private final com.farmers2customers.common.event.DomainEvents domainEvents;
     private final UserRepository userRepository;
     private final com.farmers2customers.delivery.repository.DeliveryBookingRepository deliveryBookingRepository;
     private final AuditService auditService;
@@ -69,7 +69,7 @@ public class OrderService {
                         StoreRepository storeRepository, InventoryService inventoryService,
                         PaymentService paymentService, NotificationService notificationService,
                         ObjectMapper objectMapper,
-                        org.springframework.context.ApplicationEventPublisher eventPublisher,
+                        com.farmers2customers.common.event.DomainEvents domainEvents,
                         UserRepository userRepository,
                         com.farmers2customers.delivery.repository.DeliveryBookingRepository deliveryBookingRepository,
                         AuditService auditService) {
@@ -86,7 +86,7 @@ public class OrderService {
         this.paymentService = paymentService;
         this.notificationService = notificationService;
         this.objectMapper = objectMapper;
-        this.eventPublisher = eventPublisher;
+        this.domainEvents = domainEvents;
         this.userRepository = userRepository;
         this.deliveryBookingRepository = deliveryBookingRepository;
         this.auditService = auditService;
@@ -191,8 +191,8 @@ public class OrderService {
             inventoryService.consume(r);
         }
         paymentService.captureCodOnDelivery(o);
-        eventPublisher.publishEvent(new com.farmers2customers.common.event.OrderDeliveredEvent(
-                o.getId(), o.getUserId(), o.getOrderNumber()));
+        domainEvents.emit(new com.farmers2customers.common.event.OrderDeliveredEvent(
+                o.getId(), o.getUserId(), o.getOrderNumber()), "ORDER", String.valueOf(o.getId()));
     }
 
     /** Adds available order items back into the user's cart (same outlet required). */

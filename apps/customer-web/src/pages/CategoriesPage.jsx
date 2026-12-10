@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { api } from '../lib/api.js';
+import { assetUrl } from '../lib/format.js';
 import { EmptyState, ErrorCard, Skeleton } from '../components/ui.jsx';
 import CategoryFallbackIllustration from '../components/BotanicalArt.jsx';
 import { Stagger, StaggerItem } from '../components/animate.jsx';
@@ -45,7 +46,7 @@ export default function CategoriesPage() {
             <div className="group flex h-full flex-col rounded-xl border border-black/[0.06] bg-white p-4 shadow-xs transition hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-md">
               <Link to={`/c/${c.slug}`} className="flex items-center gap-3">
                 {c.imageUrl ? (
-                  <img src={c.imageUrl} alt={c.name} className="h-14 w-14 rounded-2xl object-cover" loading="lazy" />
+                  <img src={assetUrl(c.imageUrl)} alt={c.name} className="h-14 w-14 rounded-2xl object-cover" loading="lazy" />
                 ) : (
                   <CategoryFallbackIllustration categorySlug={c.slug} categoryName={c.name} className="h-14 w-14 shrink-0 rounded-2xl" />
                 )}

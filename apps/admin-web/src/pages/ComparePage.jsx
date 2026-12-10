@@ -5,8 +5,14 @@ import { useAuth } from '../lib/auth.jsx';
 import { money } from '../lib/format.js';
 import { Card, EmptyState, ErrorState, PageHeader, Skeleton, statusTone, Badge } from '../components/ui.jsx';
 
+function istDateKey(d) {
+  // Calendar date in Asia/Kolkata — toISOString() would shift the window a
+  // day near IST midnight.
+  return new Date(d.getTime() + 5.5 * 3600_000).toISOString().slice(0, 10);
+}
+
 function isoDaysAgo(n) {
-  return new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+  return istDateKey(new Date(Date.now() - n * 86400000));
 }
 
 /** Side-by-side outlet comparison — all-outlet roles only (backend enforces). */
@@ -31,7 +37,8 @@ export default function ComparePage() {
   }, [from, to]);
 
   const salesByStore = new Map((sales?.byStore || []).map((r) => [r.storeId, r]));
-  const ordersByStore = null; // orders analytics is aggregate-only; status counts shown globally
+  // orders analytics is aggregate-only; per-outlet status counts are not
+  // available from /admin/analytics/orders, so no ordersByStore map exists.
   const invByStore = new Map((inventory?.stores || []).map((r) => [r.storeId, r]));
 
   return (

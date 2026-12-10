@@ -2,11 +2,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import OutletLocationPicker from '../../src/components/OutletLocationPicker.jsx';
-import { searchNominatim, GeocodeError } from '../../src/lib/geocode.js';
+import { searchPlaces, GeocodeError } from '../../src/lib/geocode.js';
 
 vi.mock('../../src/lib/geocode.js', async (importOriginal) => {
   const actual = await importOriginal();
-  return { ...actual, searchNominatim: vi.fn() };
+  return { ...actual, searchPlaces: vi.fn() };
 });
 
 // jsdom has no Leaflet/DOM layout — mock the map and expose the event
@@ -73,7 +73,7 @@ beforeEach(() => {
   leafletState.markers.length = 0;
   leafletState.mapHandlers = {};
   leafletState.markerHandlers = {};
-  searchNominatim.mockReset();
+  searchPlaces.mockReset();
 });
 afterEach(cleanup);
 
@@ -114,7 +114,7 @@ test('marker drag updates the displayed coordinates', async () => {
 });
 
 test('search results populate list and picking one moves marker + view', async () => {
-  searchNominatim.mockResolvedValue([
+  searchPlaces.mockResolvedValue([
     { place_id: 1, lat: '12.9', lon: '77.6', display_name: 'HSR Layout, Bengaluru',
       address: { suburb: 'HSR Layout', city: 'Bengaluru' } },
   ]);
@@ -128,7 +128,7 @@ test('search results populate list and picking one moves marker + view', async (
 });
 
 test('empty search results show a no-results message, manual pick still works', async () => {
-  searchNominatim.mockResolvedValue([]);
+  searchPlaces.mockResolvedValue([]);
   renderPicker();
   fireEvent.change(screen.getByPlaceholderText(/Search address/), { target: { value: 'nowhere' } });
   fireEvent.click(screen.getByRole('button', { name: 'Search' }));
@@ -143,7 +143,7 @@ test.each([
   ['network', /Could not reach/i],
   ['invalid', /unexpected response/i],
 ])('search failure kind=%s shows a distinct message and keeps map usable', async (kind, pattern) => {
-  searchNominatim.mockRejectedValue(new GeocodeError(kind, 'boom'));
+  searchPlaces.mockRejectedValue(new GeocodeError(kind, 'boom'));
   renderPicker();
   fireEvent.change(screen.getByPlaceholderText(/Search address/), { target: { value: 'x' } });
   fireEvent.click(screen.getByRole('button', { name: 'Search' }));

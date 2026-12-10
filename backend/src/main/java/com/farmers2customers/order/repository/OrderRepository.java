@@ -61,6 +61,10 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
                                 @Param("from") java.time.Instant from,
                                 @Param("to") java.time.Instant to);
 
+    /** Orders awaiting dispatch whose status last changed before {@code before}. */
+    List<Order> findTop50ByStatusInAndUpdatedAtBeforeOrderByUpdatedAtAsc(
+            java.util.Collection<String> statuses, java.time.Instant before);
+
     /** Delivered orders in range for fulfilment-time computation. */
     @Query("select o from Order o where (:storeIds is null or o.storeId in :storeIds) "
             + "and o.status = 'DELIVERED' and o.deliveredAt is not null "

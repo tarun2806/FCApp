@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { api, getAccessToken } from '../lib/api.js';
+import { api, apiUpload, getAccessToken } from '../lib/api.js';
 import { API_BASE_URL } from '../constants/config.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useToast } from '../lib/toast.jsx';
@@ -204,14 +204,4 @@ export default function ImportsPage() {
   );
 }
 
-async function apiUpload(path, formData) {
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${getAccessToken()}` },
-    credentials: 'include',
-    body: formData,
-  });
-  const data = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(data?.message || `HTTP ${res.status}`);
-  return data;
-}
+

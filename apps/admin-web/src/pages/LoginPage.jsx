@@ -49,12 +49,14 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-canvas p-4">
-      <FadeIn className="w-full max-w-sm"><form onSubmit={submit} className="w-full rounded-xl border border-line bg-white p-6 shadow-card">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-canvas p-4">
+      <div className="pointer-events-none absolute -left-24 top-8 h-72 w-72 rounded-full bg-brand/15 blur-3xl" aria-hidden />
+      <div className="pointer-events-none absolute -right-16 bottom-0 h-64 w-64 rounded-full bg-accent/20 blur-3xl" aria-hidden />
+      <FadeIn className="relative w-full max-w-sm"><form onSubmit={submit} className="w-full rounded-2xl border border-black/[0.05] bg-white p-7 shadow-md">
         <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-md bg-brand text-lg font-bold text-white">F</div>
-          <h1 className="text-lg font-semibold">{APP_NAME} Admin</h1>
-          <p className="mt-1 text-sm text-muted">Staff sign in</p>
+          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-brand text-lg font-bold text-white shadow-sm">F</div>
+          <h1 className="font-display text-xl font-bold tracking-tight">{APP_NAME}</h1>
+          <p className="mt-1 text-sm text-muted">Operations sign in</p>
         </div>
         {notice && (
           <p className="mb-4 rounded-md bg-accent-soft px-3 py-2 text-sm text-warning">{notice}</p>

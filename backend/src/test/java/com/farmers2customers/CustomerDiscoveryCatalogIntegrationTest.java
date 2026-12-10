@@ -332,6 +332,16 @@ class CustomerDiscoveryCatalogIntegrationTest {
     }
 
     @Test
+    void storeConfig_isPublic_forGuests() throws Exception {
+        // CartDrawer fetches /stores/{id}/config unauthenticated for guests;
+        // SecurityConfig must permitAll it like the rest of the public catalogue.
+        String admin = staffToken("SUPER_ADMIN");
+        long storeId = createStore(admin, "CFG-" + counter);
+        mvc.perform(get("/api/v1/stores/" + storeId + "/config"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void outletScopedStaff_cannotAccessOtherOutlet() throws Exception {
         String admin = staffToken("SUPER_ADMIN");
         String ha = "Authorization";

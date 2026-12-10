@@ -35,7 +35,8 @@ public class StaffAuthService {
     /** Roles that qualify an account for the staff login surface. */
     private static final Set<String> STAFF_ROLES = Set.of(
             "SUPER_ADMIN", "BUSINESS_OWNER", "OUTLET_MANAGER", "INVENTORY_STAFF",
-            "ORDER_STAFF", "SUPPORT_STAFF", "FINANCE_STAFF");
+            "ORDER_STAFF", "SUPPORT_STAFF", "FINANCE_STAFF", "DISPATCHER",
+            "SUPPORT_AGENT");
 
     /**
      * Constant BCrypt hash used to equalize response timing when the account

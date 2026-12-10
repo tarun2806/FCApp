@@ -27,6 +27,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private static final String AUTH_PREFIX = "/api/v1/auth/";
     private static final String CART_PREFIX = "/api/v1/cart";
+    private static final String GEO_PREFIX = "/api/v1/geo/";
 
     private final SecurityProperties properties;
     private final ObjectMapper objectMapper;
@@ -47,6 +48,12 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (uri.startsWith(AUTH_PREFIX)) {
             return false;
         }
+        // Geocoding proxy is permitAll (guests search before logging in) —
+        // throttle per IP so search-as-you-type cannot become an open relay
+        // to the upstream provider quota.
+        if (uri.startsWith(GEO_PREFIX)) {
+            return false;
+        }
         // Guest carts are unauthenticated (X-Guest-Token capability) — throttle
         // them per IP. Authenticated cart calls carry a Bearer token and are
         // already behind auth; they skip this bucket.
@@ -57,6 +64,16 @@ public class RateLimitFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain chain) throws ServletException, IOException {
         String uri = request.getRequestURI();
+        if (uri.startsWith(GEO_PREFIX)) {
+            // Debounced search-as-you-type: a human typing continuously for a
+            // minute stays well under this; scripted abuse does not.
+            Limit geoLimit = new Limit("geo-search", 300, 60);
+            if (!allow(request, response, geoLimit)) {
+                return;
+            }
+            chain.doFilter(request, response);
+            return;
+        }
         if (isCartPath(uri)) {
             // Generous bucket: guest cart traffic is low-frequency; this only
             // stops scripted abuse of the unauthenticated cart surface.

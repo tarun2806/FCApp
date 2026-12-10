@@ -52,11 +52,13 @@ public class AdminOrderService {
     private final NotificationService notificationService;
     private final AuditService auditService;
     private final OutletCatalogService outletCatalog;
+    private final com.farmers2customers.common.event.DomainEvents domainEvents;
 
     public AdminOrderService(OrderRepository orderRepository, OrderItemRepository itemRepository,
                              OrderStatusHistoryRepository historyRepository, OrderService orderService,
                              PaymentService paymentService, NotificationService notificationService,
-                             AuditService auditService, OutletCatalogService outletCatalog) {
+                             AuditService auditService, OutletCatalogService outletCatalog,
+                             com.farmers2customers.common.event.DomainEvents domainEvents) {
         this.orderRepository = orderRepository;
         this.itemRepository = itemRepository;
         this.historyRepository = historyRepository;
@@ -65,6 +67,7 @@ public class AdminOrderService {
         this.notificationService = notificationService;
         this.auditService = auditService;
         this.outletCatalog = outletCatalog;
+        this.domainEvents = domainEvents;
     }
 
     @Transactional(readOnly = true)
@@ -115,6 +118,8 @@ public class AdminOrderService {
         auditService.record(new AuditService.AuditEntry(staffUserId, "USER", "ORDER_STATUS_CHANGED",
                 "order", String.valueOf(o.getId()), o.getStoreId(), null, null,
                 "{\"from\":\"" + from + "\",\"to\":\"" + to + "\"}"));
+        domainEvents.emit(new com.farmers2customers.common.event.OrderStatusChangedEvent(
+                o.getId(), o.getStoreId(), from, to), "ORDER", String.valueOf(o.getId()));
         notificationService.orderStatusChanged(o.getUserId(), o.getId(), o.getOrderNumber(), to, note);
         return orderService.summary(o);
     }
@@ -167,6 +172,9 @@ public class AdminOrderService {
         auditService.record(new AuditService.AuditEntry(staffUserId, "USER", "ORDER_STATUS_CHANGED",
                 "order", String.valueOf(o.getId()), o.getStoreId(), null, null,
                 "{\"from\":\"" + from + "\",\"to\":\"FAILED\",\"action\":\"reject\"}"));
+        domainEvents.emit(new com.farmers2customers.common.event.OrderStatusChangedEvent(
+                o.getId(), o.getStoreId(), from, Order.Status.FAILED.name()),
+                "ORDER", String.valueOf(o.getId()));
         notificationService.orderStatusChanged(o.getUserId(), o.getId(), o.getOrderNumber(),
                 Order.Status.FAILED.name(), "Rejected: " + reason);
         orderService.releaseForOrder(o, "order rejected: " + reason);

@@ -3,7 +3,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
 import { Modal, inputCls } from './ui.jsx';
-import { searchNominatim, resultLabel, GeocodeError, GEOCODE_MESSAGES } from '../lib/geocode.js';
+import { searchPlaces, resultLabel, GeocodeError, GEOCODE_MESSAGES } from '../lib/geocode.js';
 
 const INDIA = [22.5937, 78.9629];
 
@@ -87,7 +87,7 @@ function PickerBody({ initial, onConfirm, onClose }) {
     setSearching(true);
     setErr(null);
     try {
-      const found = await searchNominatim(q);
+      const found = await searchPlaces(q);
       setResults(found);
       if (found.length === 0) setErr('No places found for that search — pan and zoom or click the map instead.');
     } catch (ex) {

@@ -6,7 +6,7 @@ import { useAuth } from '../lib/auth.jsx';
 import { useCart } from '../lib/cart.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { EmptyState, ErrorCard, inputCls, Skeleton } from '../components/ui.jsx';
-import { money, qty, variantLabel } from '../lib/format.js';
+import { money, joinAddr, qty, variantLabel } from '../lib/format.js';
 import { FadeIn } from '../components/animate.jsx';
 
 const ACTION_LABEL = {
@@ -106,7 +106,7 @@ export default function MigrationPage() {
             }}>
             <option value=":">Select…</option>
             <optgroup label="Saved addresses">
-              {addresses.map((a) => <option key={`a${a.id}`} value={`address:${a.id}`}>{a.label || 'Address'} — {[a.area, a.city, a.pincode].filter(Boolean).join(', ')}</option>)}
+              {addresses.map((a) => <option key={`a${a.id}`} value={`address:${a.id}`}>{a.label || 'Address'} — {joinAddr([a.area, a.city, a.pincode])}</option>)}
             </optgroup>
             <optgroup label="Outlets">
               {stores.filter((s) => String(s.id ?? s.storeId) !== String(cart.storeId)).map((s) => {

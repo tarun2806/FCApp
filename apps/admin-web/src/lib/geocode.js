@@ -1,4 +1,4 @@
-const NOMINATIM = 'https://nominatim.openstreetmap.org';
+import { API_BASE_URL } from '../constants/config.js';
 
 /**
  * Typed geocoding failure so the UI can tell the admin exactly what went
@@ -20,13 +20,15 @@ export const GEOCODE_MESSAGES = {
 };
 
 /**
- * Best-effort place search via OpenStreetMap Nominatim (India only).
- * Provider-agnostic seam: swap for a keyed provider later via env.
- * Resolves to [] only for a valid empty result set; every failure mode
- * throws a GeocodeError so callers can show a precise message.
+ * Best-effort place search through the backend geocoding proxy
+ * (GET /api/v1/geo/search — provider chosen server-side via F2C_GEO_PROVIDER,
+ * key and quota never exposed to the browser). Results are mapped to the
+ * legacy Nominatim-ish shape ({ lat, lon, display_name, address }) the picker
+ * already consumes. Resolves to [] only for a valid empty result set; every
+ * failure mode throws a GeocodeError so callers can show a precise message.
  */
-export async function searchNominatim(q) {
-  const url = `${NOMINATIM}/search?format=jsonv2&countrycodes=in&limit=5&addressdetails=1&q=${encodeURIComponent(q)}`;
+export async function searchPlaces(q, limit = 5) {
+  const url = `${API_BASE_URL}/geo/search?q=${encodeURIComponent(q)}&limit=${limit}`;
   let res;
   try {
     res = await fetch(url, { headers: { Accept: 'application/json' } });
@@ -45,10 +47,22 @@ export async function searchNominatim(q) {
   } catch {
     throw new GeocodeError('invalid', 'unparseable JSON');
   }
-  if (!Array.isArray(data)) {
+  if (!data || !Array.isArray(data.results)) {
     throw new GeocodeError('invalid', 'unexpected payload shape');
   }
-  return data;
+  return data.results.map((r) => ({
+    place_id: r.id ?? null,
+    lat: String(r.latitude ?? ''),
+    lon: String(r.longitude ?? ''),
+    display_name: r.label || [r.locality, r.city, r.state, r.pincode].filter(Boolean).join(', '),
+    address: {
+      road: r.locality || undefined,
+      suburb: r.locality || undefined,
+      city: r.city || undefined,
+      state: r.state || undefined,
+      postcode: r.pincode || undefined,
+    },
+  }));
 }
 
 export function resultLabel(r) {

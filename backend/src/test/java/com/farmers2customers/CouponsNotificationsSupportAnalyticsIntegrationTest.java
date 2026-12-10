@@ -539,7 +539,9 @@ class CouponsNotificationsSupportAnalyticsIntegrationTest {
         long storeId = ctxNode.get("storeId").asLong();
         placeCod(ctxNode);
 
-        String admin = staffToken("FINANCE_STAFF");
+        // FINANCE_STAFF is outlet-scoped under the WIP outletGuard rules —
+        // grant it a store_users mapping for the order's outlet.
+        String admin = staffTokenWithStores("FINANCE_STAFF", java.util.List.of(storeId));
         String today = LocalDate.now().toString();
         String yesterday = LocalDate.now().minusDays(1).toString();
 

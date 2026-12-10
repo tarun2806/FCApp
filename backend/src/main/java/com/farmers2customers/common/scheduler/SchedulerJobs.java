@@ -9,6 +9,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.farmers2customers.delivery.service.DeliveryDispatchService;
 import com.farmers2customers.inventory.service.InventoryService;
 import com.farmers2customers.notification.service.NotificationService;
 import com.farmers2customers.payment.repository.RefundRepository;
@@ -33,16 +34,19 @@ public class SchedulerJobs {
     private final NotificationService notificationService;
     private final PaymentService paymentService;
     private final RefundRepository refundRepository;
+    private final DeliveryDispatchService deliveryDispatchService;
 
     @PersistenceContext
     private EntityManager entityManager;
 
     public SchedulerJobs(InventoryService inventoryService, NotificationService notificationService,
-                         PaymentService paymentService, RefundRepository refundRepository) {
+                         PaymentService paymentService, RefundRepository refundRepository,
+                         DeliveryDispatchService deliveryDispatchService) {
         this.inventoryService = inventoryService;
         this.notificationService = notificationService;
         this.paymentService = paymentService;
         this.refundRepository = refundRepository;
+        this.deliveryDispatchService = deliveryDispatchService;
     }
 
     @Scheduled(fixedDelayString = "${f2c.jobs.reservation-expiry-delay-ms:60000}",
@@ -55,6 +59,37 @@ public class SchedulerJobs {
             if (expired > 0) log.info("Expired {} stock reservations", expired);
         } finally {
             releaseLock("f2c:job:stock-reservation-expiry");
+        }
+    }
+
+    /**
+     * Delivery SLA reaper: cancels bookings that never got a rider within
+     * f2c.delivery.rider-assignment-sla-minutes and cascades the order to the
+     * next provider in the priority waterfall.
+     */
+    @Scheduled(fixedDelayString = "${f2c.jobs.delivery-dispatch-delay-ms:60000}",
+            initialDelayString = "${f2c.jobs.initial-delay-ms:60000}")
+    @Transactional
+    public void reapStaleDeliveryAssignments() {
+        if (!tryLock("f2c:job:delivery-dispatch-sla")) return;
+        try {
+            int reaped = deliveryDispatchService.reapStaleAssignments();
+            if (reaped > 0) log.info("Reaped {} stale delivery assignments", reaped);
+        } finally {
+            releaseLock("f2c:job:delivery-dispatch-sla");
+        }
+    }
+
+    @Scheduled(fixedDelayString = "${f2c.jobs.delivery-dispatch-sweep-delay-ms:120000}",
+            initialDelayString = "${f2c.jobs.initial-delay-ms:90000}")
+    @Transactional
+    public void redispatchStuckOrders() {
+        if (!tryLock("f2c:job:delivery-dispatch-sweep")) return;
+        try {
+            int n = deliveryDispatchService.redispatchStuckOrders();
+            if (n > 0) log.info("Dispatch sweep recovered {} order(s)", n);
+        } finally {
+            releaseLock("f2c:job:delivery-dispatch-sweep");
         }
     }
 

@@ -41,7 +41,8 @@ test.describe('outlet location picker', () => {
     await expect(dialog.getByText(/12\.911600, 77\.647400/)).toBeVisible();
 
     // 1) Provider failure -> typed message, manual interaction unaffected
-    await page.route('https://nominatim.openstreetmap.org/search**', (route) =>
+    // (search goes through the backend geo proxy, not a public provider)
+    await page.route('**/api/v1/geo/search*', (route) =>
       route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }));
     await dialog.getByPlaceholder(/Search address/).fill('hsr layout');
     await dialog.getByRole('button', { name: 'Search' }).click();
@@ -53,15 +54,18 @@ test.describe('outlet location picker', () => {
     await expect(dialog.getByText(/Location:/)).not.toHaveText(before);
 
     // 3) Successful search picks a result and moves the marker
-    await page.unroute('https://nominatim.openstreetmap.org/search**');
-    await page.route('https://nominatim.openstreetmap.org/search**', (route) =>
+    await page.unroute('**/api/v1/geo/search*');
+    await page.route('**/api/v1/geo/search*', (route) =>
       route.fulfill({
         status: 200, contentType: 'application/json',
-        body: JSON.stringify([{
-          place_id: 1, lat: '12.9340', lon: '77.6800',
-          display_name: 'Test Market, Bengaluru',
-          address: { suburb: 'Test Market', city: 'Bengaluru', state: 'Karnataka' },
-        }]),
+        body: JSON.stringify({
+          query: 'test market',
+          results: [{
+            id: 'p1', label: 'Test Market, Bengaluru',
+            locality: 'Test Market', city: 'Bengaluru', state: 'Karnataka', pincode: '560068',
+            latitude: 12.9340, longitude: 77.6800,
+          }],
+        }),
       }));
     await dialog.getByPlaceholder(/Search address/).fill('test market');
     await dialog.getByRole('button', { name: 'Search' }).click();

@@ -1,12 +1,17 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { COLORS } from '../lib/format';
 import { resolveStoreId } from '../lib/products';
-import { Card, EmptyState, ErrorState, H2, Muted, ProductCard, Skeleton } from '../components/ui';
+import { EmptyState, ErrorState, H2, ProductCard, ProductImage, Skeleton } from '../components/ui';
+
+const CATEGORY_EMOJI = {
+  fruits: '🍎', vegetables: '🥦', flowers: '🌸', sprouts: '🌱',
+  'masala-items': '🧂', masala: '🧂',
+};
 
 export default function HomeScreen() {
   const navigation = useNavigation();
@@ -66,8 +71,9 @@ export default function HomeScreen() {
       ListHeaderComponent={
         <View style={{ gap: 12, marginBottom: 4 }}>
           <View style={styles.hero}>
+            <Text style={styles.kicker}>Picked fresh daily</Text>
             <Text style={styles.heroTitle}>Fresh from Farmers to Your Home</Text>
-            <Text style={styles.heroSub}>{storeName ? `Delivering from ${storeName} outlet` : 'Real farm produce, delivered to your door.'}</Text>
+            <Text style={styles.heroSub}>{storeName ? `Real farm produce, packed at ${storeName} and at your door in minutes.` : 'Real farm produce, flowers and groceries — picked fresh and delivered fast.'}</Text>
             <Pressable style={styles.heroBtn} onPress={() => navigation.navigate('Location')}>
               <Text style={styles.heroBtnText}>{location?.label ? `Delivering to ${location.label}` : 'Set delivery location'}</Text>
             </Pressable>
@@ -80,14 +86,14 @@ export default function HomeScreen() {
           {categories.length > 0 && (
             <View>
               <H2>Shop by category</H2>
-              <View style={styles.catRow}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catRow}>
                 {categories.map((c) => (
                   <Pressable key={c.id} style={styles.catChip} onPress={() => navigation.navigate('CategoryProducts', { categoryId: c.id, title: c.name, storeId })}>
-                    <Text style={{ fontSize: 18 }}>🥬</Text>
-                    <Text style={styles.catName} numberOfLines={1}>{c.name}</Text>
+                    <View style={styles.catIcon}><Text style={{ fontSize: 22 }}>{CATEGORY_EMOJI[c.slug] || '🥬'}</Text></View>
+                    <Text style={styles.catName} numberOfLines={2}>{c.name}</Text>
                   </Pressable>
                 ))}
-              </View>
+              </ScrollView>
             </View>
           )}
           {banners.length > 0 && (
@@ -153,20 +159,22 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  hero: { backgroundColor: COLORS.brand, borderRadius: 14, padding: 18, gap: 8 },
-  heroTitle: { color: '#fff', fontSize: 22, fontWeight: '800' },
-  heroSub: { color: 'rgba(255,255,255,0.85)', fontSize: 13 },
-  heroBtn: { marginTop: 6, alignSelf: 'flex-start', backgroundColor: '#fff', borderRadius: 8, paddingHorizontal: 14, paddingVertical: 10 },
-  heroBtnText: { color: COLORS.brand, fontWeight: '700', fontSize: 13 },
+  hero: { backgroundColor: '#eef7ec', borderRadius: 20, padding: 18, gap: 8, borderWidth: 1, borderColor: 'rgba(20,32,26,0.06)' },
+  kicker: { alignSelf: 'flex-start', overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.8)', color: COLORS.brand, fontSize: 11, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
+  heroTitle: { color: COLORS.ink, fontSize: 26, fontWeight: '800', letterSpacing: -0.4, lineHeight: 30 },
+  heroSub: { color: COLORS.inkSoft, fontSize: 14, lineHeight: 20 },
+  heroBtn: { marginTop: 4, alignSelf: 'flex-start', backgroundColor: COLORS.brand, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 12 },
+  heroBtnText: { color: '#fff', fontWeight: '700', fontSize: 13 },
   searchRow: { flexDirection: 'row', gap: 8 },
-  searchInput: { flex: 1, height: 44, borderRadius: 10, borderWidth: 1, borderColor: COLORS.line, backgroundColor: '#fff', paddingHorizontal: 12, fontSize: 14 },
-  searchBtn: { height: 44, paddingHorizontal: 16, borderRadius: 10, backgroundColor: COLORS.brand, alignItems: 'center', justifyContent: 'center' },
-  catRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
-  catChip: { alignItems: 'center', backgroundColor: '#fff', borderWidth: 1, borderColor: COLORS.line, borderRadius: 12, padding: 10, minWidth: 84 },
+  searchInput: { flex: 1, height: 46, borderRadius: 999, borderWidth: 1, borderColor: COLORS.line, backgroundColor: '#fff', paddingHorizontal: 16, fontSize: 14 },
+  searchBtn: { height: 46, paddingHorizontal: 18, borderRadius: 999, backgroundColor: COLORS.brand, alignItems: 'center', justifyContent: 'center' },
+  catRow: { gap: 10, paddingRight: 4 },
+  catChip: { width: 96, alignItems: 'center', backgroundColor: '#fff', borderWidth: 1, borderColor: 'rgba(20,32,26,0.06)', borderRadius: 16, paddingVertical: 12, paddingHorizontal: 8 },
+  catIcon: { width: 48, height: 48, borderRadius: 16, backgroundColor: COLORS.brandSoft, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
   banner: { width: 280, height: 96, borderRadius: 12, backgroundColor: COLORS.brand, justifyContent: 'flex-start' },
   bannerTitle: { color: '#fff', fontSize: 15, fontWeight: '800' },
   bannerSub: { color: 'rgba(255,255,255,0.85)', fontSize: 11, marginTop: 2 },
   bannerCta: { marginTop: 6, alignSelf: 'flex-start', backgroundColor: '#fff', borderRadius: 6, paddingHorizontal: 10, paddingVertical: 4 },
   bannerCtaText: { color: COLORS.brand, fontWeight: '700', fontSize: 11 },
-  catName: { fontSize: 11, fontWeight: '600', color: COLORS.ink, marginTop: 4, maxWidth: 72 },
+  catName: { fontSize: 12, fontWeight: '700', color: COLORS.ink, textAlign: 'center' },
 });

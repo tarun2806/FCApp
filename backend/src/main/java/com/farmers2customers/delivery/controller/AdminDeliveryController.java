@@ -16,7 +16,6 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.farmers2customers.common.audit.AuditService;
 import com.farmers2customers.common.error.ApiException;
 import com.farmers2customers.common.error.ErrorCode;
 import com.farmers2customers.common.security.AppUserPrincipal;
@@ -35,13 +34,11 @@ public class AdminDeliveryController {
     public record BookRequest(@NotBlank String providerCode, BigDecimal deliveryCharge) {}
 
     private final DeliveryService deliveryService;
-    private final AuditService auditService;
     private final OutletScopeService outletScope;
 
-    public AdminDeliveryController(DeliveryService deliveryService, AuditService auditService,
+    public AdminDeliveryController(DeliveryService deliveryService,
                                    OutletScopeService outletScope) {
         this.deliveryService = deliveryService;
-        this.auditService = auditService;
         this.outletScope = outletScope;
     }
 
@@ -62,16 +59,14 @@ public class AdminDeliveryController {
     public DeliveryService.ProviderDto updateProvider(@AuthenticationPrincipal AppUserPrincipal principal,
                                                       @PathVariable String code,
                                                       @RequestBody ProviderUpdate req) {
-        DeliveryService.ProviderDto updated = deliveryService.updateProvider(
-                code, req.enabled(), req.priority(), req.config());
-        auditService.record(new AuditService.AuditEntry(principal.userId(), "USER",
-                "DELIVERY_PROVIDER_UPDATED", "delivery_provider", code, null, null, null, null));
-        return updated;
+        // Service audits the change with before/after snapshots.
+        return deliveryService.updateProvider(code, req.enabled(), req.priority(), req.config(),
+                principal.userId());
     }
 
     @PostMapping("/stores/{storeId}/orders/{orderId}/delivery/quote")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER') "
-            + "or hasRole('ORDER_STAFF')")
+    @PreAuthorize("(hasAnyRole('SUPER_ADMIN','BUSINESS_OWNER','OUTLET_MANAGER','ORDER_STAFF','DISPATCHER')) "
+            + "and @outletGuard.canAccess(authentication, #storeId)")
     public Object quotes(@AuthenticationPrincipal AppUserPrincipal principal,
                          @PathVariable Long storeId, @PathVariable Long orderId) {
         requireOutletAccess(principal, storeId);
@@ -79,8 +74,8 @@ public class AdminDeliveryController {
     }
 
     @PostMapping("/stores/{storeId}/orders/{orderId}/delivery/book")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER') "
-            + "or hasRole('ORDER_STAFF')")
+    @PreAuthorize("(hasAnyRole('SUPER_ADMIN','BUSINESS_OWNER','OUTLET_MANAGER','ORDER_STAFF','DISPATCHER')) "
+            + "and @outletGuard.canAccess(authentication, #storeId)")
     public ResponseEntity<DeliveryService.BookingDto> book(
             @AuthenticationPrincipal AppUserPrincipal principal,
             @PathVariable Long storeId, @PathVariable Long orderId,
@@ -92,8 +87,8 @@ public class AdminDeliveryController {
     }
 
     @PostMapping("/stores/{storeId}/orders/{orderId}/delivery/cancel")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER') "
-            + "or hasRole('ORDER_STAFF')")
+    @PreAuthorize("(hasAnyRole('SUPER_ADMIN','BUSINESS_OWNER','OUTLET_MANAGER','ORDER_STAFF','DISPATCHER')) "
+            + "and @outletGuard.canAccess(authentication, #storeId)")
     public DeliveryService.BookingDto cancel(@AuthenticationPrincipal AppUserPrincipal principal,
                                              @PathVariable Long storeId, @PathVariable Long orderId) {
         requireOutletAccess(principal, storeId);

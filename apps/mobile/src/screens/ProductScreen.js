@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { useRoute } from '@react-navigation/native';
 
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useCart } from '../lib/cart';
 import { COLORS, money, qty } from '../lib/format';
-import { availBadge, Badge, ErrorState, Muted, PrimaryButton, SecondaryButton, Skeleton, Stepper } from '../components/ui';
+import { assetUrl, availBadge, Badge, ErrorState, Muted, PrimaryButton, SecondaryButton, Skeleton, Stepper } from '../components/ui';
 import { resolveStoreId, useAddToCart } from '../lib/products';
 
 export default function ProductScreen({ navigation }) {
@@ -84,7 +85,7 @@ export default function ProductScreen({ navigation }) {
   }
   if (state === 'error' || !product) return <View style={{ flex: 1, justifyContent: 'center' }}><ErrorState message={error?.message} onRetry={load} /></View>;
 
-  const img = product.images?.[0]?.url || product.images?.[0]?.imageUrl;
+  const img = assetUrl(product.images?.[0]?.url || product.images?.[0]?.imageUrl);
   const mrp = variant?.mrp ?? variant?.compareAtPrice;
   const price = variant?.unitPrice ?? variant?.price;
   const discount = mrp && price && Number(mrp) > Number(price) ? Math.round((1 - Number(price) / Number(mrp)) * 100) : null;
@@ -92,7 +93,7 @@ export default function ProductScreen({ navigation }) {
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.canvas }}>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }}>
-        {img ? <Image source={{ uri: img }} style={styles.img} resizeMode="cover" />
+        {img ? <Image source={{ uri: img }} style={styles.img} contentFit="cover" transition={200} cachePolicy="memory-disk" />
           : <View style={[styles.img, styles.imgPlaceholder]}><Text style={{ fontSize: 64 }}>📦</Text></View>}
 
         <Text style={styles.name}>{product.name}</Text>
@@ -167,13 +168,16 @@ export default function ProductScreen({ navigation }) {
           <View style={{ marginTop: 24 }}>
             <Text style={styles.sectionTitle}>You may also like</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 10 }}>
-              {related.map((p) => (
-                <Pressable key={p.productId || p.id} style={styles.related} onPress={() => navigation.push('Product', { slug: p.slug, productId: p.productId || p.id })}>
-                  {p.imageUrl ? <Image source={{ uri: p.imageUrl }} style={styles.relatedImg} /> : <View style={[styles.relatedImg, { backgroundColor: COLORS.neutralSoft }]} />}
-                  <Text numberOfLines={2} style={styles.relatedName}>{p.name}</Text>
-                  <Text style={styles.relatedPrice}>{money(p.variants?.[0]?.unitPrice)}</Text>
-                </Pressable>
-              ))}
+              {related.map((p) => {
+                const u = assetUrl(p.imageUrl);
+                return (
+                  <Pressable key={p.productId || p.id} style={styles.related} onPress={() => navigation.push('Product', { slug: p.slug, productId: p.productId || p.id })}>
+                    {u ? <Image source={{ uri: u }} style={styles.relatedImg} contentFit="cover" transition={200} cachePolicy="memory-disk" /> : <View style={[styles.relatedImg, { backgroundColor: COLORS.neutralSoft }]} />}
+                    <Text numberOfLines={2} style={styles.relatedName}>{p.name}</Text>
+                    <Text style={styles.relatedPrice}>{money(p.variants?.[0]?.unitPrice)}</Text>
+                  </Pressable>
+                );
+              })}
             </View>
           </View>
         )}

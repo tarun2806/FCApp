@@ -9,6 +9,7 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.farmers2customers.common.audit.AuditService;
 import com.farmers2customers.common.error.ApiException;
 import com.farmers2customers.common.error.ErrorCode;
 import com.farmers2customers.delivery.adapter.DeliveryProviderAdapter;
@@ -52,6 +53,7 @@ public class DeliveryService {
     private final WebhookDedupService webhookDedup;
     private final Map<String, DeliveryProviderAdapter> adapters;
     private final ObjectMapper objectMapper;
+    private final AuditService auditService;
 
     public DeliveryService(DeliveryProviderRepository providerRepository,
                            DeliveryBookingRepository bookingRepository,
@@ -60,7 +62,8 @@ public class DeliveryService {
                            WebhookEventRepository webhookEventRepository,
                            WebhookDedupService webhookDedup,
                            List<DeliveryProviderAdapter> adapterList,
-                           ObjectMapper objectMapper) {
+                           ObjectMapper objectMapper,
+                           AuditService auditService) {
         this.providerRepository = providerRepository;
         this.bookingRepository = bookingRepository;
         this.eventRepository = eventRepository;
@@ -70,6 +73,7 @@ public class DeliveryService {
         this.adapters = adapterList.stream()
                 .collect(Collectors.toMap(DeliveryProviderAdapter::code, a -> a));
         this.objectMapper = objectMapper;
+        this.auditService = auditService;
     }
 
     // ---------- provider administration ----------
@@ -82,10 +86,11 @@ public class DeliveryService {
     }
 
     public ProviderDto updateProvider(String code, Boolean enabled, Integer priority,
-                                      Map<String, Object> config) {
+                                      Map<String, Object> config, Long actorId) {
         DeliveryProvider p = providerRepository.findByCode(code)
                 .orElseThrow(() -> ApiException.notFound(ErrorCode.NOT_FOUND,
                         "Unknown delivery provider: " + code));
+        ProviderDto before = toDto(p);
         if (enabled != null) {
             p.setActive(enabled);
         }
@@ -102,7 +107,10 @@ public class DeliveryService {
                 throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR, "config must be JSON-serializable");
             }
         }
-        return toDto(providerRepository.save(p));
+        ProviderDto after = toDto(providerRepository.save(p));
+        auditService.recordChange(actorId, "USER", "DELIVERY_PROVIDER_UPDATED",
+                "delivery_provider", code, null, before, after, null);
+        return after;
     }
 
     // ---------- quotes / booking ----------

@@ -30,6 +30,11 @@ public class DeliveryFeedbackEmailListener {
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onOrderDelivered(OrderDeliveredEvent event) {
+        handleOrderDelivered(event);
+    }
+
+    /** Synchronous body — also invoked by the transactional-outbox consumer. */
+    public void handleOrderDelivered(OrderDeliveredEvent event) {
         try {
             deliveryFeedbackService.handleOrderDelivered(event.orderId());
         } catch (Exception e) {

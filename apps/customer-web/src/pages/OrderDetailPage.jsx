@@ -6,7 +6,7 @@ import { api } from '../lib/api.js';
 import RazorpayCheckout from '../components/RazorpayCheckout.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { ErrorCard, OrderStatusBadge, Skeleton } from '../components/ui.jsx';
-import { formatDateTime, money, ORDER_STATUS_LABELS, STATUS_STEPS, qty } from '../lib/format.js';
+import { formatDateTime, money, joinAddr, ORDER_STATUS_LABELS, STATUS_STEPS, qty } from '../lib/format.js';
 
 const CANCELABLE = new Set(['PLACED']);
 
@@ -124,7 +124,7 @@ export default function OrderDetailPage() {
         <div className="rounded-xl border border-black/[0.06] bg-white p-5 shadow-xs text-sm">
           <h2 className="font-semibold">Delivery</h2>
           <p className="mt-2 text-ink-soft">
-            {[addr.line1, addr.area, addr.city, addr.pincode].filter(Boolean).join(', ') || '—'}
+            {joinAddr([addr.line1, addr.area, addr.city, addr.pincode]) || '—'}
           </p>
           {o.delivery && (
             <p className="mt-2 text-xs text-muted">

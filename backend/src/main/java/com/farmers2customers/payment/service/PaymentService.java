@@ -156,8 +156,8 @@ public class PaymentService {
             throw ApiException.conflict(ErrorCode.CONFLICT,
                     "Payment cannot be verified in status " + p.getStatus());
         }
-        capture(p, razorpayPaymentId, "client-verify");
-        return new VerifyResult(p.getId(), p.getStatus(), order.getOrderNumber());
+        Payment captured = capture(p, razorpayPaymentId, "client-verify");
+        return new VerifyResult(captured.getId(), captured.getStatus(), order.getOrderNumber());
     }
 
     /**
@@ -338,15 +338,27 @@ public class PaymentService {
         });
     }
 
-    private void capture(Payment p, String providerPaymentId, String ref) {
-        p.setStatus("CAPTURED");
-        p.setPaidAt(Instant.now());
-        if (providerPaymentId != null) {
-            p.setProviderPaymentId(providerPaymentId);
+    /**
+     * Marks a payment CAPTURED under a pessimistic row lock. Callers check
+     * status on an unlocked read first; two concurrent captures (client
+     * verify racing a webhook, or the reconcile sweep) could both pass that
+     * check — the lock + re-check makes the second a no-op so only one
+     * CHARGE transaction row is ever written.
+     */
+    private Payment capture(Payment p, String providerPaymentId, String ref) {
+        Payment locked = paymentRepository.findByIdForUpdate(p.getId()).orElse(p);
+        if ("CAPTURED".equals(locked.getStatus())) {
+            return locked;
         }
-        paymentRepository.save(p);
-        transactionRepository.save(PaymentTransaction.of(p.getId(), "CHARGE", p.getAmount(),
+        locked.setStatus("CAPTURED");
+        locked.setPaidAt(Instant.now());
+        if (providerPaymentId != null) {
+            locked.setProviderPaymentId(providerPaymentId);
+        }
+        paymentRepository.save(locked);
+        transactionRepository.save(PaymentTransaction.of(locked.getId(), "CHARGE", locked.getAmount(),
                 "SUCCESS", providerPaymentId != null ? providerPaymentId : ref, null));
+        return locked;
     }
 
     private static String text(JsonNode node, String field) {

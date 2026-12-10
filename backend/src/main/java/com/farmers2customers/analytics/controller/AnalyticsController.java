@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.Map;
 
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -24,6 +25,9 @@ public class AnalyticsController {
         this.analyticsService = analyticsService;
     }
 
+    // storeId is optional: outlet-scoped roles may omit it (service scopes the
+    // aggregate to their outlets) but may never pass an unmapped storeId.
+    @PreAuthorize("#storeId == null or @outletGuard.canAccess(authentication, #storeId)")
     @GetMapping("/sales")
     public Map<String, Object> sales(@AuthenticationPrincipal AppUserPrincipal principal,
                                      @RequestParam(required = false) Long storeId,
@@ -36,6 +40,7 @@ public class AnalyticsController {
         return analyticsService.sales(principal.userId(), principal.roles(), storeId, f, t);
     }
 
+    @PreAuthorize("#storeId == null or @outletGuard.canAccess(authentication, #storeId)")
     @GetMapping("/orders")
     public Map<String, Object> orders(@AuthenticationPrincipal AppUserPrincipal principal,
                                       @RequestParam(required = false) Long storeId,
@@ -48,6 +53,7 @@ public class AnalyticsController {
         return analyticsService.orders(principal.userId(), principal.roles(), storeId, f, t);
     }
 
+    @PreAuthorize("#storeId == null or @outletGuard.canAccess(authentication, #storeId)")
     @GetMapping("/inventory")
     public Map<String, Object> inventory(@AuthenticationPrincipal AppUserPrincipal principal,
                                          @RequestParam(required = false) Long storeId) {

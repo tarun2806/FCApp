@@ -66,6 +66,25 @@ f2c:
     # Public base URL of the customer-facing web app — used to build links in
     # transactional emails (email verification, delivery feedback).
     customer-url: ${F2C_CUSTOMER_WEB_URL:http://localhost:5173}
+  geo:
+    # Geocoding provider for /api/v1/geo/*: auto | google | photon | disabled.
+    # auto = google when F2C_GEO_GOOGLE_API_KEY is set, else photon (keyless
+    # OSM-derived default for dev; no SLA — set google for production).
+    provider: ${F2C_GEO_PROVIDER:auto}
+    google:
+      # Server-side only — never exposed to the browser.
+      api-key: ${F2C_GEO_GOOGLE_API_KEY:}
+      base-url: https://maps.googleapis.com/maps/api/geocode
+    photon:
+      base-url: ${F2C_GEO_PHOTON_BASE_URL:https://photon.komoot.io}
+    connect-timeout-ms: ${F2C_GEO_CONNECT_TIMEOUT_MS:3000}
+    read-timeout-ms: ${F2C_GEO_READ_TIMEOUT_MS:5000}
+    cache:
+      # Debounced pin moves and repeated searches hit these TTLs first.
+      search-ttl-seconds: ${F2C_GEO_SEARCH_TTL:600}
+      reverse-ttl-seconds: ${F2C_GEO_REVERSE_TTL:21600}
+      max-entries: ${F2C_GEO_CACHE_MAX:500}
+    user-agent: F2C-Geo/1.0
   security:
     jwt:
       issuer: f2c-api
@@ -129,11 +148,32 @@ f2c:
       auth-key: ${F2C_MSG91_AUTH_KEY:}
       base-url: ${F2C_MSG91_BASE_URL:https://control.msg91.com}
       otp-variable: ${F2C_MSG91_OTP_VARIABLE:OTP}
+  delivery:
+    # Automated provider waterfall: on PACKED/READY_FOR_DISPATCH the
+    # highest-priority enabled delivery_providers row is booked; bookings
+    # without a rider past the SLA are cancelled and cascaded downstream.
+    auto-dispatch-enabled: ${F2C_DELIVERY_AUTO_DISPATCH:true}
+    rider-assignment-sla-minutes: ${F2C_DELIVERY_SLA_MINUTES:30}
   jobs:
     # Periodic jobs guarded by MySQL GET_LOCK so only one instance runs them.
     reservation-expiry-delay-ms: ${F2C_JOB_EXPIRY_MS:60000}
+    delivery-dispatch-delay-ms: ${F2C_JOB_DELIVERY_MS:60000}
     notification-dispatch-delay-ms: ${F2C_JOB_NOTIFY_MS:30000}
     initial-delay-ms: ${F2C_JOB_INITIAL_DELAY_MS:30000}
+  events:
+    outbox:
+      # Transactional outbox (V0038). `types` is the per-event-type rollout
+      # flag: comma-separated simple class names routed to event_outbox
+      # instead of the in-memory ApplicationEventPublisher. Empty = legacy
+      # path for everything (safe default — enable per type in staging first).
+      enabled: ${F2C_OUTBOX_ENABLED:true}
+      types: ${F2C_OUTBOX_TYPES:}
+      poll-delay-ms: ${F2C_OUTBOX_POLL_MS:5000}
+      initial-delay-ms: ${F2C_OUTBOX_INITIAL_DELAY_MS:15000}
+      batch-size: ${F2C_OUTBOX_BATCH_SIZE:50}
+      max-attempts: ${F2C_OUTBOX_MAX_ATTEMPTS:8}
+      stale-processing-minutes: ${F2C_OUTBOX_STALE_MINUTES:5}
+      retention-days: ${F2C_OUTBOX_RETENTION_DAYS:30}
   payments:
     # ONLINE checkout stays disabled until real Razorpay credentials are set.
     online-enabled: ${F2C_PAYMENTS_ONLINE_ENABLED:false}

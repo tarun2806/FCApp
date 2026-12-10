@@ -31,8 +31,8 @@ import jakarta.validation.constraints.NotBlank;
 /** Outlet fulfilment console: order queue, transitions, item updates, rejection. */
 @RestController
 @RequestMapping("/api/v1/admin/stores/{storeId}/orders")
-@PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER') "
-        + "or hasRole('ORDER_STAFF')")
+@PreAuthorize("(hasAnyRole('SUPER_ADMIN','BUSINESS_OWNER','OUTLET_MANAGER','ORDER_STAFF')) "
+        + "and @outletGuard.canAccess(authentication, #storeId)")
 public class AdminOrderController {
 
     public record StatusRequest(@NotBlank String toStatus, String note) {}

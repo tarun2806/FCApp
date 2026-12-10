@@ -30,10 +30,10 @@ public class AuditLog {
     @Column(nullable = false, length = 100)
     private String action;
 
-    @Column(name = "entity_type", length = 50)
+    @Column(name = "entity_type", length = 64)
     private String entityType;
 
-    @Column(name = "entity_id", length = 50)
+    @Column(name = "entity_id", length = 64)
     private String entityId;
 
     @Column(name = "store_id")
@@ -47,6 +47,12 @@ public class AuditLog {
 
     @Column(name = "details_json", columnDefinition = "JSON")
     private String detailsJson;
+
+    @Column(name = "before_json", columnDefinition = "JSON")
+    private String beforeJson;
+
+    @Column(name = "after_json", columnDefinition = "JSON")
+    private String afterJson;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -76,5 +82,9 @@ public class AuditLog {
     public void setUserAgent(String userAgent) { this.userAgent = userAgent; }
     public String getDetailsJson() { return detailsJson; }
     public void setDetailsJson(String detailsJson) { this.detailsJson = detailsJson; }
+    public String getBeforeJson() { return beforeJson; }
+    public void setBeforeJson(String beforeJson) { this.beforeJson = beforeJson; }
+    public String getAfterJson() { return afterJson; }
+    public void setAfterJson(String afterJson) { this.afterJson = afterJson; }
     public Instant getCreatedAt() { return createdAt; }
 }

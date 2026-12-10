@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { api } from '../lib/api.js';
@@ -6,7 +6,9 @@ import { useAuth } from '../lib/auth.jsx';
 import { useCart } from '../lib/cart.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { requestCurrentPosition } from '../lib/geo.js';
-import MapPicker from './MapPicker.jsx';
+import { joinAddr } from '../lib/format.js';
+const MapPicker = lazy(() => import('./MapPicker.jsx'));
+const mapFallback = <div className="shimmer h-72 rounded-md sm:h-96" />;
 
 const LABEL_STYLES = {
   Home: 'bg-brand-soft text-brand-dark',
@@ -109,7 +111,7 @@ export default function LocationSheet({ open, onClose }) {
     setBusy(true); setError('');
     try {
       const res = await api('/store-discovery', { method: 'POST', auth: true, body: { addressId: addr.id } });
-      const summary = [addr.area, addr.city, addr.pincode].filter(Boolean).join(', ');
+      const summary = joinAddr([addr.area, addr.city, addr.pincode]);
       await applyDiscovery(res, {
         addressId: addr.id, label: summary || addr.label,
         latitude: res.location?.latitude ?? null, longitude: res.location?.longitude ?? null,
@@ -128,13 +130,16 @@ export default function LocationSheet({ open, onClose }) {
         await navigator.share({ title: 'Farmers2Customers delivery location', text, url });
         return;
       }
-      await navigator.clipboard.writeText(url);
-      setShareMsg('Link copied — send it to your friend.');
+      // Desktop / no Web Share API: WhatsApp share URL (properly encoded —
+      // no tokens, ids or private data in the link) + clipboard fallback.
+      window.open(`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`, '_blank', 'noopener');
+      try { await navigator.clipboard.writeText(url); } catch { /* clipboard optional */ }
+      setShareMsg('WhatsApp opened — the link is also copied to your clipboard.');
     } catch (e) {
       if (e?.name === 'AbortError') return; // user dismissed the share sheet
       try {
-        await navigator.clipboard.writeText(url);
-        setShareMsg('Link copied — send it to your friend.');
+        window.open(`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`, '_blank', 'noopener');
+        setShareMsg('WhatsApp opened — send the link to your friend.');
       } catch {
         setShareMsg(url);
       }
@@ -222,8 +227,8 @@ export default function LocationSheet({ open, onClose }) {
                         </span>
                         {a.isDefault && <span className="text-[10px] font-semibold text-muted">Default</span>}
                       </span>
-                      <span className="mt-1 block truncate text-sm font-medium">{[a.line1, a.area].filter(Boolean).join(', ') || a.city}</span>
-                      <span className="block truncate text-xs text-ink-soft">{[a.area, a.city, a.pincode].filter(Boolean).join(', ')}</span>
+                      <span className="mt-1 block truncate text-sm font-medium">{joinAddr([a.line1, a.area]) || a.city}</span>
+                      <span className="block truncate text-xs text-ink-soft">{joinAddr([a.area, a.city, a.pincode])}</span>
                     </button>
                   ))}
                 </div>
@@ -244,10 +249,12 @@ export default function LocationSheet({ open, onClose }) {
 
             {mapOpen && (
               <div className="rounded-md border border-line bg-white p-3">
-                <MapPicker busy={busy}
-                  initial={location?.latitude != null && location?.longitude != null
-                    ? { lat: location.latitude, lng: location.longitude } : undefined}
-                  onConfirm={({ latitude, longitude, address }) => discoverByCoords(latitude, longitude, address)} />
+                <Suspense fallback={mapFallback}>
+                  <MapPicker busy={busy}
+                    initial={location?.latitude != null && location?.longitude != null
+                      ? { lat: location.latitude, lng: location.longitude } : undefined}
+                    onConfirm={({ latitude, longitude, address }) => discoverByCoords(latitude, longitude, address)} />
+                </Suspense>
               </div>
             )}
 

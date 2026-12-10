@@ -6,6 +6,7 @@ import LocationSheet from '../../src/components/LocationSheet.jsx';
 import { CartProvider } from '../../src/lib/cart.jsx';
 import { ToastProvider } from '../../src/lib/toast.jsx';
 import { AuthProvider } from '../../src/lib/auth.jsx';
+import { resetSessionGate, setAccessToken } from '../../src/lib/api.js';
 
 const json = (data, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }));
@@ -38,6 +39,8 @@ beforeEach(() => {
   fetchMock.mockReset();
   sessionStorage.clear();
   localStorage.clear();
+  setAccessToken(null);
+  resetSessionGate();
   vi.stubGlobal('fetch', fetchMock);
   fetchMock.mockImplementation((url) => {
     const u = String(url);
@@ -110,7 +113,7 @@ describe('LocationSheet', () => {
   it('shows saved addresses for signed-in customers', async () => {
     fetchMock.mockImplementation((url) => {
       const u = String(url);
-      if (u.includes('/auth/refresh')) return json({ accessToken: 't', user: { id: 1, phone: '+919800000001' } });
+      if (u.includes('/auth/refresh')) return json({ accessToken: 't', user: { id: 1, userType: 'CUSTOMER', phone: '+919800000001' } });
       if (u.includes('/addresses')) return json({ content: [{ id: 5, label: 'Home', line1: '1st Main', area: 'HSR', city: 'Bengaluru', pincode: '560102', isDefault: true }] });
       if (u.includes('/cart')) return json({ items: [] });
       return json({});

@@ -18,7 +18,7 @@ export default function LocationScreen({ navigation }) {
   const [result, setResult] = useState(null);
   const [geoError, setGeoError] = useState('');
   const [error, setError] = useState('');
-  const [form, setForm] = useState({ line1: '', area: '', city: 'Bengaluru', pincode: '', contactName: user?.fullName || '', contactPhone: user?.phone || '' });
+  const [form, setForm] = useState({ line1: '', line2: '', area: '', landmark: '', city: 'Bengaluru', state: 'Karnataka', pincode: '', contactName: user?.fullName || '', contactPhone: user?.phone || '' });
   const [manualAddressId, setManualAddressId] = useState(null);
   const [notifyPhone, setNotifyPhone] = useState('');
   const [notifyDone, setNotifyDone] = useState(false);
@@ -62,17 +62,38 @@ export default function LocationScreen({ navigation }) {
     }
   };
 
+  const composeQuery = () =>
+    [form.line1, form.line2, form.landmark, form.area, form.city, form.state, form.pincode]
+      .map((s) => (s || '').trim()).filter(Boolean).join(', ');
+
+  const geocodeForm = async () => {
+    const q = composeQuery();
+    if (!q) return null;
+    try {
+      const res = await api('/geo/search', { params: { q, limit: 1 }, auth: false, noCache: true });
+      const r = res?.results?.[0];
+      const lat = Number(r?.latitude);
+      const lng = Number(r?.longitude);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+      return { latitude: lat, longitude: lng };
+    } catch {
+      return null;
+    }
+  };
+
   const submitManual = async () => {
     if (isAuthed) {
       try {
         const addr = await api('/addresses', { method: 'POST', body: { ...form, label: 'Home' } });
         setManualAddressId(addr.id);
         setAddressId(addr.id);
-        await runDiscovery({ addressId: addr.id });
+        const geo = await geocodeForm();
+        await runDiscovery(geo ? { ...geo, addressId: addr.id } : { addressId: addr.id });
         return;
       } catch (e) { setError(e.message || 'Could not save address'); return; }
     }
-    await runDiscovery({ pincode: form.pincode });
+    const geo = await geocodeForm();
+    await runDiscovery(geo || { pincode: form.pincode });
   };
 
   const pickOutlet = async (outlet) => {
@@ -115,10 +136,16 @@ export default function LocationScreen({ navigation }) {
                 <Field label="Contact phone"><Input keyboardType="phone-pad" maxLength={10} value={form.contactPhone.replace(/\D/g, '').slice(-10)} onChangeText={(v) => setForm({ ...form, contactPhone: v.replace(/\D/g, '').slice(0, 10) })} /></Field>
               </>}
               <Field label="Address line"><Input placeholder="House no, street" value={form.line1} onChangeText={(v) => setForm({ ...form, line1: v })} /></Field>
+              <Field label="Address line 2 (optional)"><Input placeholder="Apartment, block" value={form.line2} onChangeText={(v) => setForm({ ...form, line2: v })} /></Field>
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <View style={{ flex: 1 }}><Field label="Area / locality"><Input value={form.area} onChangeText={(v) => setForm({ ...form, area: v })} /></Field></View>
-                <View style={{ flex: 1 }}><Field label="Pincode"><Input keyboardType="number-pad" maxLength={6} value={form.pincode} onChangeText={(v) => setForm({ ...form, pincode: v.replace(/\D/g, '').slice(0, 6) })} /></Field></View>
+                <View style={{ flex: 1 }}><Field label="Landmark (optional)"><Input value={form.landmark} onChangeText={(v) => setForm({ ...form, landmark: v })} /></Field></View>
               </View>
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <View style={{ flex: 1 }}><Field label="City"><Input value={form.city} onChangeText={(v) => setForm({ ...form, city: v })} /></Field></View>
+                <View style={{ flex: 1 }}><Field label="State"><Input value={form.state} onChangeText={(v) => setForm({ ...form, state: v })} /></Field></View>
+              </View>
+              <Field label="Pincode"><Input keyboardType="number-pad" maxLength={6} value={form.pincode} onChangeText={(v) => setForm({ ...form, pincode: v.replace(/\D/g, '').slice(0, 6) })} /></Field>
               <PrimaryButton title={discovering ? 'Checking outlets…' : 'Check delivery availability'} onPress={submitManual} loading={discovering} disabled={!form.line1 || !form.pincode} />
             </View>
           )}

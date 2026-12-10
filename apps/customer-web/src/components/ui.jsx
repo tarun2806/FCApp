@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
@@ -187,7 +187,7 @@ export function ProductCard({ product, onAdd, adding }) {
         )}
         <div className="mt-auto flex items-end justify-between gap-2 pt-1.5">
           <div>
-            <span className="font-tabular text-sm font-bold">{money(price)}</span>
+            <span className="font-display font-tabular text-base font-bold tracking-tight">{money(price)}</span>
             {mrp && Number(mrp) > Number(price) && (
               <span className="ml-1 font-tabular text-xs text-muted line-through">{money(mrp)}</span>
             )}
@@ -400,11 +400,41 @@ export function OrderStatusBadge({ status, className = '' }) {
 /* ---------- Modal ---------- */
 
 export function Modal({ open, onClose, title, children, wide }) {
+  const panelRef = useRef(null);
+  const previouslyFocused = useRef(null);
+
   useEffect(() => {
     if (!open) return;
-    const onKey = (e) => { if (e.key === 'Escape') onClose?.(); };
+    previouslyFocused.current = document.activeElement;
+    const onKey = (e) => {
+      if (e.key === 'Escape') { onClose?.(); return; }
+      if (e.key === 'Tab' && panelRef.current) {
+        const focusables = panelRef.current.querySelectorAll(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+        );
+        if (focusables.length === 0) { e.preventDefault(); return; }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault(); last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault(); first.focus();
+        }
+      }
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    // Move focus into the dialog after it mounts.
+    const t = setTimeout(() => {
+      const first = panelRef.current?.querySelector(
+        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+      );
+      (first || panelRef.current)?.focus?.();
+    }, 30);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      clearTimeout(t);
+      previouslyFocused.current?.focus?.();
+    };
   }, [open, onClose]);
 
   return createPortal(
@@ -417,6 +447,8 @@ export function Modal({ open, onClose, title, children, wide }) {
             onClick={onClose} aria-hidden
           />
           <motion.div
+            ref={panelRef}
+            tabIndex={-1}
             role="dialog" aria-modal="true" aria-label={title}
             className={`relative max-h-[90vh] w-full overflow-y-auto rounded-xl border border-line bg-white p-5 shadow-lg ${wide ? 'max-w-3xl' : 'max-w-lg'}`}
             initial={{ opacity: 0, scale: 0.96, y: 12 }}

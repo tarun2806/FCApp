@@ -8,12 +8,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.math.BigDecimal;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -24,6 +27,7 @@ import org.testcontainers.mysql.MySQLContainer;
 import com.farmers2customers.auth.service.LoggingOtpSender;
 import com.farmers2customers.common.audit.AuditLogRepository;
 import com.farmers2customers.store.entity.StoreUser;
+import com.farmers2customers.store.repository.StoreServiceAreaRepository;
 import com.farmers2customers.store.repository.StoreUserRepository;
 import com.farmers2customers.user.service.UserAccountServiceImpl;
 
@@ -56,6 +60,8 @@ class DeliveryZoneIntegrationTest {
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private AuditLogRepository auditLogRepository;
     @Autowired private StoreUserRepository storeUserRepository;
+    @Autowired private StoreServiceAreaRepository serviceAreaRepository;
+    @Autowired private JdbcTemplate jdbcTemplate;
 
     private static int counter = 0;
     private static final String H = "Authorization";
@@ -684,5 +690,51 @@ class DeliveryZoneIntegrationTest {
         JsonNode res = zoneCheck(admin, storeId, 12.91, 77.61);
         assertThat(res.get("inside").asBoolean()).isFalse();
         assertThat(res.get("reason").asText()).contains("fallback");
+    }
+
+    // ---------- V0035: spatial service-area polygons ----------
+
+    @Test
+    void serviceAreaPolygon_spatialIndexResolvesCoverageInsideMySQL() throws Exception {
+        String admin = staffToken("SUPER_ADMIN");
+        long storeId = createStore(admin, "SP-" + (++counter), null);
+
+        // Square lng 77.60–77.62 / lat 12.90–12.92 in WGS84. MySQL 8 stores
+        // SRID 4326 geometries in lat-long axis order, so the WKT ordinates
+        // are (lat lng) pairs — the reverse of GeoJSON. Inserted through the
+        // spatial column since no admin write path exists yet.
+        jdbcTemplate.update(
+                "INSERT INTO store_service_areas (store_id, name, is_active, polygon, created_at, updated_at) "
+                        + "VALUES (?, 'Spatial zone', 1, "
+                        + "ST_GeomFromText('POLYGON((12.90 77.60, 12.90 77.62, 12.92 77.62, "
+                        + "12.92 77.60, 12.90 77.60))', 4326), NOW(6), NOW(6))",
+                storeId);
+
+        BigDecimal insideLat = new BigDecimal("12.91");
+        BigDecimal insideLng = new BigDecimal("77.61");
+        BigDecimal outsideLat = new BigDecimal("13.50");
+        BigDecimal outsideLng = new BigDecimal("80.20");
+
+        assertThat(serviceAreaRepository.countCoveringForStore(storeId, insideLat, insideLng))
+                .isEqualTo(1);
+        assertThat(serviceAreaRepository.countCoveringForStore(storeId, outsideLat, outsideLng))
+                .isZero();
+        assertThat(serviceAreaRepository.findStoreIdsCoveringPoint(insideLat, insideLng))
+                .contains(storeId);
+        assertThat(serviceAreaRepository.findStoreIdsCoveringPoint(outsideLat, outsideLng))
+                .doesNotContain(storeId);
+    }
+
+    @Test
+    void serviceAreaPolygon_emptyGeometry_neverMatches() throws Exception {
+        String admin = staffToken("SUPER_ADMIN");
+        long storeId = createStore(admin, "SPN-" + (++counter), null);
+        // radius/pincode-only area — polygon defaults to GEOMETRYCOLLECTION EMPTY
+        jdbcTemplate.update(
+                "INSERT INTO store_service_areas (store_id, name, pincode, is_active, created_at, updated_at) "
+                        + "VALUES (?, 'Pincode area', '560001', 1, NOW(6), NOW(6))",
+                storeId);
+        assertThat(serviceAreaRepository.countCoveringForStore(storeId,
+                new BigDecimal("12.91"), new BigDecimal("77.61"))).isZero();
     }
 }

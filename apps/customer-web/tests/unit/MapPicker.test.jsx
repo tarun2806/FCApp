@@ -3,26 +3,29 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import MapPicker from '../../src/components/MapPicker.jsx';
 
-// Leaflet needs real layout; stub the map/marker/tile APIs we use.
-vi.mock('leaflet', () => {
+// MapLibre needs WebGL + layout; stub the map/marker APIs we use.
+vi.mock('maplibre-gl', () => {
+  const map = {
+    remove: vi.fn(),
+    getZoom: vi.fn(() => 13),
+    flyTo: vi.fn(),
+    jumpTo: vi.fn(),
+    on: vi.fn(),
+  };
   const marker = {
+    setLngLat: vi.fn().mockReturnThis(),
     addTo: vi.fn().mockReturnThis(),
     on: vi.fn().mockReturnThis(),
-    setLatLng: vi.fn().mockReturnThis(),
-    getLatLng: vi.fn(() => ({ lat: 12.97, lng: 77.59 })),
+    getLngLat: vi.fn(() => ({ lat: 12.97, lng: 77.59 })),
   };
   return {
-    default: {
-      map: vi.fn(() => ({
-        setView: vi.fn().mockReturnThis(),
-        on: vi.fn().mockReturnThis(),
-        getZoom: vi.fn(() => 13),
-        remove: vi.fn(),
-      })),
-      tileLayer: vi.fn(() => ({ addTo: vi.fn() })),
-      marker: vi.fn(() => marker),
-      divIcon: vi.fn(() => ({})),
+    Map: class {
+      constructor() { return map; }
     },
+    Marker: class {
+      constructor() { return marker; }
+    },
+    setWorkerUrl: vi.fn(),
   };
 });
 
@@ -33,22 +36,14 @@ describe('MapPicker confirm contract', () => {
     const onConfirm = vi.fn();
     render(<MapPicker onConfirm={onConfirm} />);
     const btn = screen.getByRole('button', { name: /confirm this location/i });
-    // point is null until the map is interacted with — simulate a pick by
-    // calling the confirm path only when enabled; instead verify disabled
-    // state first, then drive a click through the marker path is complex,
-    // so assert the button exists and is disabled without a point.
+    // point is null until the map is interacted with — confirm stays disabled
+    // until an explicit customer action places a pin.
     expect(btn.disabled).toBe(true);
   });
 
   it('confirm payload contains numeric latitude and longitude keys', async () => {
     const onConfirm = vi.fn();
     const { container } = render(<MapPicker onConfirm={onConfirm} />);
-    // The map div is the only leaflet container; jsdom gives it zero size,
-    // so drive the confirm handler through a synthetic point by clicking
-    // after forcing point state via the search-result path is heavy —
-    // instead directly assert the emitted shape contract by invoking the
-    // button once a point exists. We simulate a map click through Leaflet's
-    // mocked 'on' handler is not exposed, so use the device-location path.
     Object.defineProperty(navigator, 'geolocation', {
       value: { getCurrentPosition: (ok) => ok({ coords: { latitude: 12.9352, longitude: 77.705, accuracy: 10 } }) },
       configurable: true,

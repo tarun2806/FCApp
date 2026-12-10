@@ -82,40 +82,86 @@ export function isRefreshTransient() {
   return !sessionDead && !isRefreshRateLimited() && refreshTransient;
 }
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// One refresh HTTP call. Returns a classified outcome so the caller can
+// decide between retry, transient backoff and definitive session death.
+async function refreshOnce() {
+  const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+    signal: requestSignal(REFRESH_TIMEOUT_MS),
+  });
+  const text = await res.text().catch(() => '');
+  if (res.status === 429) {
+    const retryAfter = Number(res.headers.get('Retry-After'));
+    refreshBlockedUntil = Date.now()
+      + (Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 60_000);
+    return { kind: 'rate-limited' };
+  }
+  if (!res.ok) {
+    // 400 = no refresh credential presented; 401/403 = rejected. Anything
+    // else (5xx, unexpected) is transient: keep the session.
+    if (res.status === 400 || res.status === 401 || res.status === 403) {
+      return { kind: 'rejected', status: res.status };
+    }
+    refreshTransient = true;
+    return { kind: 'transient' };
+  }
+  const data = text ? JSON.parse(text) : null;
+  accessToken = data?.accessToken || null;
+  expiredNotified = false;
+  return { kind: 'ok', data };
+}
+
+// Cross-tab single-flight key for navigator.locks — every admin tab shares
+// the same f2c_refresh cookie, so only one rotation should be in flight per
+// browser profile. Without Web Locks the module-level `refreshing` promise
+// still dedupes calls within this tab.
+const REFRESH_LOCK_NAME = 'f2c.admin.auth.refresh';
+const REFRESH_RETRY_DELAY_MS = 400;
+
 async function tryRefresh() {
   if (sessionDead || Date.now() < refreshBlockedUntil) return null;
   if (!refreshing) {
     refreshTransient = false;
-    refreshing = fetch(`${API_BASE_URL}/auth/refresh`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: '{}',
-      signal: requestSignal(REFRESH_TIMEOUT_MS),
-    })
-      .then(async (res) => {
-        const text = await res.text().catch(() => '');
-        if (res.status === 429) {
-          const retryAfter = Number(res.headers.get('Retry-After'));
-          refreshBlockedUntil = Date.now()
-            + (Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 60_000);
+    refreshing = (async () => {
+      const run = async () => {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          if (attempt > 0) await sleep(REFRESH_RETRY_DELAY_MS);
+          let out;
+          try {
+            out = await refreshOnce();
+          } catch {
+            refreshTransient = true;
+            return null;
+          }
+          if (out.kind === 'ok') return out.data;
+          if (out.kind !== 'rejected') return null; // rate-limited or transient
+          // A rejection can be an in-flight rotation loser: the backend
+          // commits one rotation per refresh token and replays the committed
+          // successor to requests that arrive after the commit. Retrying
+          // once after a short delay turns that 401 into a successful
+          // replay instead of a false session death. A genuinely revoked
+          // token simply rejects again and is latched below.
+          if (attempt === 0 && out.status !== 400) continue;
+          sessionDead = true;
           return null;
         }
-        if (!res.ok) {
-          // 400 = no refresh credential presented; 401/403 = rejected. All
-          // definitive — latch so subsequent 401s don't hammer the limiter.
-          // Anything else (5xx, unexpected) is transient: keep the session.
-          if (res.status === 400 || res.status === 401 || res.status === 403) sessionDead = true;
-          else refreshTransient = true;
-          return null;
+        return null;
+      };
+      try {
+        if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+          return await navigator.locks.request(REFRESH_LOCK_NAME, run);
         }
-        const data = text ? JSON.parse(text) : null;
-        accessToken = data?.accessToken || null;
-        expiredNotified = false;
-        return data;
-      })
-      .catch(() => { refreshTransient = true; return null; })
-      .finally(() => { refreshing = null; });
+        return await run();
+      } catch {
+        refreshTransient = true;
+        return null;
+      }
+    })().finally(() => { refreshing = null; });
   }
   return refreshing;
 }
@@ -258,4 +304,20 @@ export async function api(path, { method = 'GET', body, params, auth = true, ide
 
 export function newIdempotencyKey() {
   return crypto.randomUUID();
+}
+
+// multipart upload (api() is JSON-only)
+export async function apiUpload(path, formData) {
+  const res = await fetch(`${API_BASE_URL}${path}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${getAccessToken()}` },
+    credentials: 'include',
+    body: formData,
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const err = new ApiError(res.status, data?.code, data?.message || data?.detail || `HTTP ${res.status}`, data);
+    throw err;
+  }
+  return data;
 }

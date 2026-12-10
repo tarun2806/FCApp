@@ -40,9 +40,8 @@ import jakarta.validation.constraints.NotNull;
 /** Outlet-scoped catalogue admin: availability, pricing, inventory reads. */
 @RestController
 @RequestMapping("/api/v1/admin/stores/{storeId}")
-@PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') "
-        + "or hasRole('OUTLET_MANAGER') or hasRole('INVENTORY_STAFF') "
-        + "or hasRole('ORDER_STAFF')")
+@PreAuthorize("(hasAnyRole('SUPER_ADMIN','BUSINESS_OWNER','OUTLET_MANAGER','INVENTORY_STAFF','ORDER_STAFF')) "
+        + "and @outletGuard.canAccess(authentication, #storeId)")
 public class AdminOutletCatalogController {
 
     private final OutletAdminCatalogService outletAdmin;
@@ -67,8 +66,8 @@ public class AdminOutletCatalogController {
     }
 
     @PutMapping("/products/{productId}/availability")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') "
-            + "or hasRole('OUTLET_MANAGER') or hasRole('INVENTORY_STAFF')")
+    @PreAuthorize("(hasAnyRole('SUPER_ADMIN','BUSINESS_OWNER','OUTLET_MANAGER','INVENTORY_STAFF')) "
+            + "and @outletGuard.canAccess(authentication, #storeId)")
     public Map<String, Object> setAvailability(@AuthenticationPrincipal AppUserPrincipal principal,
                                                @PathVariable Long storeId, @PathVariable Long productId,
                                                @Valid @RequestBody AvailabilityRequest req) {
@@ -79,8 +78,8 @@ public class AdminOutletCatalogController {
     }
 
     @PutMapping("/variants/{variantId}/price")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') "
-            + "or hasRole('OUTLET_MANAGER') or hasRole('INVENTORY_STAFF')")
+    @PreAuthorize("(hasAnyRole('SUPER_ADMIN','BUSINESS_OWNER','OUTLET_MANAGER','INVENTORY_STAFF')) "
+            + "and @outletGuard.canAccess(authentication, #storeId)")
     public Map<String, Object> setPrice(@AuthenticationPrincipal AppUserPrincipal principal,
                                         @PathVariable Long storeId, @PathVariable Long variantId,
                                         @RequestParam(required = false) Long productId,
@@ -117,8 +116,8 @@ public class AdminOutletCatalogController {
     }
 
     @PostMapping("/inventory/{inventoryId}/adjustments")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER') "
-            + "or hasRole('INVENTORY_STAFF')")
+    @PreAuthorize("(hasAnyRole('SUPER_ADMIN','BUSINESS_OWNER','OUTLET_MANAGER','INVENTORY_STAFF')) "
+            + "and @outletGuard.canAccess(authentication, #storeId)")
     public Map<String, Object> adjust(@AuthenticationPrincipal AppUserPrincipal principal,
                                       @PathVariable Long storeId, @PathVariable Long inventoryId,
                                       @Valid @RequestBody AdjustmentRequest req) {

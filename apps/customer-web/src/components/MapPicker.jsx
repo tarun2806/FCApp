@@ -1,164 +1,243 @@
-import { useEffect, useRef, useState } from 'react';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Map, Marker } from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
 
-import { searchNominatim, reverseNominatim, resultLabel } from '../lib/geocode.js';
+import { searchAddresses, reverseGeocode, resultLabel } from '../lib/geocode.js';
+import { requestCurrentPosition } from '../lib/geo.js';
+import {
+  MAP_STYLE_URL, DEFAULT_CENTER, DEFAULT_ZOOM, PIN_ZOOM, prefersReducedMotion,
+} from '../lib/mapConfig.js';
 
-const BENGALURU = [12.9716, 77.5946];
-
-const pinIcon = L.divIcon({
-  className: 'f2c-pin',
-  html: '<span style="display:block;width:18px;height:18px;margin:0 auto;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#1b7a43;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35)"></span>',
-  iconSize: [18, 18],
-  iconAnchor: [9, 18],
-});
+function pinElement() {
+  const el = document.createElement('div');
+  el.className = 'f2c-map-pin';
+  el.innerHTML = '<span class="f2c-map-pin__dot"></span>';
+  return el;
+}
 
 /**
- * Interactive delivery-location picker on Leaflet + OpenStreetMap.
- * Click/drag the pin or search an address; onConfirm returns
- * { latitude, longitude, address } for /store-discovery.
- * Provider-agnostic seam: swap Nominatim/tiles for Google later via env.
+ * Interactive delivery-location picker on MapLibre GL + configurable vector
+ * tiles (default OpenFreeMap — keyless, commercially permitted; swap the
+ * style via VITE_MAP_STYLE_URL without touching this component).
+ *
+ * Contract (asserted by tests): onConfirm receives exactly
+ * { latitude, longitude, address } — the single-source payload for
+ * /store-discovery. Reverse geocoding is debounced and stale-guarded; a
+ * failed or inconclusive reverse leaves the exact coordinates confirmable.
  */
 export default function MapPicker({ initial, onConfirm, busy = false, confirmLabel = 'Confirm this location' }) {
   const mapEl = useRef(null);
   const mapRef = useRef(null);
   const markerRef = useRef(null);
+  const reverseSeq = useRef(0);
+  const searchSeq = useRef(0);
+  const skipReverse = useRef(false);
+
   const [point, setPoint] = useState(initial || null); // {lat,lng}
   const [address, setAddress] = useState('');
-  const [geocoding, setGeocoding] = useState(false);
+  const [reverseState, setReverseState] = useState('idle'); // idle | loading | unresolved
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState('');
+  const [geoError, setGeoError] = useState('');
+  const [locating, setLocating] = useState(false);
+
+  /** Single entry point for moving the pin (click, drag, search, GPS). */
+  const place = useCallback((lat, lng, { fly = true, zoom, address: known } = {}) => {
+    setPoint({ lat, lng });
+    markerRef.current?.setLngLat([lng, lat]);
+    if (known != null) {
+      skipReverse.current = true;
+      setAddress(known);
+      setReverseState('idle');
+    } else {
+      skipReverse.current = false;
+    }
+    const map = mapRef.current;
+    if (map && fly) {
+      const target = { center: [lng, lat], zoom: zoom ?? Math.max(map.getZoom(), 15) };
+      if (prefersReducedMotion()) map.jumpTo(target);
+      else map.flyTo({ ...target, duration: 600, essential: true });
+    }
+  }, []);
 
   // init map once
   useEffect(() => {
     if (mapRef.current || !mapEl.current) return undefined;
-    const start = point || { lat: BENGALURU[0], lng: BENGALURU[1] };
-    const map = L.map(mapEl.current, { zoomControl: true }).setView([start.lat, start.lng], 13);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    }).addTo(map);
+    const start = initial || DEFAULT_CENTER;
+    const map = new Map({
+      container: mapEl.current,
+      style: MAP_STYLE_URL,
+      center: [start.lng, start.lat],
+      zoom: initial ? PIN_ZOOM : DEFAULT_ZOOM,
+      attributionControl: { compact: false },
+    });
     mapRef.current = map;
-    const marker = L.marker([start.lat, start.lng], { draggable: true, icon: pinIcon }).addTo(map);
+    const marker = new Marker({ draggable: true, anchor: 'bottom', element: pinElement() })
+      .setLngLat([start.lng, start.lat])
+      .addTo(map);
     markerRef.current = marker;
     marker.on('dragend', () => {
-      const p = marker.getLatLng();
-      setPoint({ lat: p.lat, lng: p.lng });
-      reverseAndSet(p.lat, p.lng);
+      const p = marker.getLngLat();
+      place(p.lat, p.lng, { fly: false });
     });
-    map.on('click', (e) => {
-      marker.setLatLng(e.latlng);
-      setPoint({ lat: e.latlng.lat, lng: e.latlng.lng });
-      reverseAndSet(e.latlng.lat, e.latlng.lng);
-    });
-    if (point) reverseAndSet(start.lat, start.lng);
+    map.on('click', (e) => place(e.lngLat.lat, e.lngLat.lng, { fly: false }));
+    return () => {
+      map.remove();
+      mapRef.current = null;
+      markerRef.current = null;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    return () => { map.remove(); mapRef.current = null; markerRef.current = null; };
   }, []);
 
-  // external initial-point changes (e.g. GPS fix)
+  // debounced reverse geocoding for the current pin (stale-guarded)
   useEffect(() => {
-    if (!point || !mapRef.current || !markerRef.current) return;
-    mapRef.current.setView([point.lat, point.lng], Math.max(mapRef.current.getZoom(), 15));
-    markerRef.current.setLatLng([point.lat, point.lng]);
+    if (!point) return undefined;
+    if (skipReverse.current) {
+      skipReverse.current = false;
+      return undefined;
+    }
+    const seq = ++reverseSeq.current;
+    setReverseState('loading');
+    const t = setTimeout(async () => {
+      const res = await reverseGeocode(point.lat, point.lng);
+      if (seq !== reverseSeq.current) return; // superseded by a newer pin move
+      if (res?.label && res.resolved !== false) {
+        setAddress(res.label);
+        setReverseState('idle');
+      } else {
+        // Provider had no address text (or failed) — coordinates remain
+        // valid; the customer may still confirm this exact point.
+        setAddress('');
+        setReverseState('unresolved');
+      }
+    }, 400);
+    return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [point?.lat, point?.lng]);
 
-  const reverseAndSet = async (lat, lng) => {
-    setGeocoding(true);
-    try {
-      const name = await reverseNominatim(lat, lng);
-      setAddress(name || `${lat.toFixed(5)}, ${lng.toFixed(5)}`);
-    } catch {
-      setAddress(`${lat.toFixed(5)}, ${lng.toFixed(5)}`);
-    } finally {
-      setGeocoding(false);
-    }
-  };
-
-  // debounced search
+  // debounced address search (stale-guarded; distinct error state)
   useEffect(() => {
     const q = query.trim();
-    if (q.length < 3) { setResults([]); return undefined; }
+    if (q.length < 3) {
+      setResults([]);
+      setSearchError('');
+      return undefined;
+    }
+    const seq = ++searchSeq.current;
     const t = setTimeout(async () => {
       setSearching(true);
-      try { setResults(await searchNominatim(q)); }
-      catch { setResults([]); }
-      finally { setSearching(false); }
-    }, 450);
+      setSearchError('');
+      try {
+        const res = await searchAddresses(q, point ? { lat: point.lat, lng: point.lng } : {});
+        if (seq !== searchSeq.current) return;
+        setResults(res?.results || []);
+      } catch (e) {
+        if (seq !== searchSeq.current) return;
+        setResults([]);
+        setSearchError(e?.code === 'OFFLINE'
+          ? 'You appear to be offline — check your connection.'
+          : 'Address search is unavailable right now. Try again, use your current location, or drop a pin on the map.');
+      } finally {
+        if (seq === searchSeq.current) setSearching(false);
+      }
+    }, 400);
     return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
 
   const pickResult = (r) => {
-    const lat = parseFloat(r.lat), lng = parseFloat(r.lon);
-    setPoint({ lat, lng });
-    setQuery(''); setResults([]);
-    setAddress(resultLabel(r));
-    if (mapRef.current) mapRef.current.setView([lat, lng], 16);
+    const lat = Number(r.latitude), lng = Number(r.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    place(lat, lng, { fly: true, zoom: PIN_ZOOM, address: resultLabel(r) });
+    setQuery('');
+    setResults([]);
+    setSearchError('');
   };
 
-  const [geoError, setGeoError] = useState('');
-
-  const useDeviceLocation = () => {
+  const useDeviceLocation = async () => {
     setGeoError('');
-    if (!navigator.geolocation) { setGeoError('Location is not supported by this browser.'); return; }
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const lat = pos.coords.latitude, lng = pos.coords.longitude;
-        setPoint({ lat, lng });
-        reverseAndSet(lat, lng);
-      },
-      (err) => {
-        setGeoError(err?.code === 1
-          ? 'Location permission was declined — search or tap the map instead.'
-          : 'Could not detect your location — search or tap the map instead.');
-      },
-      { timeout: 10000 },
-    );
+    setLocating(true);
+    try {
+      const pos = await requestCurrentPosition();
+      if (pos.status === 'ok') {
+        place(pos.latitude, pos.longitude, { fly: true, zoom: Math.max(PIN_ZOOM - 1, 15) });
+      } else {
+        setGeoError(pos.message || 'Could not detect your location — search or tap the map instead.');
+      }
+    } finally {
+      setLocating(false);
+    }
   };
+
+  const summary = address
+    || (reverseState === 'loading' ? 'Reading address…' : '');
+  const unresolved = !address && (reverseState === 'unresolved' || reverseState === 'loading');
 
   return (
     <div className="flex flex-col gap-2">
       <div className="relative">
+        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></svg>
+        </span>
         <input
-          className="h-11 w-full rounded-md border border-line bg-white px-3 text-sm outline-none focus:border-brand"
+          className="h-11 w-full rounded-md border border-line bg-white pl-9 pr-9 text-sm outline-none focus:border-brand"
           placeholder="Search area, street, landmark or PIN code"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           aria-label="Search location"
         />
+        {query && (
+          <button type="button" aria-label="Clear search" onClick={() => { setQuery(''); setResults([]); setSearchError(''); }}
+            className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted hover:text-ink">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
+          </button>
+        )}
+        {searching && <p className="absolute right-9 top-3 text-xs text-muted" role="status">Searching…</p>}
         {results.length > 0 && (
           <ul className="absolute inset-x-0 top-full z-[500] mt-1 max-h-56 overflow-y-auto rounded-md border border-line bg-white shadow-pop">
             {results.map((r) => (
-              <li key={r.place_id}>
+              <li key={r.id || r.label}>
                 <button type="button" onClick={() => pickResult(r)}
                   className="block w-full px-3 py-2 text-left text-sm hover:bg-brand-soft">
-                  {resultLabel(r)}
+                  <span className="block font-medium text-ink">{resultLabel(r)}</span>
+                  {[r.locality, r.city, r.state].filter(Boolean).join(', ') && (
+                    <span className="block text-xs text-muted">{[r.locality, r.city, r.state].filter(Boolean).join(', ')}</span>
+                  )}
                 </button>
               </li>
             ))}
           </ul>
         )}
-        {searching && <p className="absolute right-3 top-3 text-xs text-muted">Searching…</p>}
+        {searchError && <p className="mt-1 text-xs text-warning" role="alert">{searchError}</p>}
+        {!searchError && query.trim().length >= 3 && !searching && results.length === 0 && (
+          <p className="mt-1 text-xs text-muted">No results — try a landmark or PIN code.</p>
+        )}
       </div>
 
-      <div ref={mapEl} className="h-64 w-full overflow-hidden rounded-md border border-line sm:h-80" />
+      <div ref={mapEl} className="h-72 w-full overflow-hidden rounded-md border border-line sm:h-96" />
 
       <div className="flex items-center justify-between gap-2">
-        <button type="button" onClick={useDeviceLocation}
-          className="text-sm font-medium text-brand hover:underline">
-          Use my current location
+        <button type="button" onClick={useDeviceLocation} disabled={locating}
+          className="text-sm font-medium text-brand hover:underline disabled:opacity-50">
+          {locating ? 'Locating…' : 'Use my current location'}
         </button>
-        <span className="text-xs text-muted">{geocoding ? 'Reading address…' : 'Tap the map or drag the pin'}</span>
+        <span className="text-xs text-muted" role="status">
+          {reverseState === 'loading' ? 'Reading address…' : 'Move the map or drag the pin'}
+        </span>
       </div>
-      {geoError && <p className="text-xs text-warning">{geoError}</p>}
+      {geoError && <p className="text-xs text-warning" role="alert">{geoError}</p>}
 
-      {address && (
-        <p className="rounded-md bg-canvas px-3 py-2 text-sm text-ink">
-          <span className="font-medium">Selected: </span>{address}
-        </p>
-      )}
+      <div className="rounded-md bg-canvas px-3 py-2 text-sm text-ink" aria-live="polite">
+        <span className="font-medium">Selected: </span>
+        {summary || (point ? `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}` : 'tap the map to place a pin')}
+        {unresolved && point && (
+          <span className="mt-0.5 block text-xs text-warning">
+            We couldn't read an exact address here — you can still confirm these coordinates.
+          </span>
+        )}
+      </div>
 
       <button type="button" disabled={!point || busy} onClick={() => onConfirm?.({ latitude: point.lat, longitude: point.lng, address })}
         className="h-11 w-full rounded-md bg-brand font-semibold text-white hover:bg-brand-dark disabled:opacity-50">

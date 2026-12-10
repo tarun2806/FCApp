@@ -27,14 +27,17 @@ public class AdminAuditController {
 
     private final AuditLogRepository auditLogRepository;
     private final OutletScopeService outletScope;
+    private final AuditLogMapper auditLogMapper;
 
-    public AdminAuditController(AuditLogRepository auditLogRepository, OutletScopeService outletScope) {
+    public AdminAuditController(AuditLogRepository auditLogRepository, OutletScopeService outletScope,
+                                AuditLogMapper auditLogMapper) {
         this.auditLogRepository = auditLogRepository;
         this.outletScope = outletScope;
+        this.auditLogMapper = auditLogMapper;
     }
 
     @GetMapping
-    public Page<AuditLog> search(@AuthenticationPrincipal AppUserPrincipal principal,
+    public Page<AuditLogResponse> search(@AuthenticationPrincipal AppUserPrincipal principal,
                                  @RequestParam(required = false) String entityType,
                                  @RequestParam(required = false) String entityId,
                                  @RequestParam(required = false) Long storeId,
@@ -49,6 +52,6 @@ public class AdminAuditController {
                 throw ApiException.forbidden(ErrorCode.FORBIDDEN, "No access to this outlet");
             }
         }
-        return auditLogRepository.search(entityType, entityId, storeId, actorId, pageable);
+        return auditLogMapper.toPage(auditLogRepository.search(entityType, entityId, storeId, actorId, pageable));
     }
 }

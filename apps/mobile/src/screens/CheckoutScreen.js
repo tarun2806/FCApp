@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { useNavigation } from '@react-navigation/native';
 
@@ -270,6 +270,7 @@ export default function CheckoutScreen() {
   const methods = quote?.paymentMethods || ['COD'];
 
   return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <ScrollView style={{ flex: 1, backgroundColor: COLORS.canvas }} contentContainerStyle={{ padding: 14, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
       {/* Address */}
       <Card>
@@ -350,6 +351,7 @@ export default function CheckoutScreen() {
         {!quote?.eligible && quote?.issues?.length > 0 && <Text style={{ color: COLORS.danger, fontSize: 12, marginTop: 8 }}>{quote.issues[0]}</Text>}
       </Card>
     </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 

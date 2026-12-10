@@ -7,7 +7,7 @@ const PROBE_INTERVAL_MS = 30_000;
 
 async function probeApi() {
   try {
-    await api('/categories', { params: { size: 1 }, auth: false });
+    await api('/categories', { params: { size: 1 }, auth: false, noCache: true });
     return true;
   } catch {
     return false;

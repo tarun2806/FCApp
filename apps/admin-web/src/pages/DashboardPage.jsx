@@ -10,10 +10,16 @@ import { Badge, Card, EmptyState, ErrorState, PageHeader, Skeleton, StatCard } f
 import { CompareBars, RevenueAreaChart, StatusBreakdown, useDailyRevenue } from '../components/charts.jsx';
 import { FadeIn, Stagger, StaggerItem } from '../components/animate.jsx';
 
+function istDateKey(d) {
+  // Calendar date in Asia/Kolkata — toISOString() would shift the window a
+  // day near IST midnight.
+  return new Date(d.getTime() + 5.5 * 3600_000).toISOString().slice(0, 10);
+}
+
 function isoDaysAgo(n) {
   const d = new Date();
   d.setDate(d.getDate() - n);
-  return d.toISOString().slice(0, 10);
+  return istDateKey(d);
 }
 
 export default function DashboardPage() {

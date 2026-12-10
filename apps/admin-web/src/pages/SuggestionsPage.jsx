@@ -9,26 +9,27 @@ const STATUSES = ['', 'PENDING', 'IN_REVIEW', 'ACCEPTED', 'REJECTED'];
 const CAT_LABEL = { VEGETABLES: 'Vegetables', FRUITS: 'Fruits', FLOWERS: 'Flowers', SPROUTS: 'Sprouts', MASALA_ITEMS: 'Masala', OTHER: 'Other' };
 
 export default function SuggestionsPage() {
-  const { toast } = useToast();
+  const { toast, error: toastError } = useToast();
   const [status, setStatus] = useState('');
-  const [page, setPage] = useState({ number: 0, totalPages: 0 });
+  const [pageNum, setPageNum] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
   const [data, setData] = useState(null);
   const [err, setErr] = useState(null);
   const [note, setNote] = useState({});
 
-  function load(p = page.number) {
+  function load(p = pageNum) {
     setErr(null);
-    api('/admin/product-suggestions', { params: { page: p, size: 20 } })
+    api('/admin/product-suggestions', { params: { page: p, size: 20, ...(status ? { status } : {}) } })
       .then((res) => {
-        let rows = res.content || [];
-        if (status) rows = rows.filter((r) => r.status === status);
-        setData(rows);
-        setPage({ number: res.page?.number ?? p, totalPages: res.page?.totalPages ?? 1 });
+        setData(res.content || []);
+        setPageNum(res.page?.number ?? p);
+        setTotalPages(res.page?.totalPages ?? 1);
       })
       .catch((e) => setErr(e.message));
   }
+  // Reload from the first page whenever the status filter changes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => load(0), []);
+  useEffect(() => { setPageNum(0); load(0); }, [status]);
 
   async function review(s, st) {
     try {
@@ -36,8 +37,8 @@ export default function SuggestionsPage() {
         method: 'POST', body: { status: st, adminNote: note[s.id] || null },
       });
       toast(`Marked ${st.toLowerCase()}`);
-      load();
-    } catch (e) { toast(e.message); }
+      load(pageNum);
+    } catch (e) { toastError(e.message); }
   }
 
   return (
@@ -96,7 +97,7 @@ export default function SuggestionsPage() {
         </Card>
       )}
       {data && data.length > 0 && (
-        <div className="mt-4"><Pagination page={page} onPage={(n) => load(n)} /></div>
+        <div className="mt-4"><Pagination page={pageNum} totalPages={totalPages} onPage={(n) => load(n)} /></div>
       )}
     </div>
   );

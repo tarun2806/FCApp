@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-import org.springframework.context.ApplicationEventPublisher;
+import com.farmers2customers.common.event.DomainEvents;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -69,7 +69,7 @@ public class TicketService {
     private final NotificationService notificationService;
     private final RateLimiter rateLimiter;
     private final ImageStorageService imageStorage;
-    private final ApplicationEventPublisher events;
+    private final DomainEvents events;
 
     public TicketService(SupportTicketRepository ticketRepository,
                          SupportTicketMessageRepository messageRepository,
@@ -81,7 +81,7 @@ public class TicketService {
                          NotificationService notificationService,
                          RateLimiter rateLimiter,
                          ImageStorageService imageStorage,
-                         ApplicationEventPublisher events) {
+                         DomainEvents events) {
         this.ticketRepository = ticketRepository;
         this.messageRepository = messageRepository;
         this.historyRepository = historyRepository;
@@ -290,7 +290,8 @@ public class TicketService {
         notificationService.notifyUser(t.getUserId(), "SUPPORT_REPLY",
                 "New reply on your ticket " + t.getTicketNumber(),
                 t.getSubject(), "{\"ticketId\":" + t.getId() + "}");
-        events.publishEvent(new SupportReplyEvent(t.getUserId(), t.getId()));
+        events.emit(new SupportReplyEvent(t.getUserId(), t.getId()),
+                "TICKET", String.valueOf(t.getId()));
         return MessageDto.of(m);
     }
 

@@ -6,6 +6,7 @@ import LoginPopup from '../../src/components/LoginPopup.jsx';
 import { LoginModalProvider, useLoginModal } from '../../src/lib/loginModal.jsx';
 import { ToastProvider } from '../../src/lib/toast.jsx';
 import { AuthProvider } from '../../src/lib/auth.jsx';
+import { resetSessionGate, setAccessToken } from '../../src/lib/api.js';
 
 const json = (data, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }));
@@ -37,13 +38,15 @@ const fetchMock = vi.fn();
 beforeEach(() => {
   fetchMock.mockReset();
   sessionStorage.clear();
+  setAccessToken(null);
+  resetSessionGate();
   vi.stubGlobal('fetch', fetchMock);
   fetchMock.mockImplementation((url) => {
     const u = String(url);
     if (u.includes('/auth/refresh')) return json({ message: 'no session' }, 401);
     if (u.includes('/auth/otp/request')) return json({ expiresInSeconds: 300 });
     if (u.includes('/auth/otp/verify')) {
-      return json({ accessToken: 'tok', user: { id: 1, phone: '+919800000001' } });
+      return json({ accessToken: 'tok', user: { id: 1, userType: 'CUSTOMER', phone: '+919800000001' } });
     }
     return json({});
   });

@@ -1,10 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
-import { api, isRefreshTransient, refreshSession, resetSessionGate, setAccessToken, setSessionExpiredHandler } from './api.js';
+import { api, isRefreshRateLimited, isRefreshTransient, refreshSession, resetSessionGate, setAccessToken, setSessionExpiredHandler } from './api.js';
 
 const AuthContext = createContext(null);
 
 const LS_STORE = 'f2c.admin.storeId';
+// Bounded backoff for boot-time session restore — enough to ride out a
+// backend restart without hammering the refresh rate-limit bucket.
+const RESTORE_DELAYS_MS = [0, 800, 1600, 3200];
 
 function loadStoreId() {
   const v = localStorage.getItem(LS_STORE);
@@ -19,26 +22,42 @@ export function AuthProvider({ children }) {
   const [stores, setStores] = useState([]);
   const [storeId, setStoreIdState] = useState(loadStoreId);
 
+  // Applies a token-pair response to admin state. Returns false when the
+  // profile is not STAFF — the f2c_refresh cookie is shared by every app on
+  // this host (cookies ignore ports), so a customer-web session can rotate
+  // it and hand this app a CUSTOMER profile. That is a definitive "not an
+  // admin session", never a transient failure.
   const applySession = useCallback((data) => {
+    if (data?.user?.userType !== 'STAFF') {
+      setAccessToken(null);
+      setUser(null);
+      return false;
+    }
     resetSessionGate();
     setAccessToken(data.accessToken);
     setUser(data.user || null);
+    return true;
   }, []);
 
-  // On mount / retry: try silent refresh via httpOnly cookie. A transient
-  // failure (backend restart, network blip) gets one delayed retry and then a
-  // retryable error screen — only a definitive rejection goes to /login.
+  // On mount / retry: try silent refresh via httpOnly cookie. Transient
+  // failures (backend restart, network blip) get bounded backoff retries —
+  // enough to ride out a dev-server restart — and only then a retryable
+  // error screen. Definitive rejections go straight to /login.
   const restore = useCallback(async () => {
-    let data = await refreshSession().catch(() => null);
-    if (!data && isRefreshTransient()) {
-      await new Promise((r) => setTimeout(r, 1200));
+    // Rate-limit cooldown is transient too — a 429 at boot must not bounce
+    // the admin to /login as if the session were dead.
+    const transient = () => isRefreshTransient() || isRefreshRateLimited();
+    let data = null;
+    for (const delay of RESTORE_DELAYS_MS) {
+      if (delay) await new Promise((r) => setTimeout(r, delay));
       data = await refreshSession().catch(() => null);
+      if (data || !transient()) break;
     }
     if (data) {
       applySession(data);
       setBootFailed(false);
     } else {
-      setBootFailed(isRefreshTransient());
+      setBootFailed(transient());
     }
     setReady(true);
   }, [applySession]);
@@ -102,7 +121,11 @@ export function AuthProvider({ children }) {
 
   const staffLogin = useCallback(async (email, password) => {
     const data = await api('/auth/staff/login', { method: 'POST', body: { email, password }, auth: false });
-    applySession(data);
+    if (!applySession(data)) {
+      const e = new Error('This account does not have admin access.');
+      e.code = 'NOT_STAFF';
+      throw e;
+    }
     return data.user;
   }, [applySession]);
 

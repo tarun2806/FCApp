@@ -50,6 +50,8 @@ public class AddressService {
 
     public AddressResponse create(Long userId, AddressInput in) {
         validatePincode(in);
+        validateCoordinates(in);
+        validateContactPhone(in);
         // Serialize address writes per user so concurrent submissions cannot
         // both pass the duplicate check and insert two rows.
         userRepository.findByIdForUpdate(userId);
@@ -59,6 +61,7 @@ public class AddressService {
         }
         Address a = Address.create(userId);
         apply(a, in);
+        a.setLabel(uniqueLabel(userId, a.getLabel(), null));
         boolean first = addressRepository
                 .findByUserIdAndDeletedAtIsNullOrderByIsDefaultDescCreatedAtAsc(userId).isEmpty();
         a.setDefault(first);
@@ -72,12 +75,18 @@ public class AddressService {
 
     public AddressResponse update(Long userId, Long id, AddressInput in) {
         validatePincode(in);
+        validateCoordinates(in);
+        validateContactPhone(in);
+        // Same per-user serialization as create() — keeps label numbering and
+        // the duplicate check atomic against concurrent writes.
+        userRepository.findByIdForUpdate(userId);
         Address a = owned(userId, id);
         if (findDuplicate(userId, in, id) != null) {
             throw ApiException.conflict(ErrorCode.CONFLICT,
                     "An identical address already exists — edit that address instead");
         }
         apply(a, in);
+        a.setLabel(uniqueLabel(userId, a.getLabel(), id));
         return AddressResponse.from(addressRepository.save(a));
     }
 
@@ -249,10 +258,83 @@ public class AddressService {
         }
     }
 
+    /**
+     * Recipient phone is optional but must be a valid Indian mobile when
+     * present — accepts bare 10-digit or +91/91-prefixed input and normalizes
+     * to the 10-digit form the delivery/contact flows expect. Same numbering
+     * plan as {@code OtpService#INDIAN_MOBILE} minus the country prefix.
+     */
+    private void validateContactPhone(AddressInput in) {
+        String phone = normalizePhone(in.contactPhone());
+        if (phone == null) return;
+        if (!phone.matches("^[6-9]\\d{9}$")) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
+                    "Recipient phone must be a valid 10-digit Indian mobile number");
+        }
+    }
+
+    private static String normalizePhone(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String digits = raw.replaceAll("\\D", "");
+        if (digits.length() == 12 && digits.startsWith("91")) digits = digits.substring(2);
+        return digits.isEmpty() ? null : digits;
+    }
+
+    /**
+     * Coordinates are optional (pincode-only addresses remain valid) but must
+     * be paired and in range when present — a half-set or nonsense point
+     * would silently break polygon/radius serviceability matching later.
+     */
+    private void validateCoordinates(AddressInput in) {
+        boolean hasLat = in.latitude() != null;
+        boolean hasLng = in.longitude() != null;
+        if (hasLat != hasLng) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
+                    "latitude and longitude required together");
+        }
+        if (!hasLat) return;
+        double lat = in.latitude().doubleValue();
+        double lng = in.longitude().doubleValue();
+        if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR, "Coordinate out of range");
+        }
+    }
+
+    /**
+     * Deterministic label de-duplication: a customer cannot hold two active
+     * addresses with the same label. Collisions are auto-numbered
+     * ("Home" → "Home 2" → "Home 3"…) rather than rejected, matching the
+     * location picker's suggested labels. Comparison is case-insensitive and
+     * ignores soft-deleted rows; {@code excludeId} skips the row being edited.
+     */
+    private String uniqueLabel(Long userId, String label, Long excludeId) {
+        if (label == null || label.isBlank()) {
+            return label;
+        }
+        String base = label.trim();
+        java.util.Set<String> taken = new java.util.HashSet<>();
+        for (Address other : addressRepository
+                .findByUserIdAndDeletedAtIsNullOrderByIsDefaultDescCreatedAtAsc(userId)) {
+            if (excludeId != null && excludeId.equals(other.getId())) continue;
+            if (other.getLabel() != null && !other.getLabel().isBlank()) {
+                taken.add(other.getLabel().trim().toLowerCase(Locale.ROOT));
+            }
+        }
+        if (!taken.contains(base.toLowerCase(Locale.ROOT))) {
+            return base;
+        }
+        for (int n = 2; ; n++) {
+            String candidate = base + " " + n;
+            if (!taken.contains(candidate.toLowerCase(Locale.ROOT))) {
+                return candidate;
+            }
+        }
+    }
+
     private void apply(Address a, AddressInput in) {
         a.setLabel(in.label());
         a.setContactName(in.contactName());
-        a.setContactPhone(in.contactPhone());
+        a.setContactPhone(normalizePhone(in.contactPhone()));
         a.setLine1(in.line1());
         a.setLine2(in.line2());
         a.setLandmark(in.landmark());

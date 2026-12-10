@@ -7,6 +7,7 @@ import { useToast } from '../lib/toast.jsx';
 import { ApiError } from '../lib/api.js';
 import { Field, inputCls } from './ui.jsx';
 import { APP_NAME } from '../constants/config.js';
+import BrandMark from './BrandMark.jsx';
 
 const INDIAN_MOBILE = /^[6-9]\d{9}$/;
 
@@ -136,10 +137,10 @@ export default function LoginPopup() {
           {/* Left promo panel — desktop only */}
           <aside className="hidden flex-col bg-gradient-to-br from-brand-soft via-white to-accent-soft p-8 md:flex">
             <div className="flex items-center gap-2">
-              <span className="text-2xl" aria-hidden>🌿</span>
-              <span className="text-lg font-bold text-brand">{APP_NAME}</span>
+              <BrandMark />
+              <span className="font-display text-lg font-bold text-ink">{APP_NAME}</span>
             </div>
-            <h2 className="mt-8 text-2xl font-bold leading-snug text-ink">
+            <h2 className="mt-8 font-display text-2xl font-bold leading-snug text-ink">
               Freshness Delivered to Your Doorstep
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-ink-soft">
@@ -152,8 +153,8 @@ export default function LoginPopup() {
           <div className="p-6 sm:p-8">
             {/* Compact brand strip for mobile */}
             <div className="mb-5 flex items-center gap-2 md:hidden">
-              <span className="text-xl" aria-hidden>🌿</span>
-              <span className="font-bold text-brand">{APP_NAME}</span>
+              <BrandMark className="h-7 w-7" />
+              <span className="font-display font-bold text-ink">{APP_NAME}</span>
             </div>
 
             {step === 'phone' ? (

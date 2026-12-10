@@ -1,5 +1,6 @@
 package com.farmers2customers.delivery.repository;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -15,4 +16,7 @@ public interface DeliveryBookingRepository extends JpaRepository<DeliveryBooking
     List<DeliveryBooking> findByOrderIdInOrderByIdDesc(Collection<Long> orderIds);
     Optional<DeliveryBooking> findByProviderIdAndProviderBookingId(Long providerId,
                                                                   String providerBookingId);
+
+    /** Bookings in any of the given statuses created before the cutoff — SLA reaper scan. */
+    List<DeliveryBooking> findByStatusInAndCreatedAtBefore(Collection<String> statuses, Instant before);
 }

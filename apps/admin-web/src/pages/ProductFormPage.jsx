@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
-import { api, getAccessToken } from '../lib/api.js';
-import { API_BASE_URL } from '../constants/config.js';
+import { api, apiUpload } from '../lib/api.js';
 import { useToast } from '../lib/toast.jsx';
 import { Badge, Card, EmptyState, Field, inputCls, PageHeader, Skeleton, statusTone } from '../components/ui.jsx';
 import { money, qty } from '../lib/format.js';
@@ -280,15 +279,4 @@ export default function ProductFormPage() {
   );
 }
 
-// multipart upload (api() is JSON-only)
-async function apiUpload(path, formData) {
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${getAccessToken()}` },
-    credentials: 'include',
-    body: formData,
-  });
-  const data = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(data?.message || `HTTP ${res.status}`);
-  return data;
-}
+

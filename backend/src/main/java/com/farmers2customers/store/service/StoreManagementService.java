@@ -59,6 +59,7 @@ public class StoreManagementService {
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
+    private final OutletScopeService outletScopeService;
 
     public StoreManagementService(StoreRepository storeRepository, StoreUserRepository storeUserRepository,
                                   StoreServiceAreaRepository serviceAreaRepository,
@@ -67,7 +68,7 @@ public class StoreManagementService {
                                   DeliverySlotRepository slotRepository,
                                   StoreSettingRepository settingRepository,
                                   UserRepository userRepository, RoleRepository roleRepository,
-                                  PasswordEncoder passwordEncoder) {
+                                  PasswordEncoder passwordEncoder, OutletScopeService outletScopeService) {
         this.storeRepository = storeRepository;
         this.storeUserRepository = storeUserRepository;
         this.serviceAreaRepository = serviceAreaRepository;
@@ -78,6 +79,7 @@ public class StoreManagementService {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.passwordEncoder = passwordEncoder;
+        this.outletScopeService = outletScopeService;
     }
 
     // ---------- public reads ----------
@@ -455,8 +457,13 @@ public class StoreManagementService {
 
     // ---------- admin: staff ----------
 
+    /**
+     * Staff &amp; Permissions listing — strictly user_type = 'STAFF'.
+     * Phone-OTP customers (user_type = 'CUSTOMER') must never leak into
+     * this list even if they somehow hold staff-looking role rows.
+     */
     public Page<User> listStaff(Pageable pageable) {
-        return userRepository.findAll(pageable);
+        return userRepository.findStaffPage(UserType.STAFF, pageable);
     }
 
     @Transactional
@@ -505,6 +512,9 @@ public class StoreManagementService {
             storeUserRepository.save(new StoreUser(storeId, saved.getId(), first));
             first = false;
         }
+        // Roles and outlet mappings changed — drop the cached authorization
+        // scope so @outletGuard sees the new mapping immediately.
+        outletScopeService.evictUser(saved.getId());
         return saved;
     }
 

@@ -3,6 +3,7 @@ import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import { useAuth } from '../lib/auth';
@@ -26,7 +27,9 @@ import ProfileScreen from '../screens/ProfileScreen';
 import AddressesScreen from '../screens/AddressesScreen';
 import WishlistScreen from '../screens/WishlistScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
+import NotificationPrefsScreen from '../screens/NotificationPrefsScreen';
 import SupportScreen from '../screens/SupportScreen';
+import SuggestScreen from '../screens/SuggestScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -46,7 +49,7 @@ const ICONS = {
 
 function TabIcon({ name, focused, badge }) {
   return (
-    <View style={styles.tabIconWrap}>
+    <View style={[styles.tabIconWrap, focused && styles.tabIconOn]}>
       <Ionicons name={(ICONS[name] || ['ellipse'])[focused ? 0 : 1]} size={22} color={focused ? COLORS.brand : COLORS.muted} />
       {badge > 0 && <View style={styles.badge}><Text style={styles.badgeText}>{badge > 99 ? '99+' : badge}</Text></View>}
     </View>
@@ -103,7 +106,9 @@ function ProfileStack() {
       <Stack.Screen name="Addresses" component={AddressesScreen} options={screenOpts('Addresses')} />
       <Stack.Screen name="Wishlist" component={WishlistScreen} options={screenOpts('Wishlist')} />
       <Stack.Screen name="Notifications" component={NotificationsScreen} options={screenOpts('Notifications')} />
+      <Stack.Screen name="NotificationPrefs" component={NotificationPrefsScreen} options={screenOpts('Notification preferences')} />
       <Stack.Screen name="Support" component={SupportScreen} options={screenOpts('Help & support')} />
+      <Stack.Screen name="Suggest" component={SuggestScreen} options={screenOpts('Suggest a product')} />
       <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />
     </Stack.Navigator>
   );
@@ -111,13 +116,19 @@ function ProfileStack() {
 
 function Tabs() {
   const { itemCount } = useCart();
+  const insets = useSafeAreaInsets();
+  const tabBarHeight = 60 + insets.bottom;
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarActiveTintColor: COLORS.brand,
         tabBarInactiveTintColor: COLORS.muted,
-        tabBarStyle: { backgroundColor: '#fff', borderTopColor: COLORS.line, height: 60, paddingBottom: 8, paddingTop: 6 },
+        tabBarStyle: {
+          backgroundColor: '#fff', borderTopColor: 'rgba(20,32,26,0.06)', height: tabBarHeight,
+          paddingBottom: 8 + insets.bottom, paddingTop: 6,
+          shadowColor: '#14201a', shadowOpacity: 0.06, shadowRadius: 12, shadowOffset: { width: 0, height: -4 }, elevation: 8,
+        },
         tabBarLabelStyle: { fontSize: 10, fontWeight: '600' },
         tabBarIcon: ({ focused }) => <TabIcon name={route.name} focused={focused} badge={route.name === 'Cart' ? itemCount : 0} />,
       })}>
@@ -199,7 +210,8 @@ export default function RootNavigator() {
 const styles = StyleSheet.create({
   splash: { flex: 1, backgroundColor: COLORS.brandSoft, alignItems: 'center', justifyContent: 'center' },
   splashText: { fontSize: 24, fontWeight: '800', color: COLORS.brand },
-  tabIconWrap: { alignItems: 'center' },
+  tabIconWrap: { alignItems: 'center', justifyContent: 'center', minWidth: 48, height: 28, borderRadius: 14 },
+  tabIconOn: { backgroundColor: COLORS.brandSoft },
   badge: { position: 'absolute', top: -4, right: -10, backgroundColor: COLORS.danger, borderRadius: 8, minWidth: 16, height: 16, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
   badgeText: { color: '#fff', fontSize: 9, fontWeight: '700' },
   onboard: { flex: 1, backgroundColor: COLORS.brandSoft, alignItems: 'center', justifyContent: 'center', padding: 24 },

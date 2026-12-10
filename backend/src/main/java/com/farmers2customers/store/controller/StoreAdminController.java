@@ -101,6 +101,8 @@ public class StoreAdminController {
     }
 
     @GetMapping("/stores/{storeId}")
+    @PreAuthorize("(hasAnyRole('SUPER_ADMIN','BUSINESS_OWNER','OUTLET_MANAGER','INVENTORY_STAFF','ORDER_STAFF','SUPPORT_STAFF')) "
+            + "and @outletGuard.canAccess(authentication, #storeId)")
     public StoreAdminDto getStore(@AuthenticationPrincipal AppUserPrincipal principal,
                                   @PathVariable Long storeId) {
         requireAccess(principal, storeId);
@@ -110,7 +112,8 @@ public class StoreAdminController {
     }
 
     @PutMapping("/stores/{storeId}")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
+    @PreAuthorize("(hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')) "
+            + "and @outletGuard.canAccess(authentication, #storeId)")
     public StoreAdminDto updateStore(@AuthenticationPrincipal AppUserPrincipal principal,
                                      @PathVariable Long storeId, @Valid @RequestBody StoreInput input) {
         requireAccess(principal, storeId);
@@ -125,7 +128,8 @@ public class StoreAdminController {
      * audited, and protected by optimistic locking against concurrent edits.
      */
     @PutMapping("/stores/{storeId}/location")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
+    @PreAuthorize("(hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')) "
+            + "and @outletGuard.canAccess(authentication, #storeId)")
     public StoreAdminDto confirmLocation(@AuthenticationPrincipal AppUserPrincipal principal,
                                          @PathVariable Long storeId,
                                          @Valid @RequestBody LocationUpdateRequest input) {
@@ -139,7 +143,8 @@ public class StoreAdminController {
     }
 
     @PutMapping("/stores/{storeId}/status")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
+    @PreAuthorize("(hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')) "
+            + "and @outletGuard.canAccess(authentication, #storeId)")
     public StoreAdminDto setStatus(@AuthenticationPrincipal AppUserPrincipal principal,
                                    @PathVariable Long storeId,
                                    @RequestBody Map<String, Object> body) {
@@ -159,6 +164,8 @@ public class StoreAdminController {
 
     /** Operating-status history for an outlet, sourced from the audit trail. */
     @GetMapping("/stores/{storeId}/status-history")
+    @PreAuthorize("(hasAnyRole('SUPER_ADMIN','BUSINESS_OWNER','OUTLET_MANAGER','INVENTORY_STAFF','ORDER_STAFF','SUPPORT_STAFF')) "
+            + "and @outletGuard.canAccess(authentication, #storeId)")
     public List<Map<String, Object>> statusHistory(@AuthenticationPrincipal AppUserPrincipal principal,
                                                    @PathVariable Long storeId) {
         requireAccess(principal, storeId);
@@ -192,6 +199,8 @@ public class StoreAdminController {
     // ---------- service areas ----------
 
     @GetMapping("/stores/{storeId}/service-areas")
+    @PreAuthorize("(hasAnyRole('SUPER_ADMIN','BUSINESS_OWNER','OUTLET_MANAGER','INVENTORY_STAFF','ORDER_STAFF','SUPPORT_STAFF')) "
+            + "and @outletGuard.canAccess(authentication, #storeId)")
     public List<ServiceAreaResponse> listServiceAreas(@AuthenticationPrincipal AppUserPrincipal principal,
                                                       @PathVariable Long storeId,
                                                       @RequestParam(required = false) Boolean active,
@@ -202,7 +211,8 @@ public class StoreAdminController {
     }
 
     @PostMapping("/stores/{storeId}/service-areas")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
+    @PreAuthorize("(hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')) "
+            + "and @outletGuard.canAccess(authentication, #storeId)")
     public ResponseEntity<ServiceAreaResponse> createServiceArea(@AuthenticationPrincipal AppUserPrincipal principal,
                                                                  @PathVariable Long storeId,
                                                                  @Valid @RequestBody ServiceAreaInput input) {
@@ -214,7 +224,8 @@ public class StoreAdminController {
     }
 
     @PutMapping("/stores/{storeId}/service-areas/{areaId}")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
+    @PreAuthorize("(hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')) "
+            + "and @outletGuard.canAccess(authentication, #storeId)")
     public ServiceAreaResponse updateServiceArea(@AuthenticationPrincipal AppUserPrincipal principal,
                                                  @PathVariable Long storeId,
                                                  @PathVariable Long areaId,
@@ -227,7 +238,8 @@ public class StoreAdminController {
     }
 
     @PutMapping("/stores/{storeId}/service-areas/{areaId}/status")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
+    @PreAuthorize("(hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')) "
+            + "and @outletGuard.canAccess(authentication, #storeId)")
     public ServiceAreaResponse setServiceAreaStatus(@AuthenticationPrincipal AppUserPrincipal principal,
                                                     @PathVariable Long storeId,
                                                     @PathVariable Long areaId,
@@ -240,7 +252,8 @@ public class StoreAdminController {
     }
 
     @DeleteMapping("/stores/{storeId}/service-areas/{areaId}")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
+    @PreAuthorize("(hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')) "
+            + "and @outletGuard.canAccess(authentication, #storeId)")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteServiceArea(@AuthenticationPrincipal AppUserPrincipal principal,
                                   @PathVariable Long storeId,
@@ -254,6 +267,8 @@ public class StoreAdminController {
     // ---------- delivery zones (polygon boundaries) ----------
 
     @GetMapping("/stores/{storeId}/delivery-zones")
+    @PreAuthorize("(hasAnyRole('SUPER_ADMIN','BUSINESS_OWNER','OUTLET_MANAGER','INVENTORY_STAFF','ORDER_STAFF','SUPPORT_STAFF')) "
+            + "and @outletGuard.canAccess(authentication, #storeId)")
     public List<DeliveryZoneResponse> listDeliveryZones(@AuthenticationPrincipal AppUserPrincipal principal,
                                                         @PathVariable Long storeId) {
         requireAccess(principal, storeId);
@@ -261,6 +276,8 @@ public class StoreAdminController {
     }
 
     @PostMapping("/stores/{storeId}/delivery-zones/check")
+    @PreAuthorize("(hasAnyRole('SUPER_ADMIN','BUSINESS_OWNER','OUTLET_MANAGER','INVENTORY_STAFF','ORDER_STAFF','SUPPORT_STAFF')) "
+            + "and @outletGuard.canAccess(authentication, #storeId)")
     public ZoneCheckResponse checkDeliveryZone(@AuthenticationPrincipal AppUserPrincipal principal,
                                                @PathVariable Long storeId,
                                                @Valid @RequestBody ZoneCheckRequest input) {
@@ -281,7 +298,8 @@ public class StoreAdminController {
     }
 
     @PostMapping("/stores/{storeId}/delivery-zones")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
+    @PreAuthorize("(hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')) "
+            + "and @outletGuard.canAccess(authentication, #storeId)")
     public ResponseEntity<DeliveryZoneResponse> createDeliveryZone(
             @AuthenticationPrincipal AppUserPrincipal principal,
             @PathVariable Long storeId,
@@ -294,7 +312,8 @@ public class StoreAdminController {
     }
 
     @PutMapping("/stores/{storeId}/delivery-zones/{zoneId}")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
+    @PreAuthorize("(hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')) "
+            + "and @outletGuard.canAccess(authentication, #storeId)")
     public DeliveryZoneResponse updateDeliveryZone(@AuthenticationPrincipal AppUserPrincipal principal,
                                                    @PathVariable Long storeId,
                                                    @PathVariable Long zoneId,
@@ -307,7 +326,8 @@ public class StoreAdminController {
     }
 
     @PutMapping("/stores/{storeId}/delivery-zones/{zoneId}/status")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
+    @PreAuthorize("(hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')) "
+            + "and @outletGuard.canAccess(authentication, #storeId)")
     public DeliveryZoneResponse setDeliveryZoneStatus(@AuthenticationPrincipal AppUserPrincipal principal,
                                                       @PathVariable Long storeId,
                                                       @PathVariable Long zoneId,
@@ -321,7 +341,8 @@ public class StoreAdminController {
     }
 
     @DeleteMapping("/stores/{storeId}/delivery-zones/{zoneId}")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
+    @PreAuthorize("(hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')) "
+            + "and @outletGuard.canAccess(authentication, #storeId)")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteDeliveryZone(@AuthenticationPrincipal AppUserPrincipal principal,
                                    @PathVariable Long storeId,
@@ -333,6 +354,8 @@ public class StoreAdminController {
     }
 
     @GetMapping("/stores/{storeId}/hours")
+    @PreAuthorize("(hasAnyRole('SUPER_ADMIN','BUSINESS_OWNER','OUTLET_MANAGER','INVENTORY_STAFF','ORDER_STAFF','SUPPORT_STAFF')) "
+            + "and @outletGuard.canAccess(authentication, #storeId)")
     public HoursConfigDto getHours(@AuthenticationPrincipal AppUserPrincipal principal,
                                    @PathVariable Long storeId) {
         requireAccess(principal, storeId);
@@ -340,7 +363,8 @@ public class StoreAdminController {
     }
 
     @PutMapping("/stores/{storeId}/hours")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
+    @PreAuthorize("(hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')) "
+            + "and @outletGuard.canAccess(authentication, #storeId)")
     public HoursConfigDto updateHours(@AuthenticationPrincipal AppUserPrincipal principal,
                                       @PathVariable Long storeId,
                                       @Valid @RequestBody HoursUpdateRequest request) {

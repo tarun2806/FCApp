@@ -287,10 +287,10 @@ export default function DeliveryAreasPage() {
           )}
           {(drawing || draft.length > 0) && (
             <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-line bg-white p-3">
-              <Field label="Zone name"><input className={inputCls} value={zoneName} onChange={(e) => setZoneName(e.target.value)} placeholder="e.g. HSR Layout core" /></Field>
+              <Field label="Zone name"><input className={inputCls()} value={zoneName} onChange={(e) => setZoneName(e.target.value)} placeholder="e.g. HSR Layout core" /></Field>
               <Field label="Zone priority (within this outlet)"
                 hint="Lower numbers mean higher priority. Priority only resolves overlapping zones within this outlet; it does not determine which outlet serves a customer.">
-                <input className={inputCls} type="number" min="1" step="1" value={zonePriority}
+                <input className={inputCls()} type="number" min="1" step="1" value={zonePriority}
                   onChange={(e) => setZonePriority(Number(e.target.value))} />
               </Field>
               <div className="flex gap-2 self-end">

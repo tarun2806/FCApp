@@ -8,13 +8,15 @@ import { useConnectivity } from '../lib/connectivity.js';
 import { useToast } from '../lib/toast.jsx';
 import { EmptyState, ErrorCard, Field, inputCls } from '../components/ui.jsx';
 import { money } from '../lib/format.js';
+import { joinAddr } from '../lib/format.js';
 import { dedupeAddresses } from '../lib/addresses.js';
+import { geocodeAddress } from '../lib/geocode.js';
 import { savePendingPayment } from '../lib/pendingPayment.js';
 import { outletBlockedReason, useStoreStatus } from '../lib/storeStatus.js';
 import { FadeIn } from '../components/animate.jsx';
 
 export default function CheckoutPage() {
-  const { isAuthed, user } = useAuth();
+  const { isAuthed, user, addressId: globalAddressId } = useAuth();
   const { cart, refresh } = useCart();
   const toast = useToast();
   const navigate = useNavigate();
@@ -46,10 +48,13 @@ export default function CheckoutPage() {
       // show each distinct address once, preferring the default/first row.
       const list = dedupeAddresses(r.content || r || []);
       setAddresses(list);
-      const def = list.find((a) => a.isDefault) || list[0];
+      // The globally selected address (header/location sheet) wins over the
+      // server default so checkout matches what the customer just chose.
+      const def = list.find((a) => a.id === globalAddressId)
+        || list.find((a) => a.isDefault) || list[0];
       if (def) setAddressId(def.id);
     }).catch(() => {});
-  }, [isAuthed]);
+  }, [isAuthed, globalAddressId]);
 
   const quoteBody = useMemo(() => ({
     addressId: addressId || undefined,
@@ -74,7 +79,15 @@ export default function CheckoutPage() {
 
   const createAddress = async () => {
     try {
-      const a = await api('/addresses', { method: 'POST', body: addrForm });
+      // Best-effort geocode so polygon delivery zones can be evaluated for
+      // this address; null coords fall back to pincode matching. Never
+      // fabricated — the backend validates pairing/range too.
+      const geo = await geocodeAddress(addrForm);
+      const a = await api('/addresses', { method: 'POST', body: {
+        ...addrForm,
+        latitude: geo?.latitude ?? null,
+        longitude: geo?.longitude ?? null,
+      } });
       if (a.matchedExisting) {
         // Server recognised an identical saved address — select it, don't duplicate the row.
         setAddresses((x) => (x.some((e) => e.id === a.id) ? x : [...x, a]));
@@ -141,7 +154,7 @@ export default function CheckoutPage() {
               <label key={a.id} className={`flex cursor-pointer items-start gap-3 rounded-md border p-3 ${addressId === a.id ? 'border-brand bg-brand-soft' : 'border-line'}`}>
                 <input type="radio" name="addr" checked={addressId === a.id} onChange={() => setAddressId(a.id)} className="mt-1" />
                 <span className="text-sm">
-                  <strong>{a.label}</strong> — {a.line1}{a.area ? `, ${a.area}` : ''}, {a.city} {a.pincode}
+                  <strong>{a.label}</strong> — {joinAddr([a.line1, a.area, a.city, a.pincode])}
                   {a.isDefault && <span className="ml-2 rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-semibold text-brand">Default</span>}
                 </span>
               </label>
@@ -151,7 +164,11 @@ export default function CheckoutPage() {
             </button>
             {showNewAddr && (
               <div className="grid grid-cols-1 gap-3 rounded-md border border-line p-4 sm:grid-cols-2">
-                <Field label="Label"><input className={inputCls} value={addrForm.label} onChange={(e) => setAddrForm({ ...addrForm, label: e.target.value })} /></Field>
+                <Field label="Save as">
+                  <select className={inputCls} value={addrForm.label} onChange={(e) => setAddrForm({ ...addrForm, label: e.target.value })}>
+                    {['Home', 'Work', 'Hotel', 'Other'].map((l) => <option key={l} value={l}>{l}</option>)}
+                  </select>
+                </Field>
                 <Field label="Contact name" required><input className={inputCls} value={addrForm.contactName} onChange={(e) => setAddrForm({ ...addrForm, contactName: e.target.value })} required /></Field>
                 <Field label="Contact phone" required><input className={inputCls} inputMode="tel" value={addrForm.contactPhone} onChange={(e) => setAddrForm({ ...addrForm, contactPhone: e.target.value.replace(/\D/g, '').slice(0, 10) })} required /></Field>
                 <Field label="Pincode" required><input className={inputCls} inputMode="numeric" maxLength={6} value={addrForm.pincode} onChange={(e) => setAddrForm({ ...addrForm, pincode: e.target.value.replace(/\D/g, '') })} required /></Field>

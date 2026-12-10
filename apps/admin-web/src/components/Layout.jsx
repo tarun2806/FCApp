@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  BarChart3, Boxes, ClipboardList, Columns3, GitCompareArrows, IndianRupee,
+  BarChart3, Boxes, ChevronRight, ClipboardList, Columns3, GitCompareArrows, IndianRupee,
   LayoutDashboard, LayoutGrid, LifeBuoy, Lightbulb, MapPinned, Menu, Package,
   ScanBarcode, Settings, Store, TicketPercent, Truck, Upload, Users, X,
 } from 'lucide-react';
@@ -16,7 +16,7 @@ import { PageTransition } from './animate.jsx';
 
 /** Route-level fallback shown inside <main> while a lazy page chunk loads —
  *  sidebar and topbar stay mounted because they live outside this boundary. */
-function RouteFallback() {
+export function RouteFallback() {
   return (
     <div className="space-y-4">
       <Skeleton className="h-8 w-56" />
@@ -104,14 +104,19 @@ export function AdminShell() {
   return (
     <div className="flex min-h-screen bg-canvas">
       {/* Desktop sidebar */}
-      <aside className={`hidden flex-col border-r border-line bg-white transition-all lg:flex ${collapsed ? 'w-16' : 'w-60'}`}>
-        <div className="flex h-14 items-center gap-2 border-b border-line px-4">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-brand text-sm font-bold text-white">F</div>
-          {!collapsed && <span className="truncate text-sm font-semibold">{APP_NAME} Admin</span>}
+      <aside className={`hidden flex-col border-r border-white/10 bg-[#102018] text-white transition-all lg:flex ${collapsed ? 'w-16' : 'w-60'}`}>
+        <div className="flex h-14 items-center gap-2.5 border-b border-white/10 px-4">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand text-sm font-bold text-white">F</div>
+          {!collapsed && (
+            <span className="min-w-0">
+              <span className="block truncate font-display text-sm font-bold leading-tight">{APP_NAME}</span>
+              <span className="block text-[10px] font-medium uppercase tracking-wide text-white/45">Operations</span>
+            </span>
+          )}
         </div>
-        <NavItems nav={nav} collapsed={collapsed} />
+        <NavItems nav={nav} collapsed={collapsed} dark />
         <button
-          className="border-t border-line px-4 py-2 text-left text-xs text-muted hover:text-ink"
+          className="border-t border-white/10 px-4 py-3 text-left text-xs text-white/50 hover:text-white"
           onClick={() => setCollapsed((c) => !c)}
         >
           {collapsed ? '»' : '«'} {collapsed ? '' : 'Collapse'}
@@ -129,20 +134,20 @@ export function AdminShell() {
             <motion.aside
               initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }}
               transition={{ type: 'spring', stiffness: 380, damping: 36 }}
-              className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-white shadow-pop"
+              className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-[#102018] text-white shadow-pop"
               role="dialog" aria-modal="true" aria-label="Navigation"
             >
-            <div className="flex h-14 items-center justify-between border-b border-line px-4">
+            <div className="flex h-14 items-center justify-between border-b border-white/10 px-4">
               <div className="flex items-center gap-2">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-brand text-sm font-bold text-white">F</div>
-                <span className="truncate text-sm font-semibold">{APP_NAME} Admin</span>
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand text-sm font-bold text-white">F</div>
+                <span className="truncate font-display text-sm font-bold">{APP_NAME}</span>
               </div>
-            <button className="btn-ghost !px-2" onClick={() => setNavOpen(false)} aria-label="Close menu"><X size={18} /></button>
+            <button className="rounded-md px-2 py-1 text-white/70 hover:bg-white/10 hover:text-white" onClick={() => setNavOpen(false)} aria-label="Close menu"><X size={18} /></button>
             </div>
-            <NavItems nav={nav} collapsed={false} onNavigate={() => setNavOpen(false)} />
-              <div className="border-t border-line p-3">
-                <div className="truncate text-xs text-muted">{user.email}</div>
-                <button className="btn-secondary mt-2 w-full !py-1.5 text-xs" onClick={onLogout}>Sign out</button>
+            <NavItems nav={nav} collapsed={false} dark onNavigate={() => setNavOpen(false)} />
+              <div className="border-t border-white/10 p-3">
+                <div className="truncate text-xs text-white/50">{user.email}</div>
+                <button className="mt-2 w-full rounded-md border border-white/15 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/10" onClick={onLogout}>Sign out</button>
               </div>
             </motion.aside>
           </div>
@@ -215,6 +220,7 @@ export function AdminShell() {
           </div>
         </header>
         <ConnectivityBanner />
+        <Breadcrumbs pathname={location.pathname} />
         <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6">
           {needsOutlet && !storeId && stores.length === 0 ? (
             <div className="rounded-md border border-line bg-white p-8 text-center text-sm text-muted">
@@ -234,12 +240,12 @@ export function AdminShell() {
 // Backwards-compatible alias — the shell component is AdminShell.
 export const Layout = AdminShell;
 
-function NavItems({ nav, collapsed, onNavigate }) {
+function NavItems({ nav, collapsed, onNavigate, dark = false }) {
   return (
     <nav className="flex-1 overflow-y-auto py-2">
       {nav.map((g) => (
         <div key={g.group} className="mb-3">
-          {!collapsed && <div className="px-4 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted">{g.group}</div>}
+          {!collapsed && <div className={`px-4 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide ${dark ? 'text-white/40' : 'text-muted'}`}>{g.group}</div>}
           {g.items.map((item) => {
             const Icon = iconFor(item.to);
             return (
@@ -250,8 +256,10 @@ function NavItems({ nav, collapsed, onNavigate }) {
               onClick={onNavigate}
               title={collapsed ? item.label : undefined}
               className={({ isActive }) =>
-                `mx-2 flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors ${
-                  isActive ? 'bg-brand-soft font-medium text-brand' : 'text-ink-soft hover:bg-neutral-soft'
+                `mx-2 flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors ${
+                  dark
+                    ? (isActive ? 'bg-brand font-medium text-white' : 'text-white/70 hover:bg-white/10 hover:text-white')
+                    : (isActive ? 'bg-brand-soft font-medium text-brand' : 'text-ink-soft hover:bg-neutral-soft')
                 }`
               }
             >
@@ -288,4 +296,70 @@ function iconFor(to) {
   if (to.startsWith('/audit')) return Columns3;
   if (to.startsWith('/settings')) return Settings;
   return null;
+}
+
+const CRUMB_LABELS = {
+  '/': 'Dashboard',
+  '/stores': 'Outlets',
+  '/outlets/compare': 'Compare outlets',
+  '/products': 'Products',
+  '/categories': 'Categories',
+  '/imports': 'Imports',
+  '/inventory': 'Inventory',
+  '/availability': 'Availability',
+  '/orders': 'Orders',
+  '/delivery': 'Delivery',
+  '/delivery-areas': 'Delivery areas',
+  '/payments': 'Payments',
+  '/coupons': 'Coupons',
+  '/support': 'Support',
+  '/suggestions': 'Suggestions',
+  '/staff': 'Staff',
+  '/audit-logs': 'Audit logs',
+  '/settings': 'Settings',
+  '/reports': 'Reports',
+};
+
+function Breadcrumbs({ pathname }) {
+  const segments = pathname.split('/').filter(Boolean);
+  // Build a trail of { label, to } from the static prefix map; dynamic
+  // segments (ids) fall back to a humanized label and aren't linked.
+  const trail = [];
+  let acc = '';
+  for (const seg of segments) {
+    acc += '/' + seg;
+    const label = CRUMB_LABELS[acc];
+    if (label) {
+      trail.push({ label, to: acc, dynamic: false });
+    } else {
+      const prev = trail[trail.length - 1];
+      trail.push({
+        label: seg.replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+        to: acc,
+        dynamic: true,
+        // keep the parent's known label context if the segment is an id
+        parent: prev?.label,
+      });
+    }
+  }
+  if (trail.length === 0) return null;
+  return (
+    <nav aria-label="Breadcrumb" className="border-b border-line bg-white/60 px-4 py-2 sm:px-6">
+      <ol className="flex flex-wrap items-center gap-1 text-xs text-muted">
+        <li>
+          <NavLink to="/" className="hover:text-ink">Dashboard</NavLink>
+        </li>
+        {trail.map((c, i) => (
+          <li key={c.to} className="flex items-center gap-1">
+            <ChevronRight size={12} className="text-line" />
+            {c.dynamic || i === trail.length - 1 ? (
+              <span className="text-ink-soft">{c.label}</span>
+            ) : (
+              <NavLink to={c.to} className="hover:text-ink">{c.label}</NavLink>
+            )}
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
 }

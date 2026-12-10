@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { motion } from 'motion/react';
-import { ArrowRight, Clock, MapPin, ShoppingBasket } from 'lucide-react';
+import { ArrowRight, Clock, Leaf, Store } from 'lucide-react';
 
 import { api } from '../lib/api.js';
 import { resolveBrowseOutlet, locationSyncPatch, firstActiveStore, rememberBrowseOutlet } from '../lib/browseOutlet.js';
@@ -10,10 +9,11 @@ import { useCart } from '../lib/cart.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { ProductGrid, ProductGridSkeleton, CategoryRowSkeleton, EmptyState, ErrorCard, OutletStatusNotice } from '../components/ui.jsx';
 import { Stagger, StaggerItem } from '../components/animate.jsx';
-import { HarvestScene } from '../components/BotanicalArt.jsx';
+import CategoryFallbackIllustration from '../components/BotanicalArt.jsx';
 import BannerCarousel from '../components/BannerCarousel.jsx';
 import ProductRail from '../components/ProductRail.jsx';
 import { useBrand } from '../components/Layout.jsx';
+import { assetUrl, money } from '../lib/format.js';
 import { outletBlockedReason, useStoreStatus } from '../lib/storeStatus.js';
 
 const CATEGORY_EMOJI = {
@@ -124,56 +124,14 @@ export default function HomePage() {
     <div className="flex flex-col gap-8 sm:gap-10">
       <BannerCarousel />
 
-      {/* Editorial split hero */}
-      <section className="relative overflow-hidden rounded-2xl border border-black/[0.05] bg-gradient-to-br from-[#eef7ec] via-[#f6f4ea] to-[#e9f1f6]">
-        <div className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-brand/10 blur-3xl" aria-hidden />
-        <div className="pointer-events-none absolute -bottom-24 -left-10 h-56 w-56 rounded-full bg-accent/10 blur-3xl" aria-hidden />
-        <div className="relative grid items-center gap-6 px-5 py-8 sm:px-8 sm:py-12 lg:grid-cols-[1.05fr_1fr] lg:gap-10">
-          <motion.div
-            initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, ease: 'easeOut' }}
-            className="flex flex-col items-start"
-          >
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-brand/20 bg-white/70 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-brand backdrop-blur-sm">
-              <ShoppingBasket size={12} /> Picked fresh daily
-            </span>
-            <h1 className="mt-4 max-w-xl font-display text-[1.8rem] font-extrabold leading-[1.12] tracking-tight text-ink sm:text-4xl lg:text-[2.6rem]">
-              {brand?.tagline || 'Fresh from Farmers to Your Home'}
-            </h1>
-            <p className="mt-3 max-w-md text-sm leading-relaxed text-ink-soft sm:text-base">
-              {deliveryOutlet && storeName
-                ? `Real farm produce, packed at ${storeName} outlet and at your door in minutes.`
-                : 'Real farm produce, flowers and groceries — picked fresh and delivered fast.'}
-            </p>
-
-            {/* Glassmorphic delivery pill */}
-            <Link to="/location"
-              className="mt-5 inline-flex items-center gap-2 rounded-full border border-white/60 bg-white/70 px-4 py-2 text-xs font-semibold text-ink shadow-xs backdrop-blur-md transition-colors hover:bg-white">
-              <MapPin size={14} className="text-brand" />
-              <span className="max-w-[220px] truncate">
-                {location?.label || location?.outletName ? `Delivering to ${location.label || location.outletName}` : 'Set delivery location'}
-              </span>
-              <span className="text-muted">•</span>
-              <span className="inline-flex items-center gap-1 text-muted"><Clock size={12} /> 30–45 mins</span>
-            </Link>
-
-            <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }} className="mt-5">
-              <Link to="/products"
-                className="inline-flex h-12 items-center gap-2 rounded-full bg-brand px-6 text-sm font-bold text-white shadow-md shadow-brand/25 transition-colors hover:bg-brand-dark">
-                Shop Today's Harvest <ArrowRight size={16} />
-              </Link>
-            </motion.div>
-          </motion.div>
-
-          <motion.div
-            initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.6, delay: 0.12, ease: 'easeOut' }}
-            className="relative"
-          >
-            <HarvestScene className="w-full rounded-2xl border border-black/[0.06] shadow-md" />
-          </motion.div>
-        </div>
-      </section>
+      <HomeHero
+        tagline={brand?.tagline}
+        storeName={storeName}
+        deliveryOutlet={deliveryOutlet}
+        locationLabel={location?.label}
+        products={products.map((p) => ({ ...p, storeId }))}
+        loading={state === 'loading'}
+      />
 
       {/* Outlet operating status — browsing stays available, ordering does not */}
       <OutletStatusNotice store={outlet} storeName={storeName}
@@ -184,16 +142,16 @@ export default function HomePage() {
       {!catsLoading && categories.length > 0 && (
         <section>
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-lg font-semibold">Shop by category</h2>
-            <Link to="/categories" className="inline-flex items-center py-2 text-sm font-medium text-brand hover:underline">View all</Link>
+            <h2 className="font-display text-xl font-bold tracking-tight">Shop by category</h2>
+            <Link to="/categories" className="inline-flex items-center py-2 text-sm font-semibold text-brand hover:underline">View all</Link>
           </div>
           <Stagger className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-2">
             {categories.map((c) => (
-              <StaggerItem key={c.id} className="min-w-[104px] flex-1 basis-[104px] sm:min-w-[120px] sm:basis-[120px]">
+              <StaggerItem key={c.id} className="min-w-[108px] flex-1 basis-[108px] sm:min-w-[128px] sm:basis-[128px]">
               <Link to={`/c/${c.slug}`}
-                className="flex h-full min-w-[104px] flex-1 basis-[104px] flex-col items-center gap-2 rounded-md border border-line bg-white p-3 text-center shadow-card hover:border-brand sm:min-w-[120px] sm:basis-[120px]">
-                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-soft text-2xl" aria-hidden>{CATEGORY_EMOJI[c.slug] || '🥬'}</span>
-                <span className="line-clamp-2 text-xs font-medium leading-tight">{c.name}</span>
+                className="flex h-full min-w-[108px] flex-1 basis-[108px] flex-col items-center gap-2.5 rounded-2xl border border-black/[0.04] bg-white px-3 py-4 text-center shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:min-w-[128px] sm:basis-[128px]">
+                <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-soft to-[#f6f4ea] text-[1.7rem]" aria-hidden>{CATEGORY_EMOJI[c.slug] || '🥬'}</span>
+                <span className="line-clamp-2 font-display text-[13px] font-semibold leading-tight">{c.name}</span>
               </Link>
               </StaggerItem>
             ))}
@@ -204,7 +162,7 @@ export default function HomePage() {
       {/* Products */}
       <section>
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-lg font-semibold">{storeName ? `Fresh today at ${storeName}` : 'Fresh today'}</h2>
+          <h2 className="font-display text-xl font-bold tracking-tight">{storeName ? `Fresh today at ${storeName}` : 'Fresh today'}</h2>
           {storeId && <Link to={`/products?storeId=${storeId}`} className="inline-flex items-center py-2 text-sm font-medium text-brand hover:underline">See all</Link>}
         </div>
         {state === 'loading' && <ProductGridSkeleton />}
@@ -230,13 +188,92 @@ export default function HomePage() {
           ['Easy refunds', 'Something wrong? Raise a ticket — we make it right.'],
         ].map(([t, d]) => (
           <StaggerItem key={t}>
-          <div className="rounded-md border border-line bg-white p-4 shadow-card">
-            <p className="font-semibold">{t}</p>
-            <p className="mt-1 text-sm text-ink-soft">{d}</p>
+          <div className="rounded-2xl border border-black/[0.04] bg-white p-5 shadow-sm">
+            <p className="font-display font-semibold">{t}</p>
+            <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">{d}</p>
           </div>
           </StaggerItem>
         ))}
       </Stagger>
     </div>
+  );
+}
+
+function HomeHero({ tagline, storeName, deliveryOutlet, locationLabel, products, loading }) {
+  const list = products || [];
+  const photos = list.filter((p) => p.imageUrl);
+  const tiles = (photos.length >= 4 ? photos : [...photos, ...list.filter((p) => !p.imageUrl)]).slice(0, 4);
+  return (
+    <section className="overflow-hidden rounded-[28px] bg-[#10281c] text-white shadow-[0_20px_50px_rgba(16,40,28,0.18)]">
+      <div className="grid lg:min-h-[440px] lg:grid-cols-[1.12fr_0.88fr]">
+        <div className="flex flex-col justify-center px-6 py-10 sm:px-10 sm:py-12">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#9ddead]">
+            {storeName ? `Packed at ${storeName}` : 'Picked this morning'}
+          </p>
+          <h1 className="mt-3 max-w-xl font-display text-[2.15rem] font-extrabold leading-[1.02] tracking-tight text-white sm:text-5xl">
+            {tagline || 'Fresh from Farmers to Your Home'}
+          </h1>
+          <p className="mt-4 max-w-md text-sm leading-relaxed text-white/72 sm:text-[15px]">
+            {deliveryOutlet && storeName
+              ? `Farm produce from the ${storeName} outlet, packed the same day and at your door in 30–45 minutes.`
+              : 'Fruits, vegetables, flowers and everyday groceries — packed the same day and delivered across Bengaluru.'}
+          </p>
+          <div className="mt-7 flex flex-wrap items-center gap-3">
+            <Link to="/products"
+              className="inline-flex h-12 items-center gap-2 rounded-full bg-white px-6 text-sm font-bold text-[#10281c] transition-colors hover:bg-[#e7f4ec]">
+              Shop today's harvest <ArrowRight size={16} />
+            </Link>
+            <Link to="/categories"
+              className="inline-flex h-12 items-center rounded-full border border-white/20 px-5 text-sm font-semibold text-white transition-colors hover:bg-white/10">
+              Browse categories
+            </Link>
+          </div>
+          <dl className="mt-8 grid max-w-lg grid-cols-3 gap-3 border-t border-white/10 pt-5">
+            <div>
+              <dt className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-white/45"><Clock size={12} /> Delivery</dt>
+              <dd className="mt-1 font-display text-sm font-bold">30–45 min</dd>
+            </div>
+            <div>
+              <dt className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-white/45"><Leaf size={12} /> Packed</dt>
+              <dd className="mt-1 font-display text-sm font-bold">Same day</dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-white/45"><Store size={12} /> Serving</dt>
+              <dd className="mt-1 truncate font-display text-sm font-bold">{locationLabel || storeName || 'Bengaluru'}</dd>
+            </div>
+          </dl>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5 bg-[#173524] p-3 sm:gap-3 sm:p-5">
+          {loading && tiles.length === 0 && Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="aspect-[4/5] animate-pulse rounded-2xl bg-white/10" />
+          ))}
+          {!loading && tiles.length === 0 && (
+            <div className="col-span-2 flex min-h-48 items-center justify-center rounded-2xl border border-white/10 px-6 text-center text-sm text-white/70">
+              Fresh produce for your area will show up here.
+            </div>
+          )}
+          {tiles.map((p) => {
+            const price = p.variants?.[0]?.unitPrice;
+            return (
+              <Link key={p.productId || p.slug} to={`/p/${p.slug}?storeId=${p.storeId ?? ''}`}
+                className="group flex flex-col overflow-hidden rounded-2xl bg-white text-ink shadow-sm">
+                <span className="relative block aspect-square overflow-hidden bg-[#e7f4ec]">
+                  {p.imageUrl ? (
+                    <img src={assetUrl(p.imageUrl)} alt="" className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.04]" />
+                  ) : (
+                    <CategoryFallbackIllustration product={p} className="h-full w-full" />
+                  )}
+                </span>
+                <span className="flex items-start justify-between gap-2 px-2.5 py-2.5">
+                  <span className="line-clamp-2 text-[13px] font-semibold leading-tight">{p.name}</span>
+                  {price != null && <span className="shrink-0 font-tabular text-xs font-bold">{money(price)}</span>}
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      </div>
+    </section>
   );
 }

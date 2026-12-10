@@ -260,6 +260,47 @@ class RefreshCheckoutConcurrencyIntegrationTest {
     }
 
     @Test
+    void parallelRefresh_losersDoNotRevokeFamily_andRetryReplays() throws Exception {
+        // Regression: concurrent tabs share one refresh cookie, so parallel
+        // /auth/refresh calls are normal traffic — not token theft. The
+        // rotation losers' 401s must never escalate to family revocation,
+        // and a post-commit retry of the presented token must replay the
+        // committed successor.
+        String presented = loginTokens();
+
+        List<MvcResult> results = runParallel(5, i -> {
+            try {
+                return mvc.perform(post("/api/v1/auth/refresh")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"refreshToken\":\"" + presented + "\"}"))
+                        .andReturn();
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        });
+
+        List<Integer> statuses = results.stream()
+                .map(r -> r.getResponse().getStatus()).toList();
+        assertThat(statuses.stream().filter(s -> s == 200).count())
+                .as("exactly one rotation wins, got %s", statuses).isEqualTo(1);
+
+        // Post-commit retry of the same presented token replays the winner's
+        // successor — the path a second browser tab takes after losing the race.
+        MvcResult replay = mvc.perform(post("/api/v1/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + presented + "\"}"))
+                .andExpect(status().isOk()).andReturn();
+        String successor = objectMapper.readTree(replay.getResponse().getContentAsString())
+                .get("refreshToken").asString();
+
+        // The family must still be alive: the successor rotates normally.
+        mvc.perform(post("/api/v1/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + successor + "\"}"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void parallelCheckout_singleUnit_stock_neverOversells() throws Exception {
         Store s = activeStore("CC-S" + (++counter));
         long variantId = offerVariant(s, new BigDecimal("40"), BigDecimal.ONE);

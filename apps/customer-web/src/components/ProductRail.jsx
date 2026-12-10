@@ -9,7 +9,7 @@ export default function ProductRail({ title, seeAllTo, products, onAdd, addingId
   return (
     <section>
       <div className="mb-2.5 flex items-center justify-between">
-        <h2 className="text-base font-bold">{title}</h2>
+        <h2 className="font-display text-xl font-bold tracking-tight">{title}</h2>
         {seeAllTo && (
           <Link to={seeAllTo} className="inline-flex items-center py-1.5 text-sm font-medium text-brand hover:underline">See all</Link>
         )}

@@ -300,4 +300,31 @@ class AddressDedupIntegrationTest {
         for (JsonNode n : list) hasDefault |= n.get("isDefault").asBoolean();
         assertThat(hasDefault).isTrue();
     }
+
+    @Test
+    void duplicateLabels_areAutoNumberedPerUser() throws Exception {
+        String token = customerToken("+919810000012");
+        JsonNode a = postAddress(token, addrBody("1 Alpha Street", "Koramangala", "560095", null, null));
+        JsonNode b = postAddress(token, addrBody("2 Beta Street", "Whitefield", "560066", null, null));
+        JsonNode c = postAddress(token, addrBody("3 Gamma Street", "HSR Layout", "560102", null, null));
+        assertThat(a.get("label").asText()).isEqualTo("Home");
+        assertThat(b.get("label").asText()).isEqualTo("Home 2");
+        assertThat(c.get("label").asText()).isEqualTo("Home 3");
+
+        // renaming another address to an existing label auto-numbers too;
+        // the edited row's own label ("Home 2") is excluded, so "home 2" is
+        // the first free suffix and the result stays unique per user
+        String rename = "{\"label\":\"home\",\"contactName\":\"T\",\"contactPhone\":\"9999999999\","
+                + "\"line1\":\"2 Beta Street\",\"area\":\"Whitefield\",\"city\":\"Bengaluru\","
+                + "\"state\":\"Karnataka\",\"pincode\":\"560066\"}";
+        mvc.perform(put("/api/v1/addresses/" + b.get("id").asLong()).header(H, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content(rename))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.label").value("home 2"));
+
+        // a different customer may reuse the same label independently
+        String other = customerToken("+919810000013");
+        JsonNode d = postAddress(other, addrBody("9 Delta Street", "Jayanagar", "560041", null, null));
+        assertThat(d.get("label").asText()).isEqualTo("Home");
+    }
 }

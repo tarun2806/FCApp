@@ -47,6 +47,11 @@ public class TransactionalEmailListener {
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onOrderPlaced(OrderPlacedEvent event) {
+        handleOrderPlaced(event);
+    }
+
+    /** Synchronous body — also invoked by the transactional-outbox consumer. */
+    public void handleOrderPlaced(OrderPlacedEvent event) {
         verifiedEmail(event.userId()).ifPresent(to -> {
             String total = NumberFormat.getCurrencyInstance(IN).format(event.total());
             emailSender.send(EmailSender.Message.of(to,
@@ -62,6 +67,11 @@ public class TransactionalEmailListener {
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onCustomerRegistered(CustomerRegisteredEvent event) {
+        handleCustomerRegistered(event);
+    }
+
+    /** Synchronous body — also invoked by the transactional-outbox consumer. */
+    public void handleCustomerRegistered(CustomerRegisteredEvent event) {
         verifiedEmail(event.userId()).ifPresent(to ->
                 emailSender.send(EmailSender.Message.of(to,
                         "Welcome to Farmers2Customers",
@@ -73,6 +83,11 @@ public class TransactionalEmailListener {
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onSupportReply(SupportReplyEvent event) {
+        handleSupportReply(event);
+    }
+
+    /** Synchronous body — also invoked by the transactional-outbox consumer. */
+    public void handleSupportReply(SupportReplyEvent event) {
         Optional<User> user = verifiedEmailUser(event.customerUserId());
         Optional<SupportTicket> ticket = ticketRepository.findById(event.ticketId());
         if (user.isEmpty() || ticket.isEmpty()) return;

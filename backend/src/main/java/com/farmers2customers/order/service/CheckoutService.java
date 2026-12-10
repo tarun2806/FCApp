@@ -92,7 +92,7 @@ public class CheckoutService {
     private final AddressService addressService;
     private final com.farmers2customers.payment.service.PaymentService paymentService;
     private final ObjectMapper objectMapper;
-    private final org.springframework.context.ApplicationEventPublisher eventPublisher;
+    private final com.farmers2customers.common.event.DomainEvents domainEvents;
     private final com.farmers2customers.store.service.StoreManagementService storeManagementService;
     private final boolean onlinePaymentsEnabled;
     private final org.springframework.transaction.support.TransactionTemplate txTemplate;
@@ -108,7 +108,7 @@ public class CheckoutService {
                            InventoryService inventoryService, AddressService addressService,
                            com.farmers2customers.payment.service.PaymentService paymentService,
                            ObjectMapper objectMapper,
-                           org.springframework.context.ApplicationEventPublisher eventPublisher,
+                           com.farmers2customers.common.event.DomainEvents domainEvents,
                            com.farmers2customers.store.service.StoreManagementService storeManagementService,
                            org.springframework.transaction.PlatformTransactionManager transactionManager,
                            @Value("${f2c.payments.online-enabled:false}") boolean onlinePaymentsEnabled) {
@@ -132,7 +132,7 @@ public class CheckoutService {
         this.addressService = addressService;
         this.paymentService = paymentService;
         this.objectMapper = objectMapper;
-        this.eventPublisher = eventPublisher;
+        this.domainEvents = domainEvents;
         this.storeManagementService = storeManagementService;
         this.onlinePaymentsEnabled = onlinePaymentsEnabled;
         this.txTemplate = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
@@ -548,8 +548,9 @@ public class CheckoutService {
         // Delivered post-commit by TransactionalEmailListener; skipped for
         // customers without a verified email. Published once — idempotent
         // replays return earlier and never reach this point.
-        eventPublisher.publishEvent(new com.farmers2customers.common.event.OrderPlacedEvent(
-                userId, order.getOrderNumber(), order.getTotalAmount(), order.getCurrency()));
+        domainEvents.emit(new com.farmers2customers.common.event.OrderPlacedEvent(
+                userId, order.getOrderNumber(), order.getTotalAmount(), order.getCurrency()),
+                "ORDER", order.getOrderNumber());
         return new Placement(order, payment);
     }
 

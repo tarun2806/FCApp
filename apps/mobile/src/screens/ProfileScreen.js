@@ -7,10 +7,12 @@ import { COLORS } from '../lib/format';
 import { Badge, Card, H2, Muted, PrimaryButton, SecondaryButton } from '../components/ui';
 
 const LINKS = [
-  ['Addresses', 'Delivery addresses & defaults', '📍'],
-  ['Wishlist', 'Saved products at your outlet', '♥'],
-  ['Notifications', 'Order updates and alerts', '🔔'],
-  ['Support', 'Tickets and help', '💬'],
+  ['Addresses', 'Addresses', 'Delivery addresses & defaults', '📍'],
+  ['Wishlist', 'Wishlist', 'Saved products at your outlet', '♥'],
+  ['Notifications', 'Notifications', 'Order updates and alerts', '🔔'],
+  ['NotificationPrefs', 'Notification preferences', 'Choose which alerts you receive', '🔕'],
+  ['Suggest', 'Suggest a product', 'Request a product we should stock', '💡'],
+  ['Support', 'Support', 'Tickets and help', '💬'],
 ];
 
 export default function ProfileScreen() {
@@ -58,11 +60,11 @@ export default function ProfileScreen() {
 
       <H2 style={{ marginTop: 18 }}>Your account</H2>
       <View style={{ gap: 8 }}>
-        {LINKS.map(([route, sub, icon]) => (
+        {LINKS.map(([route, title, sub, icon]) => (
           <Card key={route} onPress={() => navigation.navigate(route)} style={styles.linkRow}>
             <Text style={{ fontSize: 20 }}>{icon}</Text>
             <View style={{ flex: 1 }}>
-              <Text style={styles.linkTitle}>{route}</Text>
+              <Text style={styles.linkTitle}>{title}</Text>
               <Muted>{sub}</Muted>
             </View>
             <Text style={{ color: COLORS.muted }}>›</Text>

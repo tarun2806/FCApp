@@ -17,7 +17,7 @@
     "build": "npm run build --workspaces --if-present",
     "dev:customer": "npm run dev --workspace apps/customer-web",
     "dev:admin": "npm run dev --workspace apps/admin-web",
-    "dev:backend": "cd backend && mvn spring-boot:run",
+    "dev:backend": "bash scripts/dev-backend.sh",
     "infra:up": "docker compose up -d",
     "infra:down": "docker compose down",
     "test:backend": "cd backend && mvn test",

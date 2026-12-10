@@ -30,15 +30,15 @@ public class UserAccountServiceImpl implements UserAccountService {
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final ConsentRecordRepository consentRepository;
-    private final org.springframework.context.ApplicationEventPublisher eventPublisher;
+    private final com.farmers2customers.common.event.DomainEvents domainEvents;
 
     public UserAccountServiceImpl(UserRepository userRepository, RoleRepository roleRepository,
                                   ConsentRecordRepository consentRepository,
-                                  org.springframework.context.ApplicationEventPublisher eventPublisher) {
+                                  com.farmers2customers.common.event.DomainEvents domainEvents) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.consentRepository = consentRepository;
-        this.eventPublisher = eventPublisher;
+        this.domainEvents = domainEvents;
     }
 
     @Override
@@ -75,8 +75,8 @@ public class UserAccountServiceImpl implements UserAccountService {
                             .orElseThrow(() -> new IllegalStateException("CUSTOMER role not seeded"));
                     user.addRole(customerRole);
                     User saved = userRepository.save(user);
-                    eventPublisher.publishEvent(new com.farmers2customers.common.event.CustomerRegisteredEvent(
-                            saved.getId(), "SMS"));
+                    domainEvents.emit(new com.farmers2customers.common.event.CustomerRegisteredEvent(
+                            saved.getId(), "SMS"), "USER", String.valueOf(saved.getId()));
                     return toAccount(saved);
                 });
     }
@@ -104,8 +104,8 @@ public class UserAccountServiceImpl implements UserAccountService {
                             .orElseThrow(() -> new IllegalStateException("CUSTOMER role not seeded"));
                     user.addRole(customerRole);
                     User saved = userRepository.save(user);
-                    eventPublisher.publishEvent(new com.farmers2customers.common.event.CustomerRegisteredEvent(
-                            saved.getId(), "EMAIL"));
+                    domainEvents.emit(new com.farmers2customers.common.event.CustomerRegisteredEvent(
+                            saved.getId(), "EMAIL"), "USER", String.valueOf(saved.getId()));
                     return toAccount(saved);
                 });
     }

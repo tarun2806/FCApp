@@ -58,7 +58,13 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.GET, "/api/v1/brand", "/api/v1/banners", "/api/v1/categories",
                             "/api/v1/products/**", "/api/v1/stores", "/api/v1/stores/*",
                             "/api/v1/stores/*/products", "/api/v1/stores/*/availability",
+                            "/api/v1/stores/*/config",
                             "/api/v1/serviceability", "/api/v1/environment").permitAll()
+                    // Geocoding proxy: public (guest checkout needs search too),
+                    // rate-limited per IP in RateLimitFilter, provider key stays
+                    // server-side.
+                    .requestMatchers(HttpMethod.GET, "/api/v1/geo/search",
+                            "/api/v1/geo/reverse").permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/v1/store-discovery").permitAll()
                     // guest carts: permitAll at the filter; CartController requires
                     // either an authenticated principal or a valid X-Guest-Token
@@ -75,7 +81,8 @@ public class SecurityConfig {
                     // rejects CUSTOMER tokens before controller validation runs.
                     .requestMatchers("/api/v1/admin/**").hasAnyRole(
                             "SUPER_ADMIN", "BUSINESS_OWNER", "OUTLET_MANAGER",
-                            "ORDER_STAFF", "INVENTORY_STAFF", "SUPPORT_STAFF", "FINANCE_STAFF")
+                            "ORDER_STAFF", "INVENTORY_STAFF", "SUPPORT_STAFF", "FINANCE_STAFF",
+                            "DISPATCHER", "SUPPORT_AGENT")
                     .anyRequest().authenticated())
             .exceptionHandling(ex -> ex
                     .authenticationEntryPoint((req, res, e) -> writeError(res,

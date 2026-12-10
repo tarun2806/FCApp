@@ -9,6 +9,7 @@ import { useLocationSheet } from '../lib/locationSheet.jsx';
 import { useBrand } from './Layout.jsx';
 import { useOutletProducts } from '../lib/products.js';
 import { APP_NAME } from '../constants/config.js';
+import BrandMark from './BrandMark.jsx';
 import CategoryFallbackIllustration from './BotanicalArt.jsx';
 
 const NAV_ITEMS = [
@@ -38,19 +39,23 @@ export function MobileHeader() {
   const { openCart } = useCartDrawer();
   const brand = useBrand();
   const outletName = cart?.storeName || location?.outletName;
+  // Address-first selector: the customer sees where they are delivering to,
+  // not which warehouse is fulfilling.
+  const locationText = location?.label || outletName || 'Set location';
 
   return (
-    <div className="border-b border-line bg-white">
-      <div className="flex h-12 items-center gap-2 px-3">
+    <div className="border-b border-black/[0.05] bg-white/95 backdrop-blur-md">
+      <div className="flex h-14 items-center gap-2 px-3">
         <Link to="/" className="flex shrink-0 items-center gap-1.5">
-          <span className="text-lg" aria-hidden>🌿</span>
-          <span className="text-sm font-bold tracking-tight text-brand">{brand?.brandName || APP_NAME}</span>
+          <BrandMark className="h-7 w-7" />
+          <span className="font-display text-sm font-bold tracking-tight text-ink">{brand?.brandName || APP_NAME}</span>
         </Link>
-        <button type="button" onClick={openLocation} className="ml-auto flex min-w-0 items-center gap-1 rounded-full border border-line px-2.5 py-1.5 text-left">
+        <button type="button" onClick={openLocation} aria-label={`Delivery location: ${locationText}. Change`}
+          className="ml-auto flex min-w-0 items-center gap-1 rounded-full border border-line px-2.5 py-1.5 text-left">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M12 21s-7-5.5-7-11a7 7 0 1 1 14 0c0 5.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
           <span className="min-w-0">
             <span className="block text-[9px] font-medium uppercase tracking-wide text-muted">Delivering to</span>
-            <span className="block max-w-[110px] truncate text-xs font-semibold">{outletName || location?.label || 'Set location'}</span>
+            <span className="block max-w-[110px] truncate text-xs font-semibold">{locationText}</span>
           </span>
           <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden><path d="m6 9 6 6 6-6"/></svg>
         </button>
@@ -172,18 +177,18 @@ export function MobileBottomNav() {
   const loc = useLocation();
   if (NAV_HIDDEN.some((p) => loc.pathname.startsWith(p))) return null;
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-50 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:hidden" aria-label="Main">
+    <nav className="fixed inset-x-0 bottom-0 z-50 border-t border-black/[0.06] bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_rgba(20,32,26,0.06)] backdrop-blur-md md:hidden" aria-label="Main">
       <div className="mx-auto flex max-w-md">
         {NAV_ITEMS.map((item) => {
           const active = item.end ? loc.pathname === item.to : loc.pathname.startsWith(item.to);
           const badge = item.badge ? itemCount : 0;
-          const className = `relative flex flex-1 flex-col items-center gap-0.5 py-2 text-[10px] font-semibold ${active ? 'text-brand' : 'text-muted'}`;
+          const className = `relative flex flex-1 flex-col items-center gap-0.5 py-1.5 text-[10px] font-semibold ${active ? 'text-brand' : 'text-muted'}`;
           const inner = (
             <>
-              <span className="relative">
+              <span className={`relative flex h-8 w-12 items-center justify-center rounded-full ${active ? 'bg-brand-soft' : ''}`}>
                 <Icon d={item.icon} />
                 {badge > 0 && (
-                  <span className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[9px] font-bold text-white">{badge > 99 ? '99+' : badge}</span>
+                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[9px] font-bold text-white">{badge > 99 ? '99+' : badge}</span>
                 )}
               </span>
               {item.label}

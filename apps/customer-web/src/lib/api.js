@@ -7,10 +7,6 @@ export function setAccessToken(token) {
   accessToken = token;
 }
 
-export function getAccessToken() {
-  return accessToken;
-}
-
 export function setSessionExpiredHandler(fn) {
   onSessionExpired = fn;
 }
@@ -24,16 +20,13 @@ export class ApiError extends Error {
   }
 }
 
-async function parseError(res) {
-  try {
-    const body = await res.json();
-    return new ApiError(res.status, body?.code, body?.message || body?.detail || `HTTP ${res.status}`, body);
-  } catch {
-    return new ApiError(res.status, 'HTTP_' + res.status, `HTTP ${res.status}`);
-  }
-}
-
 let refreshing = null;
+// Refresh lifecycle guards: /auth/refresh shares a tight per-IP rate-limit
+// bucket with /auth/logout, so a dead session must not keep retrying.
+let sessionDead = false;        // definitive failure (400/401/403) — latched until next login
+let refreshBlockedUntil = 0;    // 429 cooldown honoring Retry-After
+let expiredNotified = false;
+let refreshTransient = false;   // last refresh attempt failed transiently (network/5xx)
 
 const REQUEST_TIMEOUT_MS = 30_000;
 const REFRESH_TIMEOUT_MS = 15_000;
@@ -45,30 +38,117 @@ function requestSignal(timeoutMs) {
     ? AbortSignal.timeout(timeoutMs) : undefined;
 }
 
+function notifySessionExpired() {
+  if (expiredNotified) return;
+  expiredNotified = true;
+  accessToken = null;
+  if (onSessionExpired) onSessionExpired();
+}
+
+// Called after a successful login/boot refresh so a previously dead session
+// can attempt refresh again.
+export function resetSessionGate() {
+  sessionDead = false;
+  refreshBlockedUntil = 0;
+  expiredNotified = false;
+  refreshTransient = false;
+}
+
+export function isRefreshRateLimited() {
+  return !sessionDead && Date.now() < refreshBlockedUntil;
+}
+
+// True when the most recent refresh attempt failed for a transient reason
+// (network error, timeout, 5xx) rather than a definitive auth rejection.
+export function isRefreshTransient() {
+  return !sessionDead && !isRefreshRateLimited() && refreshTransient;
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// One refresh HTTP call. Returns a classified outcome so the caller can
+// decide between retry, transient backoff and definitive session death.
+async function refreshOnce() {
+  const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+    signal: requestSignal(REFRESH_TIMEOUT_MS),
+  });
+  const text = await res.text().catch(() => '');
+  if (res.status === 429) {
+    const retryAfter = Number(res.headers.get('Retry-After'));
+    refreshBlockedUntil = Date.now()
+      + (Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 60_000);
+    return { kind: 'rate-limited' };
+  }
+  if (!res.ok) {
+    // 400 = no refresh credential presented; 401/403 = rejected. Anything
+    // else (5xx, unexpected) is transient: keep the session.
+    if (res.status === 400 || res.status === 401 || res.status === 403) {
+      return { kind: 'rejected', status: res.status };
+    }
+    refreshTransient = true;
+    return { kind: 'transient' };
+  }
+  const data = text ? JSON.parse(text) : null;
+  accessToken = data?.accessToken || null;
+  expiredNotified = false;
+  return { kind: 'ok', data };
+}
+
+// Cross-tab single-flight key for navigator.locks — every customer tab shares
+// the same f2c_refresh cookie, so only one rotation should be in flight per
+// browser profile. Without Web Locks the module-level `refreshing` promise
+// still dedupes calls within this tab.
+const REFRESH_LOCK_NAME = 'f2c.customer.auth.refresh';
+const REFRESH_RETRY_DELAY_MS = 400;
+
 async function tryRefresh() {
+  if (sessionDead || Date.now() < refreshBlockedUntil) return null;
   if (!refreshing) {
-    refreshing = fetch(`${API_BASE_URL}/auth/refresh`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: '{}',
-      signal: requestSignal(REFRESH_TIMEOUT_MS),
-    })
-      .then(async (res) => {
-        const text = await res.text().catch(() => '');
-        if (!res.ok || !text) return null;
-        const data = JSON.parse(text);
-        accessToken = data.accessToken;
-        return data;
-      })
-      .catch(() => null)
-      .finally(() => { refreshing = null; });
+    refreshTransient = false;
+    refreshing = (async () => {
+      const run = async () => {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          if (attempt > 0) await sleep(REFRESH_RETRY_DELAY_MS);
+          let out;
+          try {
+            out = await refreshOnce();
+          } catch {
+            refreshTransient = true;
+            return null;
+          }
+          if (out.kind === 'ok') return out.data;
+          if (out.kind !== 'rejected') return null; // rate-limited or transient
+          // A rejection can be an in-flight rotation loser: the backend
+          // commits one rotation per refresh token and replays the committed
+          // successor to requests that arrive after the commit. Retrying
+          // once after a short delay turns that 401 into a successful
+          // replay instead of a false session death. A genuinely revoked
+          // token simply rejects again and is latched below.
+          if (attempt === 0 && out.status !== 400) continue;
+          sessionDead = true;
+          return null;
+        }
+        return null;
+      };
+      try {
+        if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+          return await navigator.locks.request(REFRESH_LOCK_NAME, run);
+        }
+        return await run();
+      } catch {
+        refreshTransient = true;
+        return null;
+      }
+    })().finally(() => { refreshing = null; });
   }
   return refreshing;
 }
 
-// Single-flight session refresh — safe to call from multiple places
-// concurrently (auth boot + 401 retry share one rotation).
+// Single-flight session refresh — auth boot and 401 retries share one rotation.
 export function refreshSession() {
   return tryRefresh();
 }
@@ -150,10 +230,22 @@ export async function api(path, { method = 'GET', body, params, auth = true, ide
     if (refreshed) {
       headers.Authorization = `Bearer ${accessToken}`;
       res = await fetch(url, { method, headers, credentials: 'include', body: payload, signal: requestSignal(REQUEST_TIMEOUT_MS) });
-    } else {
-      accessToken = null;
-      if (onSessionExpired) onSessionExpired();
+      if (res.status === 401) {
+        // Fresh token still rejected — the session is unusable.
+        notifySessionExpired();
+        throw new ApiError(401, 'UNAUTHENTICATED', 'Session expired. Please sign in again.');
+      }
+    } else if (isRefreshRateLimited()) {
+      // Transient limiter response — keep the session, surface a retryable error.
+      throw new ApiError(429, 'RATE_LIMITED', 'Too many requests. Please wait a moment and try again.');
+    } else if (sessionDead) {
+      notifySessionExpired();
       throw new ApiError(401, 'UNAUTHENTICATED', 'Session expired. Please sign in again.');
+    } else {
+      // Refresh failed transiently (network/5xx) — the session may still be
+      // valid. Keep the user signed in and surface a retryable error.
+      throw new ApiError(0, 'REFRESH_UNAVAILABLE',
+        'Could not verify your session. Check your connection and try again.');
     }
   }
 

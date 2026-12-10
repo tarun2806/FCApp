@@ -66,7 +66,7 @@ Address body:
   "area": "HSR Layout", "city": "Bengaluru", "state": "Karnataka",
   "pincode": "560102", "latitude": 12.9121, "longitude": 77.6471 }
 ```
-Validation: phone E.164 Indian mobile; pincode 6 digits; lat∈[−90,90], lng∈[−180,180]. `latitude/longitude` optional — geocoding resolves when absent (FR-CUST-003); pin-drop accepted.
+Validation: phone E.164 Indian mobile; pincode 6 digits; lat∈[−90,90], lng∈[−180,180]. `latitude/longitude` optional but **paired** — one without the other → 400 `VALIDATION_ERROR`; clients resolve coordinates first via `GET /geo/search` (below) or the map pin-drop; pin-drop accepted.
 
 ## 3. Brand, stores, discovery
 
@@ -76,6 +76,8 @@ Validation: phone E.164 Indian mobile; pincode 6 digits; lat∈[−90,90], lng�
 | GET | `/stores` | public | Active outlets (public fields only: id, code, name, area, city, distance when `?lat&lng` given) |
 | GET | `/stores/{id}` | public | Outlet detail (public fields) |
 | POST | `/store-discovery` | public/customer | **Canonical discovery endpoint** (resolves D-1). Body: `{ "latitude"?, "longitude"?, "addressId"?, "pincode"? }` — exactly one location source required. Returns ranked eligible outlets. |
+| GET | `/geo/search?q=&limit=&lat=&lng=` | public | Geocoding proxy (backend-proxied provider; rate-limited 300/min/IP). → `{ query, results: [{ id, label, locality, city, state, pincode, latitude, longitude }] }`. 429 `RATE_LIMITED`, 503 `SERVICE_UNAVAILABLE` on provider failure. |
+| GET | `/geo/reverse?lat=&lng=` | public | Reverse geocode a map pin → `{ latitude, longitude, label, locality, city, state, pincode, resolved }`; `resolved:false` still returns the requested coordinates. |
 | GET | `/serviceability?lat=&lng=` | public | Convenience alias → same result as store-discovery for a bare coordinate (kept for contract compatibility) |
 | GET | `/serviceability/address/{addressId}` | customer | Discovery for a saved address |
 | GET | `/stores/{id}/products` | public | Outlet-scoped catalogue — **returns ALL assigned products with `availabilityStatus`** (In Stock / Low Stock / Out of Stock / Not Offered / Inactive). Query: `categoryId, q, availability, minPrice, maxPrice, sort, page, size` |
