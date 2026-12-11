@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 
 import { api } from '../lib/api.js';
@@ -6,7 +6,6 @@ import { money } from '../lib/format.js';
 import { Skeleton } from './ui.jsx';
 import { useReduced } from './animate.jsx';
 
-const DAY_MS = 86400000;
 const ZONE = 'Asia/Kolkata';
 
 function dayKey(d) {
@@ -18,19 +17,13 @@ function dayLabel(key) {
 }
 
 /**
- * Fetch per-day revenue for a date range by pulling each visible outlet's
- * order list (the analytics API only exposes range totals) and bucketing
- * `totalAmount` by placed date. Cancelled/failed orders excluded.
+ * Fetch per-day revenue for a date range from the backend analytics aggregate
+ * endpoint (/admin/analytics/daily-revenue). Cancelled/failed orders excluded.
  * range: { from: Date, to: Date } — capped at 62 days.
  */
 export function useDailyRevenue(stores, scopeStoreId, range) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
-
-  const storeIds = useMemo(() => {
-    if (scopeStoreId) return [scopeStoreId];
-    return (stores || []).slice(0, 8).map((s) => s.id);
-  }, [stores, scopeStoreId]);
 
   const fromKey = range?.from ? dayKey(range.from) : null;
   const toKey = range?.to ? dayKey(range.to) : null;
@@ -38,40 +31,25 @@ export function useDailyRevenue(stores, scopeStoreId, range) {
   useEffect(() => {
     let cancelled = false;
     setData(null); setError(null);
-    if (!storeIds.length || !fromKey || !toKey) { setData(null); return undefined; }
-
-    // Build the day series between the two keys (inclusive), capped at 62.
-    const start = new Date(`${fromKey}T00:00:00+05:30`).getTime();
-    const end = new Date(`${toKey}T00:00:00+05:30`).getTime();
-    let keys = [];
-    for (let t = start; t <= end && keys.length < 62; t += DAY_MS) {
-      keys.push(dayKey(new Date(t)));
-    }
-    if (!keys.length) { setData([]); return undefined; }
-
-    const fromIso = new Date(`${fromKey}T00:00:00+05:30`).toISOString();
-    const toIso = new Date(new Date(`${toKey}T00:00:00+05:30`).getTime() + DAY_MS - 1).toISOString();
+    if (!fromKey || !toKey) { setData(null); return undefined; }
 
     (async () => {
       try {
-        const totals = new Map(keys.map((k) => [k, 0]));
-        await Promise.all(storeIds.map(async (sid) => {
-          try {
-            const res = await api(`/admin/stores/${sid}/orders`, {
-              params: { from: fromIso, to: toIso, size: 100 },
-            });
-            for (const o of res.content || []) {
-              if (['CANCELLED', 'FAILED'].includes(o.status)) continue;
-              const k = dayKey(o.placedAt || o.createdAt);
-              if (totals.has(k)) totals.set(k, totals.get(k) + Number(o.totalAmount || 0));
-            }
-          } catch { /* one outlet failing shouldn't blank the chart */ }
-        }));
+        const res = await api('/admin/analytics/daily-revenue', {
+          params: {
+            storeId: scopeStoreId || undefined,
+            from: fromKey,
+            to: toKey,
+          },
+        });
+        const days = Array.isArray(res?.days) ? res.days : [];
         if (!cancelled) {
-          setData(keys.map((k, i) => ({
-            key: k,
-            label: keys.length <= 8 || i === keys.length - 1 ? dayLabel(k) : (i % Math.ceil(keys.length / 8) === 0 ? dayLabel(k) : ''),
-            value: totals.get(k) || 0,
+          setData(days.map((d, i) => ({
+            key: d.date,
+            label: days.length <= 8 || i === days.length - 1
+              ? dayLabel(d.date)
+              : (i % Math.ceil(days.length / 8) === 0 ? dayLabel(d.date) : ''),
+            value: Number(d.revenue || 0),
           })));
         }
       } catch (e) {
@@ -79,7 +57,7 @@ export function useDailyRevenue(stores, scopeStoreId, range) {
       }
     })();
     return () => { cancelled = true; };
-  }, [storeIds.join(','), fromKey, toKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [scopeStoreId, fromKey, toKey]);
 
   return { data, error };
 }

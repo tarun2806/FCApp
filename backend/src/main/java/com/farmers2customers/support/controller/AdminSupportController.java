@@ -35,7 +35,7 @@ import jakarta.validation.constraints.NotBlank;
 /** Staff-facing support inbox endpoints. */
 @RestController
 @RequestMapping("/api/v1/admin/support/tickets")
-@PreAuthorize("hasAnyRole('SUPER_ADMIN','SUPPORT_STAFF','ORDER_STAFF','OUTLET_MANAGER','BUSINESS_OWNER')")
+@PreAuthorize("hasAnyRole('SUPER_ADMIN','SUPPORT_STAFF','SUPPORT_AGENT','ORDER_STAFF','OUTLET_MANAGER','BUSINESS_OWNER')")
 public class AdminSupportController {
 
     private final TicketService ticketService;

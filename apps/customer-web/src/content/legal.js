@@ -5,8 +5,8 @@
 export const LEGAL_STATUS = 'DRAFT — BUSINESS REVIEW REQUIRED';
 export const LAST_UPDATED = '30 November 2026';
 
-const SUPPORT_EMAIL = '[support email — confirm]';
-const SUPPORT_PHONE = '[support phone — confirm]';
+export const SUPPORT_EMAIL = '[support email — confirm]';
+export const SUPPORT_PHONE = '[support phone — confirm]';
 const REGISTERED_ADDRESS = '[registered business address — confirm]';
 
 export const POLICIES = {

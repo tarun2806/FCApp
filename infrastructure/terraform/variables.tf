@@ -214,6 +214,12 @@ variable "sms_auth_key" {
   default     = ""
 }
 
+variable "ses_domain" {
+  description = "Verified SES domain identity for transactional emails"
+  type        = string
+  default     = "farmers2customers.co.in"
+}
+
 locals {
   # Production Redis must run primary+replica for automatic failover.
   redis_clusters = var.environment == "prod" ? max(var.redis_num_cache_clusters, 2) : var.redis_num_cache_clusters

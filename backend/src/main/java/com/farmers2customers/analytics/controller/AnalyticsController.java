@@ -41,6 +41,19 @@ public class AnalyticsController {
     }
 
     @PreAuthorize("#storeId == null or @outletGuard.canAccess(authentication, #storeId)")
+    @GetMapping("/daily-revenue")
+    public Map<String, Object> dailyRevenue(@AuthenticationPrincipal AppUserPrincipal principal,
+                                            @RequestParam(required = false) Long storeId,
+                                            @RequestParam(required = false)
+                                            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                            @RequestParam(required = false)
+                                            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        LocalDate f = from != null ? from : LocalDate.now().minusDays(30);
+        LocalDate t = to != null ? to : LocalDate.now();
+        return analyticsService.dailyRevenue(principal.userId(), principal.roles(), storeId, f, t);
+    }
+
+    @PreAuthorize("#storeId == null or @outletGuard.canAccess(authentication, #storeId)")
     @GetMapping("/orders")
     public Map<String, Object> orders(@AuthenticationPrincipal AppUserPrincipal principal,
                                       @RequestParam(required = false) Long storeId,

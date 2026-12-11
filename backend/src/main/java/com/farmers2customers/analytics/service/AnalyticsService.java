@@ -111,6 +111,40 @@ public class AnalyticsService {
         return out;
     }
 
+    public Map<String, Object> dailyRevenue(Long userId, Set<String> roles, Long storeId,
+                                            LocalDate from, LocalDate to) {
+        if (to.isBefore(from)) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR, "'to' date must be on or after 'from'");
+        }
+        java.util.Collection<Long> storeIds = visibleStores(userId, roles, storeId);
+        List<Object[]> rows = orderRepository.placedAmounts(storeIds, startOf(from), endOf(to));
+
+        Map<LocalDate, BigDecimal> revByDay = new HashMap<>();
+        Map<LocalDate, Long> countByDay = new HashMap<>();
+        for (Object[] r : rows) {
+            Instant placedAt = (Instant) r[0];
+            if (placedAt == null) continue;
+            LocalDate day = placedAt.atZone(ZONE).toLocalDate();
+            revByDay.merge(day, bd(r[1]), BigDecimal::add);
+            countByDay.merge(day, 1L, Long::sum);
+        }
+
+        List<Map<String, Object>> days = new ArrayList<>();
+        for (LocalDate d = from; !d.isAfter(to) && days.size() < 62; d = d.plusDays(1)) {
+            Map<String, Object> entry = new HashMap<>();
+            entry.put("date", d.toString());
+            entry.put("revenue", revByDay.getOrDefault(d, BigDecimal.ZERO));
+            entry.put("orderCount", countByDay.getOrDefault(d, 0L));
+            days.add(entry);
+        }
+
+        Map<String, Object> out = new HashMap<>();
+        out.put("from", from.toString());
+        out.put("to", to.toString());
+        out.put("days", days);
+        return out;
+    }
+
     public Map<String, Object> inventory(Long userId, Set<String> roles, Long storeId) {
         java.util.Collection<Long> storeIds = visibleStores(userId, roles, storeId);
         List<Object[]> stock = inventoryRepository.stockAggregate(storeIds);

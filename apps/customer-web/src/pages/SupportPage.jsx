@@ -115,7 +115,10 @@ function TicketList({ ready, onOpen, onNew }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold">Help & support</h1>
-          <p className="mt-0.5 text-sm text-muted">Track and continue your support conversations</p>
+          <p className="mt-0.5 text-sm text-muted">
+            Track and continue your support conversations ·{' '}
+            <Link to="/faq" className="font-medium text-brand hover:underline">Browse FAQs</Link>
+          </p>
         </div>
         <button onClick={() => onNew('ORDER')} className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-dark">
           <MessageSquarePlus size={15} /> + Raise ticket

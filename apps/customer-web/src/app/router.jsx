@@ -25,6 +25,7 @@ const DeleteAccountPage = lazy(() => import('../pages/DeleteAccountPage.jsx'));
 const SuggestPage = lazy(() => import('../pages/SuggestPage.jsx'));
 const NotificationPrefsPage = lazy(() => import('../pages/NotificationPrefsPage.jsx'));
 const LegalPage = lazy(() => import('../pages/LegalPage.jsx'));
+const FaqPage = lazy(() => import('../pages/FaqPage.jsx'));
 const AddressesPage = lazy(() => import('../pages/AddressesPage.jsx'));
 const WishlistPage = lazy(() => import('../pages/WishlistPage.jsx'));
 const SupportPage = lazy(() => import('../pages/SupportPage.jsx'));
@@ -115,7 +116,7 @@ export const routes = [
       { path: '/delivery-policy', ...wrap(<LegalPage kind="delivery" />) },
       { path: '/cancellation-policy', ...wrap(<LegalPage kind="cancellation" />) },
       { path: '/refund-policy', ...wrap(<LegalPage kind="refund" />) },
-      { path: '/faq', ...wrap(<LegalPage kind="faq" />) },
+      { path: '/faq', ...wrap(<FaqPage />) },
       { path: '/login', element: <LoginPage /> },
       { path: '*', element: <Navigate to="/" replace /> },
     ],

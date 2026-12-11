@@ -251,6 +251,7 @@ export function Footer() {
           <p className="font-semibold">Support</p>
           <div className="mt-2 flex flex-col gap-1 text-ink-soft">
             <Link to="/support" className="hover:text-brand">Help centre</Link>
+            <Link to="/profile/suggest-products" className="hover:text-brand">Suggest a product</Link>
             {brand?.supportPhone && <a href={`tel:${brand.supportPhone}`} className="hover:text-brand">{brand.supportPhone}</a>}
             {brand?.supportEmail && <a href={`mailto:${brand.supportEmail}`} className="hover:text-brand">{brand.supportEmail}</a>}
           </div>

@@ -48,6 +48,7 @@ export default function ProfilePage() {
         <Card to="/profile/wishlist" title="My Wishlist" sub="Saved products at your outlet" />
         <Card to="/profile/addresses" title="Saved Addresses" sub="Delivery addresses & defaults" />
         <Card to="/profile/support" title="Help & Support" sub="Tickets and FAQs" />
+        <Card to="/profile/suggest-products" title="Suggest a Product" sub="Request items we don't stock yet" />
       </Section>
 
       <Section title="Other information">

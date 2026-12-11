@@ -41,7 +41,7 @@ import jakarta.validation.Valid;
 /** Staff catalogue administration (contract §admin-catalog). */
 @RestController
 @RequestMapping("/api/v1/admin")
-@PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('ADMIN') "
+@PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') "
         + "or hasRole('OUTLET_MANAGER') or hasRole('INVENTORY_STAFF')")
 public class AdminCatalogController {
 
@@ -66,20 +66,20 @@ public class AdminCatalogController {
     }
 
     @PostMapping("/categories")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('ADMIN')")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER')")
     public ResponseEntity<CategoryDto> createCategory(@Valid @RequestBody CategoryInput input) {
         return ResponseEntity.status(HttpStatus.CREATED).body(catalogAdmin.createCategory(input));
     }
 
     @PutMapping("/categories/{id}")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('ADMIN')")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER')")
     public CategoryDto updateCategory(@PathVariable Long id, @Valid @RequestBody CategoryInput input) {
         return catalogAdmin.updateCategory(id, input);
     }
 
     @DeleteMapping("/categories/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('ADMIN')")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER')")
     public void deleteCategory(@PathVariable Long id) {
         catalogAdmin.deactivateCategory(id);
     }
@@ -96,7 +96,7 @@ public class AdminCatalogController {
     }
 
     @PostMapping("/products")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('ADMIN') or hasRole('OUTLET_MANAGER')")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
     public ResponseEntity<Product> createProduct(@Valid @RequestBody ProductInput input) {
         return ResponseEntity.status(HttpStatus.CREATED).body(catalogAdmin.createProduct(input));
     }
@@ -111,13 +111,13 @@ public class AdminCatalogController {
 
     /** Cross-outlet price comparison for one product (all-outlet roles only). */
     @GetMapping("/products/{id}/price-comparison")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('ADMIN')")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER')")
     public List<java.util.Map<String, Object>> priceComparison(@PathVariable Long id) {
         return catalogAdmin.priceComparison(id);
     }
 
     @PutMapping("/products/{id}")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('ADMIN') or hasRole('OUTLET_MANAGER')")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
     public Product updateProduct(@PathVariable Long id, @Valid @RequestBody ProductInput input) {
         return catalogAdmin.updateProduct(id, input);
     }
@@ -125,14 +125,14 @@ public class AdminCatalogController {
     // ---------- variants ----------
 
     @PostMapping("/products/{id}/variants")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('ADMIN') or hasRole('OUTLET_MANAGER')")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
     public ResponseEntity<ProductVariant> createVariant(@PathVariable Long id,
                                                          @Valid @RequestBody VariantInput input) {
         return ResponseEntity.status(HttpStatus.CREATED).body(catalogAdmin.createVariant(id, input));
     }
 
     @PutMapping("/products/{id}/variants/{variantId}")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('ADMIN') or hasRole('OUTLET_MANAGER')")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
     public ProductVariant updateVariant(@PathVariable Long id, @PathVariable Long variantId,
                                         @Valid @RequestBody VariantInput input) {
         return catalogAdmin.updateVariant(id, variantId, input);
@@ -140,7 +140,7 @@ public class AdminCatalogController {
 
     @DeleteMapping("/products/{id}/variants/{variantId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('ADMIN') or hasRole('OUTLET_MANAGER')")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
     public void deactivateVariant(@PathVariable Long id, @PathVariable Long variantId) {
         catalogAdmin.deactivateVariant(id, variantId);
     }
@@ -148,7 +148,7 @@ public class AdminCatalogController {
     // ---------- images ----------
 
     @PostMapping("/products/{id}/images")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('ADMIN') or hasRole('OUTLET_MANAGER')")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
     public ResponseEntity<java.util.Map<String, Object>> addImage(@PathVariable Long id,
             @RequestParam("file") MultipartFile file,
             @RequestParam(required = false) String altText,
@@ -163,7 +163,7 @@ public class AdminCatalogController {
 
     @DeleteMapping("/products/{id}/images/{imageId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('ADMIN') or hasRole('OUTLET_MANAGER')")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
     public void removeImage(@PathVariable Long id, @PathVariable Long imageId) {
         catalogAdmin.removeImage(id, imageId);
     }

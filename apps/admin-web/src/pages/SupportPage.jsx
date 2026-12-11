@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
+import { Inbox as InboxIcon, RefreshCw, Search } from 'lucide-react';
 
 import { api, newIdempotencyKey } from '../lib/api.js';
 import { useToast } from '../lib/toast.jsx';
@@ -19,8 +20,8 @@ export default function SupportPage() {
   useEffect(() => { if (id) setSelectedId(Number(id)); }, [id]);
 
   return (
-    <div className="-m-4 flex h-[calc(100vh-4rem)] flex-col lg:-m-6">
-      <div className="shrink-0 px-4 pb-2 pt-4 lg:px-6"><PageHeader title="Support inbox" subtitle="Two-way customer conversations" /></div>
+    <div className="flex h-[calc(100vh-8.5rem)] min-h-[540px] flex-col gap-4">
+      <PageHeader title="Support inbox" subtitle="Two-way customer conversations" />
       <Inbox selectedId={selectedId} onSelect={setSelectedId} />
     </div>
   );
@@ -29,6 +30,7 @@ export default function SupportPage() {
 function Inbox({ selectedId, onSelect }) {
   const { toast, error: toastError } = useToast();
   const [filters, setFilters] = useState({ status: '', category: '', priority: '', storeId: '', search: '', unassignedOnly: false });
+  const [searchInput, setSearchInput] = useState('');
   const [stores, setStores] = useState([]);
   const [queue, setQueue] = useState(null);
   const [err, setErr] = useState(null);
@@ -63,6 +65,7 @@ function Inbox({ selectedId, onSelect }) {
 
   const setFilter = (k, v) => {
     if (k === 'search') {
+      setSearchInput(v);
       clearTimeout(searchTimer.current);
       searchTimer.current = setTimeout(() => setFilters((f) => ({ ...f, search: v })), 350);
     } else {
@@ -71,12 +74,30 @@ function Inbox({ selectedId, onSelect }) {
   };
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[320px_1fr_300px]">
+    <div className={`grid min-h-0 flex-1 grid-cols-1 overflow-hidden rounded-xl border border-line bg-white shadow-xs ${selectedId ? 'lg:grid-cols-[320px_1fr_300px]' : 'lg:grid-cols-[340px_1fr]'}`}>
       {/* Left — ticket list */}
       <div className="flex min-h-0 flex-col border-r border-line bg-white">
-        <div className="space-y-2 border-b border-line p-3">
-          <input className={inputCls('!h-9 text-sm')} placeholder="Search ticket, customer, subject, order…"
-            value={filters.search} onChange={(e) => setFilter('search', e.target.value)} />
+        <div className="space-y-2 border-b border-line bg-canvas/50 p-3">
+          <div className="flex items-center gap-1.5">
+            <div className="relative flex-1">
+              <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
+              <input
+                className={inputCls('!h-9 pl-8 text-sm')}
+                placeholder="Search ticket, customer, subject, order…"
+                value={searchInput}
+                onChange={(e) => setFilter('search', e.target.value)}
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => load(page)}
+              title="Refresh inbox"
+              aria-label="Refresh inbox"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-line bg-white text-ink-soft transition hover:border-brand hover:text-brand"
+            >
+              <RefreshCw size={14} />
+            </button>
+          </div>
           <div className="grid grid-cols-2 gap-1.5">
             <Select className="!h-8 text-xs" value={filters.status} onChange={(e) => setFilter('status', e.target.value)}>
               {STATUSES.map((s) => <option key={s || 'all'} value={s}>{s ? STATUS_LABEL[s] : 'All statuses'}</option>)}
@@ -98,12 +119,12 @@ function Inbox({ selectedId, onSelect }) {
           </label>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
-          {err ? <ErrorState message={err} onRetry={() => load(page)} />
+          {err ? <div className="p-3"><ErrorState message={err} onRetry={() => load(page)} /></div>
             : !queue ? <div className="p-3"><Skeleton className="h-16" /><Skeleton className="mt-2 h-16" /></div>
-            : queue.length === 0 ? <EmptyState title="No tickets" />
+            : queue.length === 0 ? <EmptyState title="No tickets" body="Customer support tickets will appear here." />
             : queue.map((t) => (
               <button key={t.id} onClick={() => onSelect(t.id)}
-                className={`block w-full border-b border-line px-3 py-2.5 text-left hover:bg-neutral-soft/50 ${selectedId === t.id ? 'bg-brand-soft/60' : ''}`}>
+                className={`block w-full border-b border-line px-3.5 py-3 text-left transition hover:bg-neutral-soft/50 ${selectedId === t.id ? 'border-l-2 border-l-brand bg-brand-soft/60' : ''}`}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-[11px] font-semibold text-brand">{t.ticketNumber}</span>
                   <span className="flex items-center gap-1.5">
@@ -122,19 +143,29 @@ function Inbox({ selectedId, onSelect }) {
         </div>
       </div>
 
-      {/* Middle — conversation */}
-      <div className="flex min-h-0 flex-col bg-neutral-soft/40">
-        {selectedId
-          ? <Conversation key={selectedId} ticketId={selectedId} toast={toast} toastError={toastError} onChanged={() => load(page)} />
-          : <div className="flex flex-1 items-center justify-center text-sm text-muted">Select a ticket to view the conversation</div>}
+      {/* Middle — conversation (or unified empty state when nothing selected) */}
+      <div className="flex min-h-0 flex-col bg-canvas/40">
+        {selectedId ? (
+          <Conversation key={selectedId} ticketId={selectedId} toast={toast} toastError={toastError} onChanged={() => load(page)} />
+        ) : (
+          <div className="flex flex-1 flex-col items-center justify-center gap-2.5 p-8 text-center">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-soft text-brand">
+              <InboxIcon size={22} />
+            </span>
+            <p className="text-sm font-semibold text-ink">Select a ticket to view the conversation</p>
+            <p className="max-w-xs text-xs text-muted">
+              Choose a conversation from the left queue to reply to customers, add internal notes, or update ticket status.
+            </p>
+          </div>
+        )}
       </div>
 
-      {/* Right — details */}
-      <div className="hidden min-h-0 overflow-y-auto border-l border-line bg-white p-4 lg:block">
-        {selectedId
-          ? <TicketDetails key={`d-${selectedId}`} ticketId={selectedId} toast={toast} toastError={toastError} onChanged={() => { load(page); }} />
-          : <p className="text-sm text-muted">Ticket details appear here.</p>}
-      </div>
+      {/* Right — details (shown only when a ticket is selected) */}
+      {selectedId && (
+        <div className="hidden min-h-0 overflow-y-auto border-l border-line bg-white p-4 lg:block">
+          <TicketDetails key={`d-${selectedId}`} ticketId={selectedId} toast={toast} toastError={toastError} onChanged={() => { load(page); }} />
+        </div>
+      )}
     </div>
   );
 }

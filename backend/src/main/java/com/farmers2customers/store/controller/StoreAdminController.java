@@ -53,9 +53,8 @@ import jakarta.validation.Valid;
 /** Admin outlet/staff/settings management. All endpoints are staff-only. */
 @RestController
 @RequestMapping("/api/v1/admin")
-@PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER') "
-        + "or hasRole('BUSINESS_OWNER') or hasRole('INVENTORY_STAFF') or hasRole('ORDER_STAFF') "
-        + "or hasRole('SUPPORT_STAFF')")
+@PreAuthorize("hasAnyRole('SUPER_ADMIN','BUSINESS_OWNER','OUTLET_MANAGER','ORDER_STAFF',"
+        + "'INVENTORY_STAFF','SUPPORT_STAFF','FINANCE_STAFF','DISPATCHER','SUPPORT_AGENT')")
 public class StoreAdminController {
 
     private final StoreManagementService storeService;

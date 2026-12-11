@@ -1,6 +1,6 @@
-# Multi-Outlet ER Diagram (P0-04 / Phase 2)
+# Multi-Outlet ER Diagram (Aligned with V0001–V0038)
 
-Version 2.0 — aligned with `docs/database/database-design.md` (authoritative). Column-level detail lives in the Flyway migrations under `backend/src/main/resources/db/migration/`.
+Version 2.1 — updated through Flyway migration `V0038__event_outbox.sql`. Column-level detail lives in `backend/src/main/resources/db/migration/`.
 
 Diagrams show keys and the columns that drive relationships.
 
@@ -17,6 +17,7 @@ erDiagram
   users ||--o{ audit_logs : "acts in"
   stores ||--o{ store_users : employs
   stores ||--o{ store_service_areas : covers
+  stores ||--o{ delivery_zones : "GeoJSON polygons (V0028)"
   stores ||--o{ store_operating_hours : "overrides hours"
   stores ||--o{ store_holidays : closes
   stores ||--o{ delivery_slots : offers
@@ -36,7 +37,14 @@ erDiagram
            decimal latitude "NULL = pending/not serviceable"
            decimal longitude
            decimal delivery_radius_km
+           varchar operating_status "V0029"
+           boolean location_confirmed "V0034"
            bool accepting_orders }
+  delivery_zones { bigint id PK
+                   bigint store_id FK
+                   varchar name
+                   json boundary_json
+                   boolean is_active }
   store_users { bigint store_id PK,FK
                 bigint user_id PK,FK }
   store_settings { bigint store_id FK "NULL = global"
@@ -57,7 +65,19 @@ erDiagram
   audit_logs { bigint id PK
                bigint actor_id
                varchar action
-               bigint store_id }
+               bigint store_id
+               json before_json "V0035"
+               json after_json "V0035" }
+  email_verification_tokens { bigint id PK
+                              bigint user_id FK
+                              varchar token_hash UK
+                              datetime expires_at }
+  event_outbox { bigint id PK
+                 varchar event_id UK
+                 varchar event_type
+                 varchar aggregate_type
+                 varchar aggregate_id
+                 varchar status "PENDING|PROCESSING|PROCESSED|FAILED|DEAD" }
 ```
 
 ## Catalogue, pricing, inventory
@@ -137,14 +157,18 @@ erDiagram
   delivery_providers ||--o{ delivery_bookings : handles
   delivery_bookings ||--o{ delivery_events : emits
   orders ||--o{ support_tickets : about
+  orders ||--o| order_delivery_feedback : "rated via (V0027)"
   support_tickets ||--o{ support_ticket_messages : thread
+  support_tickets ||--o{ support_ticket_status_history : "status history (V0031)"
+  users ||--o{ product_suggestions : "suggests (V0021)"
   users ||--o{ notifications : receives
   users ||--o{ device_tokens : registers
   users ||--o{ reviews : writes
   users ||--o{ consent_records : grants
 
   carts { bigint id PK
-          bigint user_id UK,FK
+          bigint user_id UK,FK "NULL for guest carts (V0032)"
+          varchar guest_token UK "V0032"
           bigint store_id FK "browsing outlet"
           bigint address_id FK }
   cart_items { bigint id PK

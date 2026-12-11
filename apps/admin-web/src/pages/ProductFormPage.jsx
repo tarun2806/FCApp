@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import { api, apiUpload } from '../lib/api.js';
 import { useToast } from '../lib/toast.jsx';
-import { Badge, Card, EmptyState, Field, inputCls, PageHeader, Skeleton, statusTone } from '../components/ui.jsx';
+import { Badge, Card, EmptyState, Field, inputCls, Modal, PageHeader, Skeleton, statusTone } from '../components/ui.jsx';
 import { assetUrl, money, qty } from '../lib/format.js';
 
 const BASE_UNITS = ['KG', 'G', 'L', 'ML', 'PIECE', 'BUNCH', 'PACKET', 'CUSTOM'];
@@ -31,6 +31,9 @@ export default function ProductFormPage() {
   const [busy, setBusy] = useState(false);
   const [variantForm, setVariantForm] = useState({ sku: '', name: '', unit: '', unitQuantity: '1', baseUnitQuantity: '1', sortOrder: '' });
   const [priceCompare, setPriceCompare] = useState(null);
+  const [pricing, setPricing] = useState(null);
+  const [priceForm, setPriceForm] = useState({ sellingPrice: '', mrp: '', costPrice: '', competitorPrice: '', provisional: false });
+  const [priceBusy, setPriceBusy] = useState(false);
   const fileRef = useRef(null);
 
   useEffect(() => {
@@ -139,6 +142,42 @@ export default function ProductFormPage() {
   }
 
   if (loading) return <Skeleton className="h-96" />;
+
+  function openPrice(row) {
+    setPricing(row);
+    setPriceForm({
+      sellingPrice: row.sellingPrice ?? '',
+      mrp: row.mrp ?? '',
+      costPrice: row.costPrice ?? '',
+      competitorPrice: row.competitorPrice ?? '',
+      provisional: !!row.provisional,
+    });
+  }
+
+  async function savePrice(e) {
+    e.preventDefault();
+    if (!pricing) return;
+    setPriceBusy(true);
+    const variantId = pricing.variantId ?? 0;
+    try {
+      await api(`/admin/stores/${pricing.storeId}/variants/${variantId}/price`, {
+        method: 'PUT',
+        params: variantId === 0 ? { productId: Number(id) } : {},
+        body: {
+          sellingPrice: Number(priceForm.sellingPrice),
+          mrp: priceForm.mrp === '' ? null : Number(priceForm.mrp),
+          costPrice: priceForm.costPrice === '' ? null : Number(priceForm.costPrice),
+          competitorPrice: priceForm.competitorPrice === '' ? null : Number(priceForm.competitorPrice),
+          provisional: !!priceForm.provisional,
+        },
+      });
+      toast('Price updated');
+      setPricing(null);
+      const updated = await api(`/admin/products/${id}/price-comparison`).catch(() => priceCompare);
+      setPriceCompare(updated);
+    } catch (err) { toastError(err.message); }
+    finally { setPriceBusy(false); }
+  }
 
   return (
     <div>
@@ -301,7 +340,13 @@ export default function ProductFormPage() {
 
       {!isNew && priceCompare && priceCompare.length > 0 && (
         <Card className="p-4">
-          <h2 className="mb-2 text-sm font-semibold">Price comparison — all outlets</h2>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold">Outlet pricing — all outlets</h2>
+              <p className="text-xs text-muted">Each outlet can set its own selling price. Edit any row below or use Outlet pricing &amp; menu for bulk updates.</p>
+            </div>
+            <Link to="/availability" className="text-xs font-semibold text-brand hover:underline">Open Outlet pricing &amp; menu →</Link>
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
@@ -309,22 +354,30 @@ export default function ProductFormPage() {
                   <th className="py-1.5 pr-3 font-medium">Outlet</th>
                   <th className="py-1.5 pr-3 font-medium">Variant</th>
                   <th className="py-1.5 pr-3 font-medium text-right">Cost</th>
+                  <th className="py-1.5 pr-3 font-medium text-right">MRP</th>
                   <th className="py-1.5 pr-3 font-medium text-right">Price</th>
                   <th className="py-1.5 pr-3 font-medium text-right">Margin</th>
-                  <th className="py-1.5 font-medium text-right">Updated</th>
+                  <th className="py-1.5 pr-3 font-medium text-right">Updated</th>
+                  <th className="py-1.5 font-medium text-right">Action</th>
                 </tr>
               </thead>
               <tbody>
                 {priceCompare.map((r, i) => (
                   <tr key={i} className="border-b border-line last:border-0">
-                    <td className="py-1.5 pr-3">{r.storeName}</td>
-                    <td className="py-1.5 pr-3">{r.variantName}</td>
-                    <td className="py-1.5 pr-3 text-right font-tabular">{r.costPrice != null ? money(r.costPrice) : '—'}</td>
-                    <td className="py-1.5 pr-3 text-right font-tabular">{r.sellingPrice != null ? money(r.sellingPrice) : '—'}</td>
-                    <td className="py-1.5 pr-3 text-right font-tabular">
+                    <td className="py-2 pr-3 font-medium">{r.storeName}</td>
+                    <td className="py-2 pr-3">{r.variantName || 'Base item'}</td>
+                    <td className="py-2 pr-3 text-right font-tabular">{r.costPrice != null ? money(r.costPrice) : '—'}</td>
+                    <td className="py-2 pr-3 text-right font-tabular text-muted">{r.mrp != null ? money(r.mrp) : '—'}</td>
+                    <td className="py-2 pr-3 text-right font-tabular font-semibold">{r.sellingPrice != null ? money(r.sellingPrice) : '—'}</td>
+                    <td className="py-2 pr-3 text-right font-tabular">
                       {r.grossMarginPercent != null ? `${Number(r.grossMarginPercent).toFixed(1)}%` : '—'}
                     </td>
-                    <td className="py-1.5 text-right text-muted">{r.priceUpdatedAt ? new Date(r.priceUpdatedAt).toLocaleDateString() : '—'}</td>
+                    <td className="py-2 pr-3 text-right text-muted">{r.priceUpdatedAt ? new Date(r.priceUpdatedAt).toLocaleDateString() : '—'}</td>
+                    <td className="py-2 text-right">
+                      <button type="button" onClick={() => openPrice(r)} className="font-semibold text-brand hover:underline">
+                        Edit price
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -332,6 +385,44 @@ export default function ProductFormPage() {
           </div>
         </Card>
       )}
+
+      <Modal open={!!pricing} onClose={() => setPricing(null)} title={pricing ? `Set price · ${pricing.storeName} (${pricing.variantName || 'Base item'})` : ''}>
+        <form onSubmit={savePrice} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label="Selling price (₹)" required>
+            <input type="number" step="0.01" min="0.01" required className={inputCls()} value={priceForm.sellingPrice}
+              onChange={(e) => setPriceForm({ ...priceForm, sellingPrice: e.target.value })} />
+          </Field>
+          <Field label="MRP (₹)">
+            <input type="number" step="0.01" min="0" className={inputCls()} value={priceForm.mrp}
+              onChange={(e) => setPriceForm({ ...priceForm, mrp: e.target.value })} />
+          </Field>
+          <Field label="Cost price (₹)">
+            <input type="number" step="0.01" min="0" className={inputCls()} value={priceForm.costPrice}
+              onChange={(e) => setPriceForm({ ...priceForm, costPrice: e.target.value })} />
+          </Field>
+          <Field label="Competitor price (₹)">
+            <input type="number" step="0.01" min="0" className={inputCls()} value={priceForm.competitorPrice}
+              onChange={(e) => setPriceForm({ ...priceForm, competitorPrice: e.target.value })} />
+          </Field>
+          {Number(priceForm.sellingPrice) > 0 && priceForm.costPrice !== '' && Number(priceForm.costPrice) >= 0 && (
+            <p className="col-span-full text-xs font-medium text-ink-soft">
+              Estimated margin:{' '}
+              <span className="font-tabular font-semibold text-brand">
+                {(((Number(priceForm.sellingPrice) - Number(priceForm.costPrice)) / Number(priceForm.sellingPrice)) * 100).toFixed(1)}%
+              </span>
+            </p>
+          )}
+          <label className="col-span-full flex items-center gap-2 text-xs text-ink-soft">
+            <input type="checkbox" checked={priceForm.provisional}
+              onChange={(e) => setPriceForm({ ...priceForm, provisional: e.target.checked })} />
+            Provisional price (pending final verification)
+          </label>
+          <div className="col-span-full flex justify-end gap-2 pt-2">
+            <button type="button" className="btn-secondary" onClick={() => setPricing(null)} disabled={priceBusy}>Cancel</button>
+            <button type="submit" className="btn-primary" disabled={priceBusy}>{priceBusy ? 'Saving…' : 'Save price'}</button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

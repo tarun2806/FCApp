@@ -62,8 +62,13 @@ export default function ProductsPage() {
       {state === 'loading' && <ProductGridSkeleton count={12} />}
       {state === 'error' && <ErrorCard error={error} onRetry={retry} />}
       {state === 'ready' && products.length === 0 && (
-        <EmptyState title="No products found" body={q ? `Nothing matched "${q}". Try a different search.` : 'No products available at your outlet yet.'}
-          action={<Link to="/" className="text-brand font-medium hover:underline">Back to home</Link>} />
+        <EmptyState title="No products found" body={q ? `Nothing matched "${q}". Try a different search or suggest it for our catalogue.` : 'No products available at your outlet yet.'}
+          action={
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <Link to="/profile/suggest-products" className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-dark">Suggest a product</Link>
+              <Link to="/" className="text-sm font-medium text-brand hover:underline">Back to home</Link>
+            </div>
+          } />
       )}
       {state === 'ready' && products.length > 0 && (
         <>
@@ -77,6 +82,10 @@ export default function ProductsPage() {
                 className="h-9 rounded-md border border-line bg-white px-4 text-sm font-semibold disabled:opacity-40">Next →</button>
             </div>
           )}
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-black/[0.06] bg-white px-5 py-4 text-sm shadow-xs">
+            <span className="text-ink-soft">Looking for something we don't carry yet?</span>
+            <Link to="/profile/suggest-products" className="font-semibold text-brand hover:underline">Suggest a product →</Link>
+          </div>
         </>
       )}
     </div>

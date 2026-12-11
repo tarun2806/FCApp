@@ -1,14 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ClipboardList, IndianRupee, PackageSearch, TrendingUp } from 'lucide-react';
+import { ClipboardList, IndianRupee, PackageSearch, RefreshCw, TrendingUp } from 'lucide-react';
 
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { scopeStoreFor } from '../lib/roles.js';
-import { formatDate, money, qty } from '../lib/format.js';
-import { Badge, Card, EmptyState, ErrorState, PageHeader, Skeleton, StatCard } from '../components/ui.jsx';
+import { formatDateTime, money, qty } from '../lib/format.js';
+import { Badge, Card, EmptyState, ErrorState, PageHeader, Skeleton, StatCard, statusTone } from '../components/ui.jsx';
 import { CompareBars, RevenueAreaChart, StatusBreakdown, useDailyRevenue } from '../components/charts.jsx';
 import { FadeIn, Stagger, StaggerItem } from '../components/animate.jsx';
+
+const RANGES = [
+  { days: 1, label: 'Today' },
+  { days: 7, label: '7 days' },
+  { days: 30, label: '30 days' },
+];
 
 function istDateKey(d) {
   // Calendar date in Asia/Kolkata — toISOString() would shift the window a
@@ -25,44 +31,90 @@ function isoDaysAgo(n) {
 export default function DashboardPage() {
   const { user, stores, storeId } = useAuth();
   const roles = user?.roles || [];
+  const [days, setDays] = useState(7);
+  const [refreshKey, setRefreshKey] = useState(0);
   const [sales, setSales] = useState(null);
   const [orders, setOrders] = useState(null);
   const [inventory, setInventory] = useState(null);
+  const [recentOrders, setRecentOrders] = useState(null);
   const [error, setError] = useState(null);
   const scopeStore = scopeStoreFor(roles, storeId, stores);
-  const revenueTo = new Date();
-  const revenue = useDailyRevenue(stores, scopeStore, {
-    from: new Date(revenueTo.getTime() - 6 * 86400000), to: revenueTo,
-  });
+
+  const revenueRange = useMemo(() => {
+    const to = new Date();
+    const from = new Date(to.getTime() - (days - 1) * 86400000);
+    return { from, to };
+  }, [days, refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const revenue = useDailyRevenue(stores, scopeStore, revenueRange);
+
+  const load = useCallback(() => {
+    setRefreshKey((k) => k + 1);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
-    const from = isoDaysAgo(6);
+    setError(null);
+    const from = isoDaysAgo(days - 1);
     const to = isoDaysAgo(0);
     const params = scopeStore ? { storeId: scopeStore } : {};
     Promise.allSettled([
       api('/admin/analytics/sales', { params: { ...params, from, to } }),
       api('/admin/analytics/orders', { params: { ...params, from, to } }),
       api('/admin/analytics/inventory', { params }),
-    ]).then(([s, o, i]) => {
+      api('/admin/orders', { params: { ...params, page: 0, size: 5 } }),
+    ]).then(([s, o, i, r]) => {
       if (cancelled) return;
       setSales(s.status === 'fulfilled' ? s.value : null);
       setOrders(o.status === 'fulfilled' ? o.value : null);
       setInventory(i.status === 'fulfilled' ? i.value : null);
+      setRecentOrders(r.status === 'fulfilled' ? (r.value?.content || r.value || []) : []);
       if (s.status === 'rejected' && o.status === 'rejected') setError(s.reason?.message || 'Failed to load');
     });
     return () => { cancelled = true; };
-  }, [scopeStore]);
+  }, [scopeStore, days, refreshKey]);
 
   const combined = sales?.combined;
   const invRows = inventory?.stores || [];
   const totalLow = invRows.reduce((a, r) => a + (r.lowStockSkus || 0), 0);
   const totalOut = invRows.reduce((a, r) => a + (r.outOfStockSkus || 0), 0);
+  const rangeLabel = days === 1 ? 'Today' : `Last ${days} days`;
+  const outletLabel = scopeStore && stores.length ? ` · ${stores.find((s) => s.id === scopeStore)?.name || ''}` : '';
 
   return (
     <div>
-      <PageHeader title="Dashboard" subtitle={`Last 7 days${scopeStore && stores.length ? ` · ${stores.find((s) => s.id === scopeStore)?.name || ''}` : ''}`} />
-      {error ? <ErrorState message={error} /> : (
+      <PageHeader
+        title="Dashboard"
+        subtitle={`${rangeLabel}${outletLabel}`}
+        actions={(
+          <div className="flex items-center gap-2">
+            <div className="inline-flex rounded-lg border border-line bg-white p-0.5 text-xs font-semibold" role="group" aria-label="Date range">
+              {RANGES.map((r) => (
+                <button
+                  key={r.days}
+                  type="button"
+                  onClick={() => setDays(r.days)}
+                  className={`rounded-md px-2.5 py-1 transition ${
+                    days === r.days ? 'bg-brand text-white' : 'text-ink-soft hover:text-ink'
+                  }`}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={load}
+              className="btn-secondary inline-flex items-center gap-1.5 !py-1.5 !text-xs"
+              aria-label="Refresh dashboard"
+            >
+              <RefreshCw size={13} /> Refresh
+            </button>
+          </div>
+        )}
+      />
+
+      {error ? <ErrorState message={error} onRetry={load} /> : (
         <>
           <Stagger className="mb-5 grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 lg:grid-cols-4">
             {[
@@ -77,13 +129,13 @@ export default function DashboardPage() {
           <div className="mb-4 grid gap-4 lg:grid-cols-2">
             <FadeIn><Card className="min-w-0 p-4">
               <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-sm font-semibold">Revenue trend (7d)</h2>
+                <h2 className="text-sm font-semibold">Revenue trend ({days === 1 ? 'today' : `${days}d`})</h2>
                 <Link to="/reports" className="text-xs text-brand hover:underline">Full report</Link>
               </div>
               <RevenueAreaChart data={revenue.data} />
             </Card></FadeIn>
             <FadeIn delay={0.08}><Card className="min-w-0 p-4">
-              <h2 className="mb-3 text-sm font-semibold">Order status (7d)</h2>
+              <h2 className="mb-3 text-sm font-semibold">Order status ({days === 1 ? 'today' : `${days}d`})</h2>
               {!orders ? <Skeleton className="h-24" /> : <StatusBreakdown byStatus={orders.byStatus} />}
             </Card></FadeIn>
           </div>
@@ -137,7 +189,7 @@ export default function DashboardPage() {
                               </td>
                               <td className="py-2 pr-3">
                                 <Badge tone={s.status === 'ACTIVE' ? 'green' : 'red'}>{s.status}</Badge>
-                                {!s.acceptsOrders && <Badge tone="amber" >closed</Badge>}
+                                {!s.acceptsOrders && <Badge tone="amber">closed</Badge>}
                               </td>
                               <td className="py-2 text-right font-tabular">{inv ? inv.offeredSkus : '—'}</td>
                             </tr>
@@ -151,9 +203,9 @@ export default function DashboardPage() {
             </Card>
 
             <Card className="min-w-0 p-4">
-              <h2 className="mb-3 text-sm font-semibold">Sales by outlet (7d)</h2>
+              <h2 className="mb-3 text-sm font-semibold">Sales by outlet ({days === 1 ? 'today' : `${days}d`})</h2>
               {!sales ? <Skeleton className="h-32" /> : (sales.byStore || []).length === 0 ? (
-                <EmptyState title="No sales in range" hint="Orders placed in the last 7 days will appear here." />
+                <EmptyState title="No sales in range" hint="Orders placed in this date range will appear here." />
               ) : (
                 <>
                   <CompareBars
@@ -162,24 +214,24 @@ export default function DashboardPage() {
                     getValue={(r) => r.grossSales}
                   />
                   <div className="mt-4 overflow-x-auto">
-                  <table className="w-full min-w-[420px] text-sm">
-                    <thead>
-                      <tr className="border-b border-line text-left text-xs text-muted">
-                        <th className="py-2 pr-3 font-medium">Outlet</th>
-                        <th className="py-2 pr-3 font-medium text-right">Orders</th>
-                        <th className="py-2 font-medium text-right">Gross sales</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(sales.byStore || []).map((r) => (
-                        <tr key={r.storeId ?? 'all'} className="border-b border-line last:border-0">
-                          <td className="py-2 pr-3">{stores.find((s) => s.id === r.storeId)?.name || `Outlet ${r.storeId}`}</td>
-                          <td className="py-2 pr-3 text-right font-tabular">{r.orderCount}</td>
-                          <td className="py-2 text-right font-tabular">{money(r.grossSales)}</td>
+                    <table className="w-full min-w-[420px] text-sm">
+                      <thead>
+                        <tr className="border-b border-line text-left text-xs text-muted">
+                          <th className="py-2 pr-3 font-medium">Outlet</th>
+                          <th className="py-2 pr-3 font-medium text-right">Orders</th>
+                          <th className="py-2 font-medium text-right">Gross sales</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {(sales.byStore || []).map((r) => (
+                          <tr key={r.storeId ?? 'all'} className="border-b border-line last:border-0">
+                            <td className="py-2 pr-3">{stores.find((s) => s.id === r.storeId)?.name || `Outlet ${r.storeId}`}</td>
+                            <td className="py-2 pr-3 text-right font-tabular">{r.orderCount}</td>
+                            <td className="py-2 text-right font-tabular">{money(r.grossSales)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 </>
               )}
@@ -188,7 +240,10 @@ export default function DashboardPage() {
 
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
             <Card className="min-w-0 p-4">
-              <h2 className="mb-3 text-sm font-semibold">Inventory snapshot</h2>
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="text-sm font-semibold">Inventory snapshot</h2>
+                <Link to="/inventory" className="text-xs text-brand hover:underline">Manage</Link>
+              </div>
               {!inventory ? <Skeleton className="h-24" /> : (
                 <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
                   <Stat label="Tracked SKUs" value={invRows.reduce((a, r) => a + (r.trackedSkus || 0), 0)} />
@@ -196,6 +251,35 @@ export default function DashboardPage() {
                   <Stat label="Units reserved" value={qty(invRows.reduce((a, r) => a + Number(r.unitsReserved || 0), 0))} />
                   <Stat label="Out of stock" value={totalOut} warn={totalOut > 0} />
                 </div>
+              )}
+            </Card>
+
+            <Card className="min-w-0 p-4">
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="text-sm font-semibold">Recent orders</h2>
+                <Link to="/orders" className="text-xs text-brand hover:underline">View all</Link>
+              </div>
+              {!recentOrders ? <Skeleton className="h-24" /> : recentOrders.length === 0 ? (
+                <EmptyState title="No recent orders" />
+              ) : (
+                <ul className="divide-y divide-line text-sm">
+                  {recentOrders.map((o) => (
+                    <li key={o.id || o.orderNumber} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
+                      <div className="min-w-0">
+                        <Link to={`/orders/${o.orderNumber}`} className="font-mono text-xs font-semibold text-brand hover:underline">
+                          {o.orderNumber}
+                        </Link>
+                        <p className="truncate text-xs text-muted">
+                          {o.storeName || o.store?.name || 'Outlet'} · {formatDateTime(o.placedAt || o.createdAt)}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="font-tabular text-xs font-semibold">{money(o.totalAmount ?? o.totals?.totalAmount)}</span>
+                        <Badge tone={statusTone(o.status)}>{(o.status || '').replace(/_/g, ' ')}</Badge>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
               )}
             </Card>
           </div>

@@ -32,3 +32,6 @@ jobs:
           name: backend-jar
           path: backend/target/*.jar
           retention-days: 14
+      - name: Build container image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker build -t f2c-backend:${{ github.sha }} .

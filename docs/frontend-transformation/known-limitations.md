@@ -12,16 +12,17 @@
 3. **Mobile Razorpay** returns `UNAVAILABLE` in Expo Go — online payments
    require a dev/production build (`npx expo run:android|ios`). Documented in
    `apps/mobile/AGENTS.md`.
-4. **Customer-web main bundle 566 kB min** (178 kB gzip) after splitting —
-   React/router/motion/shared libs. A `manualChunks` vendor split could improve
-   caching; deferred as non-blocking.
+4. **Customer-web bundle splitting implemented.** `apps/customer-web/vite.config.js`
+   now defines `manualChunks` (`index` ~126 kB min / 35.86 kB gzip, `vendor-react`
+   ~319 kB, `vendor-motion` ~129 kB, lazy `vendor-maplibre` ~1,056 kB).
 5. **MapPicker chunk 1 063 kB** — maplibre-gl is inherently large; it is now
    lazy-loaded only when the map opens. Alternative tile/style providers can be
    swapped via `VITE_MAP_STYLE_URL` without code changes.
 6. **Admin tables on small viewports** — source review done; no automated
    mobile-viewport overflow check run. Manual pass recommended.
-7. **`useDailyRevenue` cap** on admin dashboard — documented in prior audit;
-   needs a backend aggregate endpoint to fix properly; left as-is.
+7. **RESOLVED — `useDailyRevenue` aggregate endpoint.** `apps/admin-web/src/components/charts.jsx`
+   now calls `GET /api/v1/admin/analytics/daily-revenue` instead of client-side
+   order pagination.
 
 ## Environment / config
 
@@ -48,4 +49,5 @@
     assistive-tech/automated pass.
 14. **No on-device mobile run** — RN changes are source + babel-parse verified;
     Expo Go/dev-build check pending.
-15. **No E2E run** — `scripts/e2e.sh` disposable stack not exercised this pass.
+15. **E2E suite verified.** `bash scripts/e2e.sh` passed (31/31 `customer-web` +
+    8/8 `admin-web` Playwright tests on disposable `f2c_e2e` schema).

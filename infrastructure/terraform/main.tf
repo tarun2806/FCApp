@@ -513,7 +513,7 @@ resource "aws_iam_role_policy" "ecs_task_ses" {
     Statement = [{
       Effect   = "Allow"
       Action   = ["ses:SendEmail", "ses:SendRawEmail"]
-      Resource = "arn:aws:ses:${var.aws_region}:*:identity/farmers2customers.com"
+      Resource = "arn:aws:ses:${var.aws_region}:*:identity/${var.ses_domain}"
     }]
   })
 }

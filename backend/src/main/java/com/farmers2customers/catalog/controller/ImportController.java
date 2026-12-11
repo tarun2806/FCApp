@@ -31,7 +31,7 @@ import jakarta.validation.constraints.NotBlank;
 /** Bulk CSV product import (contract §admin/imports). */
 @RestController
 @RequestMapping("/api/v1/admin/imports")
-@PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('ADMIN') "
+@PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') "
         + "or hasRole('OUTLET_MANAGER') or hasRole('INVENTORY_STAFF')")
 public class ImportController {
 

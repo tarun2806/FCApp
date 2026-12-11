@@ -1,10 +1,10 @@
 openapi: 3.0.3
 info:
   title: Farmers2Customers API
-  version: 2.0.0
+  version: 2.1.0
   description: >-
     Multi-outlet grocery commerce API. Canonical contract: docs/api/api-contract.md.
-    IMPLEMENTED — may have drifted from controllers; verify against code.
+    Updated for V0038 schema, daily-revenue analytics, geo proxy, suggestions, feedback, and staff MCP endpoint (/admin/mcp).
     All endpoints under /api/v1. JSON only. Times ISO-8601 UTC. Money INR decimal.
 servers:
   - url: /api/v1
@@ -1731,6 +1731,90 @@ paths:
       responses:
         '200': { description: Order aggregates }
         '403': { $ref: '#/components/responses/Error' }
+  /admin/analytics/daily-revenue:
+    get:
+      tags: [analytics]
+      summary: Daily revenue series (Asia/Kolkata, excludes cancelled/failed)
+      parameters:
+        - { name: storeId, in: query, schema: { type: integer } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        '200': { description: Daily revenue buckets }
+        '403': { $ref: '#/components/responses/Error' }
+  /admin/mcp:
+    post:
+      tags: [admin]
+      summary: Staff-authenticated JSON-RPC 2.0 Model Context Protocol (MCP) endpoint
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jsonrpc, method]
+              properties:
+                jsonrpc: { type: string, example: "2.0" }
+                id: { type: string }
+                method: { type: string, enum: [initialize, notifications/initialized, ping, tools/list, tools/call, resources/list, resources/read] }
+                params: { type: object }
+      responses:
+        '200': { description: JSON-RPC 2.0 MCP response }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /geo/search:
+    get:
+      tags: [discovery]
+      summary: Rate-limited geocoding search proxy
+      security: []
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Geocoding candidates }
+  /geo/reverse:
+    get:
+      tags: [discovery]
+      summary: Rate-limited reverse geocoding proxy
+      security: []
+      parameters:
+        - { name: lat, in: query, required: true, schema: { type: number } }
+        - { name: lng, in: query, required: true, schema: { type: number } }
+      responses:
+        '200': { description: Reverse geocoded address }
+  /suggestions:
+    get:
+      tags: [catalog]
+      summary: List customer product suggestions
+      responses:
+        '200': { description: Customer suggestions }
+    post:
+      tags: [catalog]
+      summary: Submit a product suggestion
+      responses:
+        '201': { description: Created }
+  /admin/suggestions:
+    get:
+      tags: [admin]
+      summary: List product suggestions for staff review
+      responses:
+        '200': { description: Paginated suggestions }
+  /feedback/{token}:
+    get:
+      tags: [orders]
+      summary: Load delivery feedback form metadata by unguessable token
+      security: []
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Feedback metadata }
+    post:
+      tags: [orders]
+      summary: Submit delivery rating and feedback by token
+      security: []
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Recorded }
 
 components:
   securitySchemes:

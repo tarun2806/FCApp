@@ -198,17 +198,19 @@ export default function AvailabilityPage() {
                   </div>
                   <div className="mt-0.5 font-mono text-xs text-muted">{p.sku}</div>
                 </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={!!p.offered}
-                  onClick={() => toggle(p)}
-                  className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${p.offered ? 'bg-brand' : 'bg-neutral-soft'}`}
-                  title={p.offered ? 'Offered at this outlet — click to hide' : 'Hidden at this outlet — click to offer'}
-                >
-                  <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${p.offered ? 'left-[18px]' : 'left-0.5'}`} />
-                </button>
-                <span className="text-xs text-muted">{p.offered ? 'Offered' : 'Hidden'}</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium text-ink-soft">{p.offered ? 'Offered' : 'Hidden'}</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={!!p.offered}
+                    onClick={() => toggle(p)}
+                    className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${p.offered ? 'bg-brand' : 'bg-neutral-soft'}`}
+                    title={p.offered ? 'Offered at this outlet — click to hide' : 'Hidden at this outlet — click to offer'}
+                  >
+                    <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${p.offered ? 'left-[18px]' : 'left-0.5'}`} />
+                  </button>
+                </div>
               </div>
               {p.variants?.length > 0 && (
                 <div className="overflow-x-auto">
@@ -234,10 +236,20 @@ export default function AvailabilityPage() {
                             <span className="ml-1 text-xs text-muted">{v.unit}</span>
                           )}
                         </td>
-                        <td className="py-1.5 pr-3 text-right font-tabular">
-                          {v.unitPrice != null ? money(v.unitPrice) : '—'}
-                          {v.priceProvisional && <Badge tone="amber" >provisional</Badge>}
-                          <button className="btn-ghost !px-1.5 !py-0.5 ml-1 text-xs" onClick={() => openPrice(p, v)}>edit</button>
+                        <td className="py-2 pr-3 text-right font-tabular">
+                          {v.unitPrice != null ? (
+                            <span className="font-semibold text-ink">{money(v.unitPrice)}</span>
+                          ) : (
+                            <span className="text-muted">—</span>
+                          )}
+                          {v.priceProvisional && <Badge tone="amber" className="ml-1.5">provisional</Badge>}
+                          <button
+                            type="button"
+                            onClick={() => openPrice(p, v)}
+                            className="ml-2 rounded border border-line bg-white px-2 py-0.5 text-xs font-semibold text-brand transition hover:border-brand hover:bg-brand-soft/40"
+                          >
+                            {v.unitPrice != null ? 'Edit' : 'Set price'}
+                          </button>
                         </td>
                         <td className="py-1.5 pr-3 text-right font-tabular">{v.mrp != null ? money(v.mrp) : '—'}</td>
                         <td className="py-1.5 pr-3 text-right font-tabular">{v.costPrice != null ? money(v.costPrice) : '—'}</td>
@@ -292,6 +304,14 @@ export default function AvailabilityPage() {
           <Field label="Selling price (₹)"><input type="number" step="0.01" min="0" required className={inputCls()} value={priceForm.sellingPrice} onChange={(e) => setPriceForm({ ...priceForm, sellingPrice: e.target.value })} /></Field>
           <Field label="MRP (₹, optional)"><input type="number" step="0.01" min="0" className={inputCls()} value={priceForm.mrp} onChange={(e) => setPriceForm({ ...priceForm, mrp: e.target.value })} /></Field>
           <Field label="Purchase cost (₹, optional)"><input type="number" step="0.01" min="0" className={inputCls()} value={priceForm.costPrice} onChange={(e) => setPriceForm({ ...priceForm, costPrice: e.target.value })} /></Field>
+          {Number(priceForm.sellingPrice) > 0 && priceForm.costPrice !== '' && Number(priceForm.costPrice) >= 0 && (
+            <p className="text-xs font-medium text-ink-soft">
+              Estimated margin:{' '}
+              <span className="font-tabular font-semibold text-brand">
+                {(((Number(priceForm.sellingPrice) - Number(priceForm.costPrice)) / Number(priceForm.sellingPrice)) * 100).toFixed(1)}%
+              </span>
+            </p>
+          )}
           <Field label="Competitor reference price (₹, optional)"><input type="number" step="0.01" min="0" className={inputCls()} value={priceForm.competitorPrice} onChange={(e) => setPriceForm({ ...priceForm, competitorPrice: e.target.value })} /></Field>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={!!priceForm.provisional} onChange={(e) => setPriceForm({ ...priceForm, provisional: e.target.checked })} />

@@ -61,6 +61,14 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
                                 @Param("from") java.time.Instant from,
                                 @Param("to") java.time.Instant to);
 
+    /** Placed timestamp and totalAmount for daily revenue aggregation over [from,to). */
+    @Query("select o.placedAt, o.totalAmount from Order o where (:storeIds is null or o.storeId in :storeIds) "
+            + "and o.placedAt >= :from and o.placedAt < :to "
+            + "and o.status not in ('CANCELLED','FAILED')")
+    List<Object[]> placedAmounts(@Param("storeIds") java.util.Collection<Long> storeIds,
+                                 @Param("from") java.time.Instant from,
+                                 @Param("to") java.time.Instant to);
+
     /** Orders awaiting dispatch whose status last changed before {@code before}. */
     List<Order> findTop50ByStatusInAndUpdatedAtBeforeOrderByUpdatedAtAsc(
             java.util.Collection<String> statuses, java.time.Instant before);
