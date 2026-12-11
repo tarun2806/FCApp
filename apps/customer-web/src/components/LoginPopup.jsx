@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../lib/auth.jsx';
 import { useLoginModal } from '../lib/loginModal.jsx';
 import { useToast } from '../lib/toast.jsx';
-import { ApiError } from '../lib/api.js';
+import { api, ApiError } from '../lib/api.js';
 import { Field, inputCls } from './ui.jsx';
 import { APP_NAME } from '../constants/config.js';
 import BrandMark from './BrandMark.jsx';
@@ -37,12 +37,14 @@ function PromoArt() {
 }
 
 export default function LoginPopup() {
-  const { open, closeLogin } = useLoginModal();
-  const { requestOtp, loginWithOtp } = useAuth();
+  const { open, closeLogin, setCompletingProfile } = useLoginModal();
+  const { requestOtp, loginWithOtp, refreshUser } = useAuth();
   const toast = useToast();
-  const [step, setStep] = useState('phone'); // phone | otp
+  const [step, setStep] = useState('phone'); // phone | otp | profile
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [expiresIn, setExpiresIn] = useState(null);
@@ -67,7 +69,7 @@ export default function LoginPopup() {
 
   useEffect(() => {
     if (!open) {
-      setStep('phone'); setPhone(''); setCode(''); setError('');
+      setStep('phone'); setPhone(''); setCode(''); setFullName(''); setEmail(''); setError('');
       setBusy(false); setExpiresIn(null); setTouched(false);
     }
   }, [open]);
@@ -104,12 +106,41 @@ export default function LoginPopup() {
   const verify = async (e) => {
     e.preventDefault();
     setError(''); setBusy(true);
+    setCompletingProfile?.(true);
     try {
-      await loginWithOtp(phoneE164, code.trim(), 'SMS');
-      toast.toast('Signed in');
+      const u = await loginWithOtp(phoneE164, code.trim(), 'SMS');
+      const needsProfile = !u?.fullName?.trim() || u.fullName.trim().toLowerCase() === 'customer';
+      if (needsProfile) {
+        setEmail(u?.email || '');
+        setStep('profile');
+      } else {
+        toast.toast('Signed in');
+        closeLogin();
+      }
+    } catch (err) {
+      setCompletingProfile?.(false);
+      setError(err instanceof ApiError ? err.message : 'Invalid or expired OTP.');
+    } finally { setBusy(false); }
+  };
+
+  const saveProfile = async (e) => {
+    e.preventDefault();
+    const trimmed = fullName.trim();
+    if (!trimmed) { setError('Please enter your name.'); return; }
+    setError(''); setBusy(true);
+    try {
+      await api('/users/me', {
+        method: 'PATCH',
+        body: {
+          fullName: trimmed,
+          ...(email.trim() ? { email: email.trim() } : {}),
+        },
+      });
+      await refreshUser().catch(() => {});
+      toast.toast(`Welcome, ${trimmed}!`);
       closeLogin();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Invalid or expired OTP.');
+      setError(err instanceof ApiError ? err.message : 'Could not save your details. Try again.');
     } finally { setBusy(false); }
   };
 
@@ -255,6 +286,55 @@ export default function LoginPopup() {
                     Change number
                   </button>
                 </div>
+              </form>
+            )}
+            {step === 'profile' && (
+              <form onSubmit={saveProfile} className="flex flex-col gap-4" noValidate>
+                <div>
+                  <h1 className="text-xl font-bold text-ink">Complete your profile</h1>
+                  <p className="mt-1 text-sm text-ink-soft">Tell us your name so we can personalize your orders.</p>
+                </div>
+
+                <Field label="Full name" required error={error}>
+                  <input
+                    className={`${inputCls} rounded-lg`}
+                    type="text"
+                    autoComplete="name"
+                    placeholder="Enter your full name"
+                    value={fullName}
+                    onChange={(e) => { setFullName(e.target.value); setError(''); }}
+                    autoFocus
+                    required
+                  />
+                </Field>
+
+                <Field label="Email (optional)" hint="For order receipts & delivery updates">
+                  <input
+                    className={`${inputCls} rounded-lg`}
+                    type="email"
+                    autoComplete="email"
+                    placeholder="Enter your email address"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                </Field>
+
+                <button
+                  type="submit"
+                  disabled={busy || !fullName.trim()}
+                  className="flex h-11 items-center justify-center rounded-lg bg-brand text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50"
+                >
+                  {busy ? 'Saving…' : 'Save & continue'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => { toast.toast('Signed in'); closeLogin(); }}
+                  disabled={busy}
+                  className="text-center text-xs font-medium text-muted hover:text-ink hover:underline"
+                >
+                  Skip for now
+                </button>
               </form>
             )}
           </div>

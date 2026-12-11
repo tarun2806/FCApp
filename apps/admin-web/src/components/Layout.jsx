@@ -104,7 +104,7 @@ export function AdminShell() {
   return (
     <div className="flex min-h-screen bg-canvas">
       {/* Desktop sidebar */}
-      <aside className={`hidden flex-col border-r border-white/10 bg-[#102018] text-white transition-all lg:flex ${collapsed ? 'w-16' : 'w-60'}`}>
+      <aside className={`hidden flex-col border-r border-white/10 bg-[#102018] text-white transition-all lg:sticky lg:top-0 lg:flex lg:h-screen lg:shrink-0 ${collapsed ? 'w-16' : 'w-60'}`}>
         <div className="flex h-14 items-center gap-2.5 border-b border-white/10 px-4">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand text-sm font-bold text-white">F</div>
           {!collapsed && (
@@ -306,7 +306,7 @@ const CRUMB_LABELS = {
   '/categories': 'Categories',
   '/imports': 'Imports',
   '/inventory': 'Inventory',
-  '/availability': 'Availability',
+  '/availability': 'Outlet pricing & menu',
   '/orders': 'Orders',
   '/delivery': 'Delivery',
   '/delivery-areas': 'Delivery areas',

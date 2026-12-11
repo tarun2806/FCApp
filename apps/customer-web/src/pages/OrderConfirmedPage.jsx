@@ -70,7 +70,7 @@ export default function OrderConfirmedPage() {
             ))}
           </ul>
           <div className="mt-2 flex justify-between border-t border-line pt-2 font-semibold">
-            <span>Total</span><span className="font-tabular">{money(order.totals?.grandTotal)}</span>
+            <span>Total</span><span className="font-tabular">{money(order.totals?.totalAmount ?? order.totals?.grandTotal)}</span>
           </div>
         </motion.div>
       )}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { api } from '../lib/api.js';
@@ -18,6 +18,8 @@ export default function AvailabilityPage() {
   const { storeId, stores, setStoreId } = useAuth();
   const { toast, error: toastError } = useToast();
   const [q, setQ] = useState('');
+  const [categories, setCategories] = useState([]);
+  const [categoryFilter, setCategoryFilter] = useState('all');
   const [page, setPage] = useState({ number: 0, totalPages: 0 });
   const [data, setData] = useState(null);
   const [err, setErr] = useState(null);
@@ -32,18 +34,42 @@ export default function AvailabilityPage() {
   function load(p = page.number) {
     if (!storeId) return;
     setErr(null);
-    api(`/admin/stores/${storeId}/products`, { params: { page: p, size: 20 } })
-      .then((res) => {
-        setData(res.content || []);
-        setPage({ number: res.page?.number ?? p, totalPages: res.page?.totalPages ?? 1 });
-      })
-      .catch((e) => setErr(e.message));
+    Promise.all([
+      api(`/admin/stores/${storeId}/products`, { params: { page: p, size: 200 } }),
+      api('/admin/categories', { params: { all: 'true' } }).catch(() => []),
+    ]).then(([res, catTree]) => {
+      const flatCats = [];
+      const catById = new Map();
+      (function walk(nodes, depth = 0, topCat = null) {
+        (nodes || []).forEach((c) => {
+          const top = depth === 0 ? c : topCat;
+          const entry = { id: c.id, name: c.name, depth, topId: top?.id ?? c.id };
+          flatCats.push(entry);
+          catById.set(c.id, entry);
+          walk(c.children, depth + 1, top);
+        });
+      })(catTree);
+      setCategories(flatCats);
+      const list = (res.content || []).map((item) => ({
+        ...item,
+        topCategoryId: catById.get(item.categoryId)?.topId ?? item.categoryId ?? null,
+      }));
+      setData(list);
+      setPage({ number: res.page?.number ?? p, totalPages: res.page?.totalPages ?? 1 });
+    }).catch((e) => setErr(e.message));
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { setData(null); load(0); }, [storeId]);
 
-  const filtered = (data || []).filter((p) =>
-    !q || p.name?.toLowerCase().includes(q.toLowerCase()) || p.sku?.toLowerCase().includes(q.toLowerCase()));
+  const filtered = useMemo(() => {
+    const selectedCatId = categoryFilter === 'all' ? null : Number(categoryFilter);
+    const needle = q.trim().toLowerCase();
+    return (data || []).filter((p) => {
+      if (selectedCatId !== null && p.categoryId !== selectedCatId && p.topCategoryId !== selectedCatId) return false;
+      if (!needle) return true;
+      return p.name?.toLowerCase().includes(needle) || p.sku?.toLowerCase().includes(needle);
+    });
+  }, [data, q, categoryFilter]);
 
   async function toggle(p) {
     try {
@@ -117,9 +143,9 @@ export default function AvailabilityPage() {
   if (!storeId) {
     return (
       <div>
-        <PageHeader title="Outlet availability" subtitle="Scope: All outlets — pick one to manage what it sells" />
+        <PageHeader title="Outlet pricing & menu" subtitle="Scope: All outlets — pick one to manage what it sells and its prices" />
         <OutletPicker stores={stores} onPick={setStoreId}
-          hint="Product availability, outlet prices and stock are configured per outlet. Pick an outlet to manage its catalogue." />
+          hint="Outlet prices and which items are offered are configured per outlet. Pick an outlet to manage its menu & pricing." />
       </div>
     );
   }
@@ -127,12 +153,25 @@ export default function AvailabilityPage() {
   return (
     <div>
       <PageHeader
-        title="Outlet availability"
-        subtitle={stores.find((s) => s.id === storeId)?.name || `Outlet ${storeId}`}
+        title="Outlet pricing & menu"
+        subtitle={`${stores.find((s) => s.id === storeId)?.name || `Outlet ${storeId}`} · Turn items on/off and set outlet prices`}
         actions={(
           <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-            <input className={inputCls('!w-full sm:!w-56')} placeholder="Filter by name or SKU" value={q} onChange={(e) => setQ(e.target.value)} />
-            <button type="button" className="btn-primary" onClick={openAdd}>+ Assign Products to Outlet</button>
+            <select
+              aria-label="Filter by category"
+              className={inputCls('!w-full sm:!w-48')}
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+            >
+              <option value="all">All categories</option>
+              {categories.map((c) => (
+                <option key={c.id} value={String(c.id)}>
+                  {c.depth > 0 ? `— ${c.name}` : c.name}
+                </option>
+              ))}
+            </select>
+            <input className={inputCls('!w-full sm:!w-48')} placeholder="Filter by name or SKU" value={q} onChange={(e) => setQ(e.target.value)} />
+            <button type="button" className="btn-secondary" onClick={openAdd}>+ Assign product</button>
           </div>
         )}
       />
@@ -155,7 +194,7 @@ export default function AvailabilityPage() {
                   <div className="flex items-center gap-2">
                     <Link to={`/products/${p.productId}`} className="font-medium text-brand hover:underline">{p.name}</Link>
                     <Badge tone={statusTone(p.availabilityStatus)}>{(p.availabilityStatus || '').replace(/_/g, ' ') || '—'}</Badge>
-                    {!p.active && <Badge tone="red">inactive</Badge>}
+                    {p.productActive === false && <Badge tone="red">inactive</Badge>}
                   </div>
                   <div className="mt-0.5 font-mono text-xs text-muted">{p.sku}</div>
                 </div>
@@ -191,7 +230,9 @@ export default function AvailabilityPage() {
                       <tr key={v.variantId ?? `pv-${i}`} className="border-b border-line last:border-0">
                         <td className="py-1.5 pr-3">
                           {v.name || v.sku || '—'}
-                          <span className="ml-1 text-xs text-muted">{v.unit}</span>
+                          {v.unit && !(v.name || '').toLowerCase().endsWith(v.unit.toLowerCase()) && (
+                            <span className="ml-1 text-xs text-muted">{v.unit}</span>
+                          )}
                         </td>
                         <td className="py-1.5 pr-3 text-right font-tabular">
                           {v.unitPrice != null ? money(v.unitPrice) : '—'}
@@ -246,7 +287,7 @@ export default function AvailabilityPage() {
         </div>
       </Modal>
 
-      <Modal open={!!pricing} onClose={() => setPricing(null)} title={`Price — ${pricing?.product?.name || ''} ${pricing?.variant?.variantName || ''}`}>
+      <Modal open={!!pricing} onClose={() => setPricing(null)} title={`Price — ${pricing?.product?.name || ''} ${pricing?.variant?.name || pricing?.variant?.variantName || ''}`}>
         <form onSubmit={savePrice} className="space-y-3">
           <Field label="Selling price (₹)"><input type="number" step="0.01" min="0" required className={inputCls()} value={priceForm.sellingPrice} onChange={(e) => setPriceForm({ ...priceForm, sellingPrice: e.target.value })} /></Field>
           <Field label="MRP (₹, optional)"><input type="number" step="0.01" min="0" className={inputCls()} value={priceForm.mrp} onChange={(e) => setPriceForm({ ...priceForm, mrp: e.target.value })} /></Field>

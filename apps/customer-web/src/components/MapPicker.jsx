@@ -5,7 +5,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { searchAddresses, reverseGeocode, resultLabel } from '../lib/geocode.js';
 import { requestCurrentPosition } from '../lib/geo.js';
 import {
-  MAP_STYLE_URL, DEFAULT_CENTER, DEFAULT_ZOOM, PIN_ZOOM, prefersReducedMotion,
+  MAP_STYLE_URL, SATELLITE_MAP_STYLE, DEFAULT_CENTER, DEFAULT_ZOOM, PIN_ZOOM, prefersReducedMotion,
 } from '../lib/mapConfig.js';
 
 function pinElement() {
@@ -42,6 +42,8 @@ export default function MapPicker({ initial, onConfirm, busy = false, confirmLab
   const [searchError, setSearchError] = useState('');
   const [geoError, setGeoError] = useState('');
   const [locating, setLocating] = useState(false);
+  const [mapLayer, setMapLayer] = useState('street');
+  const styleInitialized = useRef(false);
 
   /** Single entry point for moving the pin (click, drag, search, GPS). */
   const place = useCallback((lat, lng, { fly = true, zoom, address: known } = {}) => {
@@ -87,9 +89,18 @@ export default function MapPicker({ initial, onConfirm, busy = false, confirmLab
       map.remove();
       mapRef.current = null;
       markerRef.current = null;
+      styleInitialized.current = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (!styleInitialized.current) {
+      styleInitialized.current = true;
+      return;
+    }
+    mapRef.current?.setStyle?.(mapLayer === 'satellite' ? SATELLITE_MAP_STYLE : MAP_STYLE_URL);
+  }, [mapLayer]);
 
   // debounced reverse geocoding for the current pin (stale-guarded)
   useEffect(() => {
@@ -216,7 +227,33 @@ export default function MapPicker({ initial, onConfirm, busy = false, confirmLab
         )}
       </div>
 
-      <div ref={mapEl} className="h-72 w-full overflow-hidden rounded-md border border-line sm:h-96" />
+      <div className="relative h-72 w-full overflow-hidden rounded-md border border-line sm:h-96">
+        <div ref={mapEl} className="h-full w-full" />
+        <div
+          className="absolute right-2.5 top-2.5 z-10 inline-flex overflow-hidden rounded-lg border border-black/15 bg-white/95 p-0.5 text-xs font-semibold shadow-sm backdrop-blur"
+          role="group"
+          aria-label="Map style"
+        >
+          <button
+            type="button"
+            onClick={() => setMapLayer('street')}
+            className={`rounded-md px-2.5 py-1 transition ${
+              mapLayer === 'street' ? 'bg-brand text-white' : 'text-ink-soft hover:text-ink'
+            }`}
+          >
+            Map
+          </button>
+          <button
+            type="button"
+            onClick={() => setMapLayer('satellite')}
+            className={`rounded-md px-2.5 py-1 transition ${
+              mapLayer === 'satellite' ? 'bg-brand text-white' : 'text-ink-soft hover:text-ink'
+            }`}
+          >
+            Satellite
+          </button>
+        </div>
+      </div>
 
       <div className="flex items-center justify-between gap-2">
         <button type="button" onClick={useDeviceLocation} disabled={locating}

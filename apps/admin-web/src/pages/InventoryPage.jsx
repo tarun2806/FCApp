@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { api } from '../lib/api.js';
@@ -23,6 +23,9 @@ export default function InventoryPage() {
   const [stockFilter, setStockFilter] = useState(() =>
     searchParams.get('filter') === 'low_or_out' ? 'low_or_out' : 'all');
   const [rows, setRows] = useState(null);
+  const [categories, setCategories] = useState([]);
+  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [collapsedCats, setCollapsedCats] = useState(() => new Set());
   const [err, setErr] = useState(null);
   const [q, setQ] = useState('');
   const [adjusting, setAdjusting] = useState(null); // inventory row
@@ -39,19 +42,56 @@ export default function InventoryPage() {
     Promise.all([
       api(`/admin/stores/${storeId}/inventory`, { params: { size: 200 } }),
       api(`/admin/stores/${storeId}/products`, { params: { size: 200 } }),
-    ]).then(([inv, prods]) => {
-      // join inventory rows to product/variant names
+      api('/admin/categories', { params: { all: 'true' } }).catch(() => []),
+    ]).then(([inv, prods, catTree]) => {
+      // Flatten category tree into lookup + ordered dropdown list
+      const flatCats = [];
+      const catById = new Map();
+      (function walk(nodes, depth = 0, topCat = null) {
+        (nodes || []).forEach((c) => {
+          const top = depth === 0 ? c : topCat;
+          const entry = {
+            id: c.id,
+            name: c.name,
+            depth,
+            topId: top?.id ?? c.id,
+            topName: top?.name ?? c.name,
+            label: depth > 0 && top ? `${top.name} — ${c.name}` : c.name,
+          };
+          flatCats.push(entry);
+          catById.set(c.id, entry);
+          walk(c.children, depth + 1, top);
+        });
+      })(catTree);
+      setCategories(flatCats);
+
+      // join inventory rows to product/variant names & category
       const nameMap = new Map();
       (prods.content || []).forEach((p) => {
+        const cat = catById.get(p.categoryId);
         (p.variants || []).forEach((v) => {
           nameMap.set(`${p.productId}:${v.variantId ?? 'null'}`, {
-            productName: p.name, variantName: v.variantName, sku: v.variantSku || p.sku, unit: v.unit,
+            productName: p.name,
+            variantName: v.variantName || v.name,
+            sku: v.variantSku || v.sku || p.sku,
+            unit: v.unit,
+            categoryId: p.categoryId ?? null,
+            topCategoryId: cat?.topId ?? p.categoryId ?? null,
+            categoryLabel: cat?.label || 'Uncategorised',
           });
         });
       });
       const invRows = (inv.content || []).map((i) => ({
         ...i,
-        ...(nameMap.get(`${i.productId}:${i.variantId ?? 'null'}`) || { productName: `Product ${i.productId}`, variantName: null, sku: '', unit: '' }),
+        ...(nameMap.get(`${i.productId}:${i.variantId ?? 'null'}`) || {
+          productName: `Product ${i.productId}`,
+          variantName: null,
+          sku: '',
+          unit: '',
+          categoryId: null,
+          topCategoryId: null,
+          categoryLabel: 'Uncategorised',
+        }),
       }));
       setRows(invRows);
     }).catch((e) => setErr(e.message));
@@ -78,7 +118,9 @@ export default function InventoryPage() {
   const filtered = useMemo(() => {
     if (!rows) return [];
     const needle = q.trim().toLowerCase();
+    const selectedCatId = categoryFilter === 'all' ? null : Number(categoryFilter);
     return rows.filter((r) => {
+      if (selectedCatId !== null && r.categoryId !== selectedCatId && r.topCategoryId !== selectedCatId) return false;
       const low = Number(r.lowStockThreshold) > 0 && Number(r.availableQty) <= Number(r.lowStockThreshold);
       const out = Number(r.availableQty) <= 0;
       if (stockFilter === 'low' && !low) return false;
@@ -86,9 +128,32 @@ export default function InventoryPage() {
       if (!needle) return true;
       return (r.productName || '').toLowerCase().includes(needle)
         || (r.variantName || '').toLowerCase().includes(needle)
-        || (r.sku || '').toLowerCase().includes(needle);
+        || (r.sku || '').toLowerCase().includes(needle)
+        || (r.categoryLabel || '').toLowerCase().includes(needle);
     });
-  }, [rows, stockFilter, q]);
+  }, [rows, stockFilter, categoryFilter, q]);
+
+  const grouped = useMemo(() => {
+    const groups = new Map();
+    filtered.forEach((r) => {
+      const key = r.categoryLabel || 'Uncategorised';
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(r);
+    });
+    return Array.from(groups.entries()).map(([label, items]) => ({
+      label,
+      items: [...items].sort((a, b) => (a.productName || '').localeCompare(b.productName || '')),
+    }));
+  }, [filtered]);
+
+  function toggleCategoryCollapse(label) {
+    setCollapsedCats((prev) => {
+      const next = new Set(prev);
+      if (next.has(label)) next.delete(label);
+      else next.add(label);
+      return next;
+    });
+  }
 
   function openAdjust(r) {
     setAdjusting(r);
@@ -187,7 +252,20 @@ export default function InventoryPage() {
             </div>
             {tab === 'stock' && (
               <>
-                <input className={inputCls('!w-full sm:!w-52')} placeholder="Search product or SKU" value={q} onChange={(e) => setQ(e.target.value)} />
+                <select
+                  aria-label="Filter by category"
+                  className={inputCls('!w-full sm:!w-48')}
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                >
+                  <option value="all">All categories</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={String(c.id)}>
+                      {c.depth > 0 ? `— ${c.name}` : c.name}
+                    </option>
+                  ))}
+                </select>
+                <input className={inputCls('!w-full sm:!w-48')} placeholder="Search product or SKU" value={q} onChange={(e) => setQ(e.target.value)} />
                 <div className="flex rounded-md border border-line">
                   {[['all', 'All'], ['low', 'Low stock'], ['low_or_out', 'Low or out']].map(([v, label]) => (
                     <button key={v} onClick={() => setStockFilter(v)}
@@ -221,30 +299,47 @@ export default function InventoryPage() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((r) => {
-                  const low = Number(r.lowStockThreshold) > 0 && Number(r.availableQty) <= Number(r.lowStockThreshold);
-                  const out = Number(r.availableQty) <= 0;
-                  const unit = (r.unit || '').trim();
-                  const thresholdLabel = Number(r.lowStockThreshold) > 0
-                    ? `${Math.ceil(Number(r.lowStockThreshold))}${unit ? ` ${unit.toUpperCase()}` : ''}`
-                    : '—';
+                {grouped.map((group) => {
+                  const isCollapsed = collapsedCats.has(group.label);
                   return (
-                    <tr key={r.id} className="border-b border-line last:border-0 hover:bg-neutral-soft/40">
-                      <td className="px-4 py-2.5 font-medium">{r.productName}</td>
-                      <td className="px-4 py-2.5 text-ink-soft">{r.variantName || '—'} <span className="text-xs text-muted">{r.unit}</span></td>
-                      <td className="px-4 py-2.5 text-right font-tabular">{qty(r.quantityOnHand)}</td>
-                      <td className="px-4 py-2.5 text-right font-tabular">{qty(r.quantityReserved)}</td>
-                      <td className={`px-4 py-2.5 text-right font-tabular font-semibold ${out ? 'text-danger' : low ? 'text-warning' : ''}`}>{qty(r.availableQty)}{unit ? ` ${unit}` : ''}</td>
-                      <td className="px-4 py-2.5 text-right font-tabular text-muted">{thresholdLabel}</td>
-                      <td className="px-4 py-2.5"><Badge tone={statusTone(out ? 'OUT_OF_STOCK' : low ? 'LOW_STOCK' : 'IN_STOCK')}>{out ? 'Out of stock' : low ? 'Low stock' : 'In stock'}</Badge></td>
-                      <td className="px-4 py-2.5">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button className="btn-secondary !px-2 !py-1 text-xs" onClick={() => quickAdjust(r, -1)} title="Decrease stock by 1" aria-label={`Decrease ${r.productName} stock by 1`}>−1</button>
-                          <button className="btn-secondary !px-2 !py-1 text-xs" onClick={() => quickAdjust(r, 10)} title="Increase stock by 10" aria-label={`Increase ${r.productName} stock by 10`}>+10</button>
-                          <button className="btn-secondary !px-2.5 !py-1 text-xs" onClick={() => openAdjust(r)}>Adjust</button>
-                        </div>
-                      </td>
-                    </tr>
+                    <Fragment key={`cat-${group.label}`}>
+                      <tr
+                        className="cursor-pointer border-b border-line bg-neutral-soft/70 hover:bg-neutral-soft"
+                        onClick={() => toggleCategoryCollapse(group.label)}
+                      >
+                        <td colSpan={8} className="px-4 py-2 text-xs font-semibold uppercase tracking-wide text-ink-soft">
+                          <span className="mr-2 inline-block w-3 text-muted">{isCollapsed ? '▸' : '▾'}</span>
+                          {group.label}
+                          <span className="ml-2 font-normal text-muted">({group.items.length})</span>
+                        </td>
+                      </tr>
+                      {!isCollapsed && group.items.map((r) => {
+                        const low = Number(r.lowStockThreshold) > 0 && Number(r.availableQty) <= Number(r.lowStockThreshold);
+                        const out = Number(r.availableQty) <= 0;
+                        const unit = (r.unit || '').trim();
+                        const thresholdLabel = Number(r.lowStockThreshold) > 0
+                          ? `${Math.ceil(Number(r.lowStockThreshold))}${unit ? ` ${unit.toUpperCase()}` : ''}`
+                          : '—';
+                        return (
+                          <tr key={r.id} className="border-b border-line last:border-0 hover:bg-neutral-soft/40">
+                            <td className="px-4 py-2.5 font-medium">{r.productName}</td>
+                            <td className="px-4 py-2.5 text-ink-soft">{r.variantName || '—'} <span className="text-xs text-muted">{r.unit}</span></td>
+                            <td className="px-4 py-2.5 text-right font-tabular">{qty(r.quantityOnHand)}</td>
+                            <td className="px-4 py-2.5 text-right font-tabular">{qty(r.quantityReserved)}</td>
+                            <td className={`px-4 py-2.5 text-right font-tabular font-semibold ${out ? 'text-danger' : low ? 'text-warning' : ''}`}>{qty(r.availableQty)}{unit ? ` ${unit}` : ''}</td>
+                            <td className="px-4 py-2.5 text-right font-tabular text-muted">{thresholdLabel}</td>
+                            <td className="px-4 py-2.5"><Badge tone={statusTone(out ? 'OUT_OF_STOCK' : low ? 'LOW_STOCK' : 'IN_STOCK')}>{out ? 'Out of stock' : low ? 'Low stock' : 'In stock'}</Badge></td>
+                            <td className="px-4 py-2.5">
+                              <div className="flex items-center justify-end gap-1.5">
+                                <button className="btn-secondary !px-2 !py-1 text-xs" onClick={() => quickAdjust(r, -1)} title="Decrease stock by 1" aria-label={`Decrease ${r.productName} stock by 1`}>−1</button>
+                                <button className="btn-secondary !px-2 !py-1 text-xs" onClick={() => quickAdjust(r, 10)} title="Increase stock by 10" aria-label={`Increase ${r.productName} stock by 10`}>+10</button>
+                                <button className="btn-secondary !px-2.5 !py-1 text-xs" onClick={() => openAdjust(r)}>Adjust</button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </Fragment>
                   );
                 })}
               </tbody>

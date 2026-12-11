@@ -14,11 +14,15 @@ const LS_PROMPTED = 'f2c.loginPrompted';
  */
 export function LoginModalProvider({ children }) {
   const [open, setOpen] = useState(false);
+  const [completingProfile, setCompletingProfile] = useState(false);
   const { ready, isAuthed } = useAuth();
   const location = useLocation();
 
   const openLogin = useCallback(() => setOpen(true), []);
-  const closeLogin = useCallback(() => setOpen(false), []);
+  const closeLogin = useCallback(() => {
+    setCompletingProfile(false);
+    setOpen(false);
+  }, []);
 
   // Auto-prompt: homepage only, guests only, once per session.
   useEffect(() => {
@@ -29,12 +33,15 @@ export function LoginModalProvider({ children }) {
     setOpen(true);
   }, [ready, isAuthed, open, location.pathname]);
 
-  // Never show over an authenticated session.
+  // Never show over an authenticated session unless finishing profile onboarding.
   useEffect(() => {
-    if (isAuthed && open) setOpen(false);
-  }, [isAuthed, open]);
+    if (isAuthed && open && !completingProfile) setOpen(false);
+  }, [isAuthed, open, completingProfile]);
 
-  const value = useMemo(() => ({ open, openLogin, closeLogin }), [open, openLogin, closeLogin]);
+  const value = useMemo(
+    () => ({ open, openLogin, closeLogin, setCompletingProfile }),
+    [open, openLogin, closeLogin],
+  );
   return <LoginModalContext.Provider value={value}>{children}</LoginModalContext.Provider>;
 }
 

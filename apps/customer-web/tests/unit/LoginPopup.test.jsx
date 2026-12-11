@@ -46,7 +46,7 @@ beforeEach(() => {
     if (u.includes('/auth/refresh')) return json({ message: 'no session' }, 401);
     if (u.includes('/auth/otp/request')) return json({ expiresInSeconds: 300 });
     if (u.includes('/auth/otp/verify')) {
-      return json({ accessToken: 'tok', user: { id: 1, userType: 'CUSTOMER', phone: '+919800000001' } });
+      return json({ accessToken: 'tok', user: { id: 1, userType: 'CUSTOMER', phone: '+919800000001', fullName: 'Asha' } });
     }
     return json({});
   });
@@ -112,6 +112,36 @@ describe('LoginPopup', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const verify = fetchMock.mock.calls.find(([u]) => String(u).includes('/auth/otp/verify'));
     expect(JSON.parse(verify[1].body)).toMatchObject({ phone: '+919876500001', code: '123456' });
+  });
+
+  it('asks new users without a name for primary details after OTP verification', async () => {
+    fetchMock.mockImplementation((url, opts) => {
+      const u = String(url);
+      if (u.includes('/auth/refresh')) return json({ message: 'no session' }, 401);
+      if (u.includes('/auth/otp/request')) return json({ expiresInSeconds: 300 });
+      if (u.includes('/auth/otp/verify')) {
+        return json({ accessToken: 'tok', user: { id: 2, userType: 'CUSTOMER', phone: '+919876500001' } });
+      }
+      if (u.includes('/users/me') && opts?.method === 'PATCH') {
+        return json({ id: 2, userType: 'CUSTOMER', phone: '+919876500001', fullName: 'Karthik Rao' });
+      }
+      if (u.includes('/users/me')) {
+        return json({ id: 2, userType: 'CUSTOMER', phone: '+919876500001', fullName: 'Karthik Rao' });
+      }
+      return json({});
+    });
+    await openPopup();
+    fireEvent.change(screen.getByPlaceholderText(/98765/), { target: { value: '9876500001' } });
+    fireEvent.click(screen.getByRole('button', { name: /continue/i }));
+    const otpInput = await screen.findByPlaceholderText('••••••');
+    fireEvent.change(otpInput, { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: /verify/i }));
+    const nameInput = await screen.findByPlaceholderText(/enter your full name/i);
+    fireEvent.change(nameInput, { target: { value: 'Karthik Rao' } });
+    fireEvent.click(screen.getByRole('button', { name: /save & continue/i }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const patch = fetchMock.mock.calls.find(([u, o]) => String(u).includes('/users/me') && o?.method === 'PATCH');
+    expect(JSON.parse(patch[1].body)).toEqual({ fullName: 'Karthik Rao' });
   });
 
   it('shows API error on OTP request failure', async () => {

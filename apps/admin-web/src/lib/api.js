@@ -111,6 +111,9 @@ async function refreshOnce() {
     return { kind: 'transient' };
   }
   const data = text ? JSON.parse(text) : null;
+  if (data?.user?.userType && data.user.userType !== 'STAFF') {
+    return { kind: 'rejected', status: 401 };
+  }
   accessToken = data?.accessToken || null;
   expiredNotified = false;
   return { kind: 'ok', data };

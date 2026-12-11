@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, apiUpload } from '../lib/api.js';
 import { useToast } from '../lib/toast.jsx';
 import { Badge, Card, EmptyState, Field, inputCls, PageHeader, Skeleton, statusTone } from '../components/ui.jsx';
-import { money, qty } from '../lib/format.js';
+import { assetUrl, money, qty } from '../lib/format.js';
 
 const BASE_UNITS = ['KG', 'G', 'L', 'ML', 'PIECE', 'BUNCH', 'PACKET', 'CUSTOM'];
 const TRACKING = [
@@ -194,7 +194,7 @@ export default function ProductFormPage() {
               <div className="mb-3 grid grid-cols-3 gap-2">
                 {images.map((img) => (
                   <div key={img.id} className="group relative aspect-square overflow-hidden rounded-md border border-line">
-                    <img src={img.imageUrl} alt={img.altText || ''} className="h-full w-full object-cover" />
+                    <img src={assetUrl(img.imageUrl)} alt={img.altText || ''} className="h-full w-full object-cover" />
                     <button type="button" onClick={() => removeImage(img)} className="absolute right-1 top-1 hidden rounded bg-ink/70 px-1.5 text-xs text-white group-hover:block">✕</button>
                   </div>
                 ))}
@@ -211,9 +211,12 @@ export default function ProductFormPage() {
 
           {!isNew && (
             <Card className="p-4">
-              <h2 className="mb-2 text-sm font-semibold">Variants</h2>
+              <div className="mb-2 flex items-center justify-between">
+                <h2 className="text-sm font-semibold">Variants</h2>
+                <span className="text-[11px] text-muted">Max 1 kg · qty ×2/×3 in cart</span>
+              </div>
               {variants === null ? <Skeleton className="h-20" /> : variants.length === 0 ? (
-                <p className="text-xs text-muted">No variants — sold as a single unit ({form.customUnitLabel || form.baseUnit}).</p>
+                <p className="mb-3 text-xs text-muted">No variants — sold as a single unit ({form.customUnitLabel || form.baseUnit}).</p>
               ) : (
                 <ul className="mb-3 space-y-1.5 text-sm">
                   {variants.map((v) => (
@@ -229,52 +232,106 @@ export default function ProductFormPage() {
                   ))}
                 </ul>
               )}
+              <div className="mb-3 flex flex-wrap gap-1.5">
+                {form.baseUnit === 'KG' && (
+                  <button
+                    type="button"
+                    className="rounded-md border border-brand/30 bg-brand-soft px-2 py-1 text-xs font-medium text-brand-dark hover:bg-brand/15"
+                    onClick={async () => {
+                      const existing = new Set((variants || []).map((v) => v.name.toLowerCase()));
+                      const presets = [
+                        { name: '250 g', unit: 'g', unitQuantity: 250, baseUnitQuantity: 0.25, sortOrder: 1 },
+                        { name: '500 g', unit: 'g', unitQuantity: 500, baseUnitQuantity: 0.5, sortOrder: 2 },
+                        { name: '1 kg', unit: 'kg', unitQuantity: 1, baseUnitQuantity: 1, sortOrder: 3 },
+                      ];
+                      for (const p of presets) {
+                        if (existing.has(p.name.toLowerCase())) continue;
+                        try {
+                          const created = await api(`/admin/products/${id}/variants`, { method: 'POST', body: p });
+                          setVariants((vs) => [...(vs || []), created]);
+                        } catch (err) { toastError(err.message); break; }
+                      }
+                      toast('Standard 250g / 500g / 1kg packs ready');
+                    }}
+                  >
+                    + 250g / 500g / 1kg set
+                  </button>
+                )}
+                {form.baseUnit === 'PIECE' && (
+                  <button
+                    type="button"
+                    className="rounded-md border border-brand/30 bg-brand-soft px-2 py-1 text-xs font-medium text-brand-dark hover:bg-brand/15"
+                    onClick={() => setVariantForm({ sku: '', name: '1 piece', unit: 'pc', unitQuantity: '1', baseUnitQuantity: '1', sortOrder: '1' })}
+                  >
+                    Preset: 1 piece
+                  </button>
+                )}
+                {form.baseUnit === 'BUNCH' && (
+                  <button
+                    type="button"
+                    className="rounded-md border border-brand/30 bg-brand-soft px-2 py-1 text-xs font-medium text-brand-dark hover:bg-brand/15"
+                    onClick={() => setVariantForm({ sku: '', name: '1 bunch', unit: 'bunch', unitQuantity: '1', baseUnitQuantity: '1', sortOrder: '1' })}
+                  >
+                    Preset: 1 bunch
+                  </button>
+                )}
+              </div>
               <form onSubmit={addVariant} className="grid grid-cols-2 gap-2">
-                <input required placeholder="Name (500 g)" className={inputCls()} value={variantForm.name} onChange={(e) => setVariantForm({ ...variantForm, name: e.target.value })} />
-                <input placeholder="SKU (auto if blank)" className={inputCls()} value={variantForm.sku} onChange={(e) => setVariantForm({ ...variantForm, sku: e.target.value })} />
-                <input placeholder="Unit label" className={inputCls()} value={variantForm.unit} onChange={(e) => setVariantForm({ ...variantForm, unit: e.target.value })} />
-                <input type="number" step="any" min="0.001" required placeholder="Qty" title="Sale quantity" className={inputCls()} value={variantForm.unitQuantity} onChange={(e) => setVariantForm({ ...variantForm, unitQuantity: e.target.value })} />
-                <input type="number" step="any" min="0.001" required placeholder={`Base qty (${form.baseUnit})`} className={inputCls()} value={variantForm.baseUnitQuantity} onChange={(e) => setVariantForm({ ...variantForm, baseUnitQuantity: e.target.value })} />
+                <Field label="Pack name">
+                  <input required placeholder="e.g. 250 g, 500 g, 1 kg" className={inputCls()} value={variantForm.name} onChange={(e) => setVariantForm({ ...variantForm, name: e.target.value })} />
+                </Field>
+                <Field label="SKU (optional)">
+                  <input placeholder="Auto if blank" className={inputCls()} value={variantForm.sku} onChange={(e) => setVariantForm({ ...variantForm, sku: e.target.value })} />
+                </Field>
+                <Field label="Display unit">
+                  <input placeholder="g, kg, pc, bunch" className={inputCls()} value={variantForm.unit} onChange={(e) => setVariantForm({ ...variantForm, unit: e.target.value })} />
+                </Field>
+                <Field label="Display qty">
+                  <input type="number" step="any" min="0.001" required placeholder="e.g. 250 or 1" className={inputCls()} value={variantForm.unitQuantity} onChange={(e) => setVariantForm({ ...variantForm, unitQuantity: e.target.value })} />
+                </Field>
+                <Field label={`Base qty (${form.baseUnit})`} className="col-span-2" hint="How much base stock 1 pack deducts (e.g. 250 g = 0.25 KG, 500 g = 0.5 KG)">
+                  <input type="number" step="any" min="0.001" required className={inputCls()} value={variantForm.baseUnitQuantity} onChange={(e) => setVariantForm({ ...variantForm, baseUnitQuantity: e.target.value })} />
+                </Field>
                 <button className="btn-secondary col-span-2" type="submit">Add variant</button>
               </form>
             </Card>
           )}
-
-          {!isNew && priceCompare && priceCompare.length > 0 && (
-            <Card className="p-4">
-              <h2 className="mb-2 text-sm font-semibold">Price comparison — all outlets</h2>
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="border-b border-line text-left text-muted">
-                      <th className="py-1 pr-2 font-medium">Outlet</th>
-                      <th className="py-1 pr-2 font-medium">Variant</th>
-                      <th className="py-1 pr-2 font-medium text-right">Cost</th>
-                      <th className="py-1 pr-2 font-medium text-right">Price</th>
-                      <th className="py-1 pr-2 font-medium text-right">Margin</th>
-                      <th className="py-1 font-medium text-right">Updated</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {priceCompare.map((r, i) => (
-                      <tr key={i} className="border-b border-line last:border-0">
-                        <td className="py-1 pr-2">{r.storeName}</td>
-                        <td className="py-1 pr-2">{r.variantName}</td>
-                        <td className="py-1 pr-2 text-right font-tabular">{r.costPrice != null ? money(r.costPrice) : '—'}</td>
-                        <td className="py-1 pr-2 text-right font-tabular">{r.sellingPrice != null ? money(r.sellingPrice) : '—'}</td>
-                        <td className="py-1 pr-2 text-right font-tabular">
-                          {r.grossMarginPercent != null ? `${Number(r.grossMarginPercent).toFixed(1)}%` : '—'}
-                        </td>
-                        <td className="py-1 text-right text-muted">{r.priceUpdatedAt ? new Date(r.priceUpdatedAt).toLocaleDateString() : '—'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
-          )}
         </div>
       </div>
+
+      {!isNew && priceCompare && priceCompare.length > 0 && (
+        <Card className="p-4">
+          <h2 className="mb-2 text-sm font-semibold">Price comparison — all outlets</h2>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-line text-left text-muted">
+                  <th className="py-1.5 pr-3 font-medium">Outlet</th>
+                  <th className="py-1.5 pr-3 font-medium">Variant</th>
+                  <th className="py-1.5 pr-3 font-medium text-right">Cost</th>
+                  <th className="py-1.5 pr-3 font-medium text-right">Price</th>
+                  <th className="py-1.5 pr-3 font-medium text-right">Margin</th>
+                  <th className="py-1.5 font-medium text-right">Updated</th>
+                </tr>
+              </thead>
+              <tbody>
+                {priceCompare.map((r, i) => (
+                  <tr key={i} className="border-b border-line last:border-0">
+                    <td className="py-1.5 pr-3">{r.storeName}</td>
+                    <td className="py-1.5 pr-3">{r.variantName}</td>
+                    <td className="py-1.5 pr-3 text-right font-tabular">{r.costPrice != null ? money(r.costPrice) : '—'}</td>
+                    <td className="py-1.5 pr-3 text-right font-tabular">{r.sellingPrice != null ? money(r.sellingPrice) : '—'}</td>
+                    <td className="py-1.5 pr-3 text-right font-tabular">
+                      {r.grossMarginPercent != null ? `${Number(r.grossMarginPercent).toFixed(1)}%` : '—'}
+                    </td>
+                    <td className="py-1.5 text-right text-muted">{r.priceUpdatedAt ? new Date(r.priceUpdatedAt).toLocaleDateString() : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
     </div>
   );
 }

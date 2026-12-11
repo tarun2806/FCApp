@@ -1,3 +1,15 @@
+import { API_BASE_URL } from '../constants/config.js';
+
+const API_ORIGIN = (() => {
+  try { return new URL(API_BASE_URL).origin; } catch { return ''; }
+})();
+
+export function assetUrl(path) {
+  if (!path) return '';
+  if (/^https?:\/\//i.test(path)) return path;
+  return `${API_ORIGIN}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
 const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
 
 export function money(v) {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 
 import { api, apiUpload, getAccessToken } from '../lib/api.js';
 import { API_BASE_URL } from '../constants/config.js';
@@ -91,7 +92,12 @@ export default function ImportsPage() {
       <PageHeader
         title="Bulk import"
         subtitle="CSV product import — upload, validate, apply"
-        actions={<button className="btn-secondary" onClick={downloadTemplate}>Download template</button>}
+        actions={(
+          <div className="flex gap-2">
+            <Link to="/products" className="btn-secondary">Back to products</Link>
+            <button className="btn-secondary" onClick={downloadTemplate}>Download template</button>
+          </div>
+        )}
       />
 
       <Card className="mb-4 p-4">

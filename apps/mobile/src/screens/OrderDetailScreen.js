@@ -161,6 +161,7 @@ export default function OrderDetailScreen() {
 
       <View style={{ flexDirection: 'row', gap: 10 }}>
         {CANCELABLE.has(o.status) ? <View style={{ flex: 1 }}><SecondaryButton title="Cancel order" onPress={cancelOrder} disabled={busy} /></View> : null}
+        <View style={{ flex: 1 }}><SecondaryButton title="Get help" onPress={() => navigation.navigate('Profile', { screen: 'Support' })} /></View>
         <View style={{ flex: 1 }}><PrimaryButton title="Reorder" onPress={() => act(`/orders/${orderNumber}/reorder`, {}, null)} loading={busy} /></View>
       </View>
     </ScrollView>

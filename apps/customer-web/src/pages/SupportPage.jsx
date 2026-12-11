@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { motion } from 'motion/react';
+import { MessageSquarePlus, Paperclip, Search, Send, X } from 'lucide-react';
 
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
@@ -23,6 +24,13 @@ const CATEGORIES = [
 ];
 const CAT_LABEL = Object.fromEntries(CATEGORIES);
 
+const QUICK_TOPICS = [
+  { category: 'DELIVERY_DELAY', title: 'Order delayed', sub: 'Check delivery ETA or rider status' },
+  { category: 'MISSING_ITEM', title: 'Missing or damaged item', sub: 'Report missing, wrong, or damaged produce' },
+  { category: 'REFUND', title: 'Payment or refund', sub: 'Billing questions or refund status' },
+  { category: 'PRODUCT_QUALITY', title: 'Product quality', sub: 'Freshness or packaging feedback' },
+];
+
 const STATUS_TABS = [
   ['', 'All'],
   ['OPEN', 'Open'],
@@ -44,13 +52,33 @@ export default function SupportPage() {
   const { isAuthed, ready } = useAuth();
   const [params] = useSearchParams();
   const presetOrder = params.get('orderId') || '';
-  const [view, setView] = useState(presetOrder ? { name: 'new', orderId: presetOrder } : { name: 'list' });
+  const presetOrderNumber = params.get('orderNumber') || '';
+  const [view, setView] = useState(presetOrder || presetOrderNumber
+    ? { name: 'new', orderId: presetOrder, orderNumber: presetOrderNumber, category: 'ORDER' }
+    : { name: 'list' });
   if (!isAuthed) {
     return <EmptyState title="Sign in to contact support" action={<Link to="/login?next=/support" className="rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white">Sign in</Link>} />;
   }
-  if (view.name === 'new') return <NewTicket ready={ready} presetOrderId={view.orderId || ''} onDone={(id) => setView({ name: 'ticket', id })} onBack={() => setView({ name: 'list' })} />;
+  if (view.name === 'new') {
+    return (
+      <NewTicket
+        ready={ready}
+        presetCategory={view.category || 'ORDER'}
+        presetOrderId={view.orderId || ''}
+        presetOrderNumber={view.orderNumber || ''}
+        onDone={(id) => setView({ name: 'ticket', id })}
+        onBack={() => setView({ name: 'list' })}
+      />
+    );
+  }
   if (view.name === 'ticket') return <TicketChat id={view.id} onBack={() => setView({ name: 'list' })} />;
-  return <TicketList ready={ready} onOpen={(id) => setView({ name: 'ticket', id })} onNew={() => setView({ name: 'new' })} />;
+  return (
+    <TicketList
+      ready={ready}
+      onOpen={(id) => setView({ name: 'ticket', id })}
+      onNew={(category = 'ORDER') => setView({ name: 'new', category })}
+    />
+  );
 }
 
 function StatusBadge({ status }) {
@@ -61,6 +89,7 @@ function TicketList({ ready, onOpen, onNew }) {
   const [items, setItems] = useState(null);
   const [error, setError] = useState(null);
   const [tab, setTab] = useState('');
+  const [query, setQuery] = useState('');
 
   const load = useCallback(() => {
     setError(null);
@@ -70,31 +99,78 @@ function TicketList({ ready, onOpen, onNew }) {
   }, []);
   useEffect(() => { if (ready) load(); }, [ready, load]);
 
-  const filtered = (items || []).filter((t) => !tab || t.status === tab);
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return (items || []).filter((t) => {
+      if (tab && t.status !== tab) return false;
+      if (!q) return true;
+      return String(t.ticketNumber || '').toLowerCase().includes(q)
+        || String(t.subject || '').toLowerCase().includes(q)
+        || String(t.lastMessagePreview || '').toLowerCase().includes(q);
+    });
+  }, [items, tab, query]);
 
   return (
     <div className="mx-auto max-w-2xl">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold">Help & support</h1>
+          <h1 className="font-display text-2xl font-bold">Help & support</h1>
           <p className="mt-0.5 text-sm text-muted">Track and continue your support conversations</p>
         </div>
-        <button onClick={onNew} className="rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white">+ Raise ticket</button>
+        <button onClick={() => onNew('ORDER')} className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-dark">
+          <MessageSquarePlus size={15} /> + Raise ticket
+        </button>
       </div>
 
-      <div className="mt-4 flex gap-1.5 overflow-x-auto pb-1">
-        {STATUS_TABS.map(([v, label]) => (
-          <button key={v || 'all'} onClick={() => setTab(v)}
-            className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${tab === v ? 'bg-brand text-white' : 'bg-white text-ink-soft ring-1 ring-line'}`}>
-            {label}
+      {/* Quick-help topics */}
+      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {QUICK_TOPICS.map((topic) => (
+          <button
+            key={topic.category}
+            type="button"
+            onClick={() => onNew(topic.category)}
+            className="rounded-xl border border-black/[0.06] bg-white p-3 text-left shadow-xs transition hover:border-brand hover:bg-brand-soft/25"
+          >
+            <p className="text-xs font-semibold text-ink">{topic.title}</p>
+            <p className="mt-0.5 line-clamp-2 text-[11px] text-muted">{topic.sub}</p>
           </button>
         ))}
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-1 gap-1.5 overflow-x-auto pb-1">
+          {STATUS_TABS.map(([v, label]) => (
+            <button key={v || 'all'} onClick={() => setTab(v)}
+              className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${tab === v ? 'bg-brand text-white' : 'bg-white text-ink-soft ring-1 ring-line'}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="relative w-full sm:w-52">
+          <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search tickets…"
+            aria-label="Search tickets"
+            className="h-9 w-full rounded-lg border border-line bg-white pl-8 pr-7 text-xs outline-none focus:border-brand"
+          />
+          {query && (
+            <button type="button" onClick={() => setQuery('')} aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-ink">
+              <X size={13} />
+            </button>
+          )}
+        </div>
       </div>
 
       {error && <div className="mt-4"><ErrorCard error={error} onRetry={load} /></div>}
       {!items && !error && <div className="mt-4 space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-20" />)}</div>}
       {items && filtered.length === 0 && (
-        <EmptyState title={tab ? 'No tickets in this state' : 'No support tickets'} body="Questions about an order or a product? Raise a ticket and our team will help." />
+        <EmptyState
+          title={tab || query ? 'No matching tickets' : 'No support tickets'}
+          body={tab || query ? 'Try clearing your filter or search.' : 'Questions about an order or a product? Raise a ticket and our team will help.'}
+        />
       )}
 
       <Stagger className="mt-4 space-y-2">
@@ -123,9 +199,9 @@ function TicketList({ ready, onOpen, onNew }) {
   );
 }
 
-function NewTicket({ ready, presetOrderId = '', onDone, onBack }) {
+function NewTicket({ ready, presetCategory = 'ORDER', presetOrderId = '', presetOrderNumber = '', onDone, onBack }) {
   const toast = useToast();
-  const [form, setForm] = useState({ category: 'ORDER', subject: '', description: '', orderId: presetOrderId });
+  const [form, setForm] = useState({ category: presetCategory, subject: '', description: '', orderId: presetOrderId });
   const [orders, setOrders] = useState([]);
   const [file, setFile] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -134,9 +210,18 @@ function NewTicket({ ready, presetOrderId = '', onDone, onBack }) {
   useEffect(() => {
     if (!ready) return;
     api('/orders', { params: { size: 50 } })
-      .then((r) => setOrders(r.content || []))
+      .then((r) => {
+        const list = r.content || [];
+        setOrders(list);
+        if (!presetOrderId && presetOrderNumber) {
+          const match = list.find((o) => o.orderNumber === presetOrderNumber);
+          if (match?.id != null) {
+            setForm((f) => (f.orderId ? f : { ...f, orderId: String(match.id) }));
+          }
+        }
+      })
       .catch(() => setOrders([]));
-  }, [ready]);
+  }, [ready, presetOrderId, presetOrderNumber]);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -161,7 +246,7 @@ function NewTicket({ ready, presetOrderId = '', onDone, onBack }) {
   return (
     <div className="mx-auto max-w-2xl">
       <button onClick={onBack} className="text-sm font-medium text-brand hover:underline">← All tickets</button>
-      <h1 className="mt-2 text-xl font-bold">Raise a support ticket</h1>
+      <h1 className="mt-2 font-display text-xl font-bold">Raise a support ticket</h1>
       <form onSubmit={submit} className="mt-4 grid gap-4 rounded-xl border border-black/[0.06] bg-white p-5 shadow-xs">
         <Field label="Issue category" required>
           <select className={inputCls} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
@@ -187,7 +272,7 @@ function NewTicket({ ready, presetOrderId = '', onDone, onBack }) {
             }} />
         </Field>
         {error && <p className="text-sm text-red-600">{error.message}</p>}
-        <button disabled={busy} className="h-11 rounded-md bg-brand font-semibold text-white disabled:opacity-50">{busy ? 'Submitting…' : 'Submit ticket'}</button>
+        <button disabled={busy} className="h-11 rounded-lg bg-brand font-semibold text-white hover:bg-brand-dark disabled:opacity-50">{busy ? 'Submitting…' : 'Submit ticket'}</button>
       </form>
     </div>
   );
@@ -276,10 +361,17 @@ function TicketChat({ id, onBack }) {
   return (
     <div className="mx-auto flex h-[calc(100vh-8rem)] max-w-2xl flex-col">
       <button onClick={onBack} className="self-start text-sm font-medium text-brand hover:underline">← All tickets</button>
-      <div className="mt-2 flex items-start justify-between gap-3">
+      <div className="mt-2 flex items-start justify-between gap-3 rounded-xl border border-black/[0.06] bg-white p-3.5 shadow-xs">
         <div className="min-w-0">
-          <h1 className="truncate text-lg font-bold">{t.ticketNumber} — {t.subject}</h1>
-          <p className="text-xs text-muted">{CAT_LABEL[t.category] || t.category}{data.order ? ` · Order ${data.order.orderNumber}` : ''}{data.store ? ` · ${data.store.name}` : ''}</p>
+          <div className="flex items-center gap-2">
+            <h1 className="truncate text-base font-bold">{t.ticketNumber} — {t.subject}</h1>
+            {!closed && (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-green-50 px-2 py-0.5 text-[10px] font-semibold text-green-700">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-green-500" /> Live
+              </span>
+            )}
+          </div>
+          <p className="mt-0.5 text-xs text-muted">{CAT_LABEL[t.category] || t.category}{data.order ? ` · Order ${data.order.orderNumber}` : ''}{data.store ? ` · ${data.store.name}` : ''}</p>
         </div>
         <StatusBadge status={t.status} />
       </div>
@@ -291,7 +383,10 @@ function TicketChat({ id, onBack }) {
               initial={{ opacity: 0, y: 10, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
               transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
               className={`flex ${m.staff ? 'justify-start' : 'justify-end'}`}>
-              <div className={`max-w-[80%] rounded-2xl px-3.5 py-2.5 text-sm shadow-xs ${m.staff ? 'rounded-bl-md bg-white border border-black/[0.06] text-ink' : 'rounded-br-md bg-brand text-white'}`}>
+              <div className={`max-w-[80%] rounded-2xl px-3.5 py-2.5 text-sm shadow-xs ${m.staff ? 'rounded-bl-md border border-black/[0.06] bg-white text-ink' : 'rounded-br-md bg-brand text-white'}`}>
+                <p className={`mb-0.5 text-[10px] font-semibold ${m.staff ? 'text-brand' : 'text-white/80'}`}>
+                  {m.staff ? 'Support Team' : 'You'}
+                </p>
                 {m.attachmentUrl && (
                   <a href={m.attachmentUrl} target="_blank" rel="noreferrer">
                     <img src={m.attachmentUrl} alt="attachment" className="mb-1 max-h-40 rounded-md" />
@@ -308,20 +403,26 @@ function TicketChat({ id, onBack }) {
       </FadeIn>
 
       {resolved && (
-        <div className="mt-3 flex items-center justify-between rounded-md border border-green-200 bg-green-50 px-4 py-2.5 text-sm">
+        <div className="mt-3 flex items-center justify-between rounded-lg border border-green-200 bg-green-50 px-4 py-2.5 text-sm">
           <span className="text-green-800">This ticket was marked resolved. Still need help?</span>
           <button onClick={reopen} disabled={reopening} className="rounded-md bg-green-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
             {reopening ? 'Reopening…' : 'Reopen ticket'}
           </button>
         </div>
       )}
-      {closed && <p className="mt-3 rounded-md bg-neutral-soft px-4 py-2.5 text-sm text-muted">This conversation is closed. Raise a new ticket if you need further help.</p>}
+      {closed && <p className="mt-3 rounded-lg bg-neutral-soft px-4 py-2.5 text-sm text-muted">This conversation is closed. Raise a new ticket if you need further help.</p>}
 
       {!closed && (
         <form onSubmit={send} className="mt-3 grid gap-2">
-          {file && <p className="text-xs text-muted">Attached: {file.name} <button type="button" className="text-red-600" onClick={() => setFile(null)}>remove</button></p>}
+          {file && (
+            <div className="flex items-center justify-between rounded-lg border border-line bg-white px-3 py-1.5 text-xs">
+              <span className="truncate text-ink-soft">Attached: <strong>{file.name}</strong></span>
+              <button type="button" className="ml-2 font-medium text-danger hover:underline" onClick={() => setFile(null)}>Remove</button>
+            </div>
+          )}
           <div className="flex gap-2">
-            <label className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md border border-line bg-white text-lg" title="Attach image">📎
+            <label className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-line bg-white text-ink-soft transition hover:border-brand hover:text-brand" title="Attach image">
+              <Paperclip size={18} />
               <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
                 onChange={(e) => {
                   const f = e.target.files?.[0] || null;
@@ -329,8 +430,10 @@ function TicketChat({ id, onBack }) {
                   setFile(f);
                 }} />
             </label>
-            <input className={`${inputCls} min-w-0 flex-1`} placeholder="Write a message…" value={text} onChange={(e) => setText(e.target.value)} />
-            <button disabled={busy || (!text.trim() && !file)} className="h-11 shrink-0 rounded-md bg-brand px-4 text-sm font-semibold text-white disabled:opacity-50">{busy ? '…' : 'Send'}</button>
+            <input className={`${inputCls} min-w-0 flex-1 rounded-lg`} placeholder="Write a message…" value={text} onChange={(e) => setText(e.target.value)} />
+            <button disabled={busy || (!text.trim() && !file)} className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50">
+              <Send size={15} /> {busy ? '…' : 'Send'}
+            </button>
           </div>
         </form>
       )}

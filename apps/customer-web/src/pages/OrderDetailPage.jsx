@@ -167,7 +167,7 @@ export default function OrderDetailPage() {
         <button onClick={reorder} disabled={busy} className="h-11 flex-1 rounded-md bg-brand px-4 text-sm font-semibold text-white disabled:opacity-50">
           Reorder
         </button>
-        <Link to={`/support?orderId=${o.id}`} className="flex h-11 items-center rounded-md border border-line px-4 text-sm font-semibold">Get help</Link>
+        <Link to={`/support?orderNumber=${encodeURIComponent(o.orderNumber)}`} className="flex h-11 items-center rounded-md border border-line px-4 text-sm font-semibold">Get help</Link>
         <Link to="/orders" className="flex h-11 items-center rounded-md border border-line px-4 text-sm font-semibold">All orders</Link>
       </div>
     </div>

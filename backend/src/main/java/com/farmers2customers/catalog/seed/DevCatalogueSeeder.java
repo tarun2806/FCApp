@@ -135,11 +135,13 @@ public class DevCatalogueSeeder implements ApplicationRunner {
         int sort = 0;
         for (JsonNode v : spec.path("variants")) {
             String vName = v.path("name").asText();
+            String variantSku = sku + "-" + slug(vName);
             ProductVariant variant = variantRepository
                     .findByProductIdOrderBySortOrderAscIdAsc(productId).stream()
-                    .filter(x -> vName.equals(x.getName())).findFirst().orElse(null);
+                    .filter(x -> variantSku.equals(x.getSku()) || vName.equals(x.getName()))
+                    .findFirst().orElse(null);
             if (variant == null) {
-                variant = ProductVariant.create(productId, vName, sku + "-" + slug(vName));
+                variant = ProductVariant.create(productId, vName, variantSku);
                 variant.setUnit(v.path("unit").asText());
                 variant.setUnitQuantity(new BigDecimal(v.path("baseUnitQty").asText()));
                 variant.setBaseUnitQuantity(new BigDecimal(v.path("baseUnitQty").asText()));

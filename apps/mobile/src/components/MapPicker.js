@@ -31,6 +31,7 @@ export default function MapPicker({ onConfirm, busy = false, initialRegion }) {
   const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState('');
+  const [mapLayer, setMapLayer] = useState('street');
 
   const reverseAndSet = async (latitude, longitude) => {
     setGeocoding(true);
@@ -125,20 +126,37 @@ export default function MapPicker({ onConfirm, busy = false, initialRegion }) {
         </View>
       )}
 
-      <MapView
-        ref={mapRef}
-        style={styles.map}
-        initialRegion={startingRegion}
-        onPress={(e) => setPointAndGeocode(e.nativeEvent.coordinate.latitude, e.nativeEvent.coordinate.longitude)}
-      >
-        {point && (
-          <Marker
-            coordinate={point}
-            draggable
-            onDragEnd={(e) => setPointAndGeocode(e.nativeEvent.coordinate.latitude, e.nativeEvent.coordinate.longitude)}
-          />
-        )}
-      </MapView>
+      <View style={styles.mapWrap}>
+        <MapView
+          ref={mapRef}
+          style={styles.map}
+          mapType={mapLayer === 'satellite' ? 'hybrid' : 'standard'}
+          initialRegion={startingRegion}
+          onPress={(e) => setPointAndGeocode(e.nativeEvent.coordinate.latitude, e.nativeEvent.coordinate.longitude)}
+        >
+          {point && (
+            <Marker
+              coordinate={point}
+              draggable
+              onDragEnd={(e) => setPointAndGeocode(e.nativeEvent.coordinate.latitude, e.nativeEvent.coordinate.longitude)}
+            />
+          )}
+        </MapView>
+        <View style={styles.layerToggle}>
+          <Pressable
+            onPress={() => setMapLayer('street')}
+            style={[styles.layerBtn, mapLayer === 'street' && styles.layerBtnActive]}
+          >
+            <Text style={[styles.layerBtnText, mapLayer === 'street' && styles.layerBtnTextActive]}>Map</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setMapLayer('satellite')}
+            style={[styles.layerBtn, mapLayer === 'satellite' && styles.layerBtnActive]}
+          >
+            <Text style={[styles.layerBtnText, mapLayer === 'satellite' && styles.layerBtnTextActive]}>Satellite</Text>
+          </Pressable>
+        </View>
+      </View>
 
       <View style={styles.row}>
         <Pressable onPress={useDeviceLocation}><Text style={styles.link}>Use my current location</Text></Pressable>
@@ -174,7 +192,17 @@ const styles = StyleSheet.create({
   },
   resultRow: { paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.line },
   resultText: { fontSize: 13, color: COLORS.ink },
-  map: { height: 280, borderRadius: 10, overflow: 'hidden' },
+  mapWrap: { position: 'relative', borderRadius: 10, overflow: 'hidden' },
+  map: { height: 280 },
+  layerToggle: {
+    position: 'absolute', top: 10, right: 10, flexDirection: 'row',
+    backgroundColor: 'rgba(255,255,255,0.95)', borderRadius: 8, padding: 2,
+    borderWidth: 1, borderColor: 'rgba(0,0,0,0.12)',
+  },
+  layerBtn: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6 },
+  layerBtnActive: { backgroundColor: COLORS.brand },
+  layerBtnText: { fontSize: 12, fontWeight: '600', color: COLORS.ink },
+  layerBtnTextActive: { color: '#fff' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   link: { color: COLORS.brand, fontWeight: '600', fontSize: 13 },
   hint: { color: COLORS.muted, fontSize: 11, flexShrink: 1, textAlign: 'right' },

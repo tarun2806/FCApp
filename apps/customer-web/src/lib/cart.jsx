@@ -99,9 +99,10 @@ export function CartProvider({ children }) {
         if (data?.cart) displayCart(data.cart);
         return data;
       }
-      const setCtx = (id) => api('/cart/context', { method: 'PUT', body: id ? { addressId: id } : {} });
+      const setCtx = (id) => api('/cart/context', { method: 'PUT', body: { addressId: id } });
       // Backend requires a delivery address to resolve the serving outlet.
-      // Fall back to the customer's default/first saved address when none is selected.
+      // Fall back to the customer's default/first saved address when none is selected
+      // or if a previously saved addressId is stale (404).
       let id = addressId;
       if (!id) {
         const list = await api('/addresses').catch(() => null);
@@ -109,7 +110,23 @@ export function CartProvider({ children }) {
         id = (rows.find((a) => a.isDefault) || rows[0])?.id || null;
         if (id) setAddressId(id);
       }
-      const data = await setCtx(id);
+      if (!id) { setContext(null); return null; }
+      let data;
+      try {
+        data = await setCtx(id);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 404) {
+          setAddressId(null);
+          const list = await api('/addresses').catch(() => null);
+          const rows = list?.content || list || [];
+          const fallbackId = (rows.find((a) => a.isDefault) || rows[0])?.id || null;
+          if (!fallbackId || fallbackId === id) { setContext(null); return null; }
+          setAddressId(fallbackId);
+          data = await setCtx(fallbackId);
+        } else {
+          throw err;
+        }
+      }
       setContext(data);
       if (data?.cart) { saveSnapshot(data.cart); displayCart(data.cart); }
       return data;

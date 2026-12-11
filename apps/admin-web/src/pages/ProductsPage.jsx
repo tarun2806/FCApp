@@ -34,12 +34,13 @@ export default function ProductsPage() {
           <form className="flex w-full flex-wrap gap-2 sm:w-auto" onSubmit={(e) => { e.preventDefault(); setQ(qInput.trim()); load(0, qInput.trim()); }}>
             <input className={inputCls('!w-full sm:!w-56')} placeholder="Search name or SKU" value={qInput} onChange={(e) => setQInput(e.target.value)} />
             <button className="btn-secondary" type="submit">Search</button>
+            <Link to="/imports" className="btn-secondary">Bulk import</Link>
             <Link to="/products/new" className="btn-primary">New product</Link>
           </form>
         )}
       />
       {err ? <ErrorState message={err} onRetry={() => load()} /> : !data ? <Skeleton className="h-96" /> : data.length === 0 ? (
-        <EmptyState title="No products" hint="Create a product or run a bulk import." action={<Link to="/products/new" className="btn-primary">New product</Link>} />
+        <EmptyState title="No products" hint="Create a product or run a bulk import." action={<div className="flex gap-2"><Link to="/imports" className="btn-secondary">Bulk import</Link><Link to="/products/new" className="btn-primary">New product</Link></div>} />
       ) : (
         <Card className="overflow-x-auto">
           <table className="w-full min-w-[640px] text-sm">

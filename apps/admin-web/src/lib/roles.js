@@ -27,14 +27,13 @@ export const NAV = [
     items: [
       { to: '/products', label: 'Products', roles: [...ALL, 'OUTLET_MANAGER', 'INVENTORY_STAFF'] },
       { to: '/categories', label: 'Categories', roles: [...ALL, 'OUTLET_MANAGER', 'INVENTORY_STAFF'] },
-      { to: '/imports', label: 'Bulk import', roles: [...ALL, 'OUTLET_MANAGER', 'INVENTORY_STAFF'] },
     ],
   },
   {
     group: 'Inventory',
     items: [
       { to: '/inventory', label: 'Stock levels', roles: [...ALL, 'OUTLET_MANAGER', 'INVENTORY_STAFF', 'ORDER_STAFF'] },
-      { to: '/availability', label: 'Outlet availability', roles: [...ALL, 'OUTLET_MANAGER', 'INVENTORY_STAFF'] },
+      { to: '/availability', label: 'Outlet pricing & menu', roles: [...ALL, 'OUTLET_MANAGER', 'INVENTORY_STAFF'] },
     ],
   },
   {

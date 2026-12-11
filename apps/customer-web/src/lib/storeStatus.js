@@ -35,3 +35,29 @@ export function outletBlockedReason(store) {
   }
   return null;
 }
+
+export const FREE_DELIVERY_THRESHOLD = 499;
+
+/**
+ * Fetch the outlet's public commerce config and compute free-delivery progress.
+ * Returns { threshold, remaining, progress, freeDelivery }.
+ */
+export function useFreeDelivery(storeId, subtotal) {
+  const [storeConfig, setStoreConfig] = useState(null);
+  useEffect(() => {
+    if (!storeId) { setStoreConfig(null); return; }
+    let cancelled = false;
+    api(`/stores/${storeId}/config`, { auth: false })
+      .then((cfg) => { if (!cancelled) setStoreConfig(cfg); })
+      .catch(() => { if (!cancelled) setStoreConfig(null); });
+    return () => { cancelled = true; };
+  }, [storeId]);
+
+  const threshold = Number(storeConfig?.freeDeliveryThreshold) > 0
+    ? Number(storeConfig.freeDeliveryThreshold)
+    : FREE_DELIVERY_THRESHOLD;
+  const sub = Number(subtotal || 0);
+  const remaining = Math.max(0, threshold - sub);
+  const progress = threshold > 0 ? Math.min(1, sub / threshold) : 1;
+  return { threshold, remaining, progress, freeDelivery: remaining <= 0 };
+}

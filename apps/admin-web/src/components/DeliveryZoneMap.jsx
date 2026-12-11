@@ -1,6 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+
+import { MapLayerToggle, applyLeafletBaseLayers } from '../lib/mapConfig.jsx';
 
 // Neutral all-India viewport used only when no outlet location is confirmed —
 // never a stand-in for the physical store position.
@@ -35,6 +37,8 @@ export default function DeliveryZoneMap({ center, zones = [], draft = [], drawin
                                          zoom = 13 }) {
   const elRef = useRef(null);
   const mapRef = useRef(null);
+  const baseLayersRef = useRef([]);
+  const [mapLayer, setMapLayer] = useState('street');
   const layersRef = useRef({ zones: L.layerGroup(), draft: L.layerGroup(), store: L.layerGroup(), test: L.layerGroup() });
   const drawingRef = useRef(drawing);
   const testModeRef = useRef(testMode);
@@ -52,10 +56,7 @@ export default function DeliveryZoneMap({ center, zones = [], draft = [], drawin
     if (mapRef.current || !elRef.current) return undefined;
     const c = center || INDIA_CENTER;
     const map = L.map(elRef.current).setView(c, zoom);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap contributors',
-    }).addTo(map);
+    applyLeafletBaseLayers(L, map, mapLayer, baseLayersRef);
     Object.values(layersRef.current).forEach((l) => l.addTo(map));
     map.on('click', (e) => {
       if (testModeRef.current) {
@@ -65,9 +66,18 @@ export default function DeliveryZoneMap({ center, zones = [], draft = [], drawin
       }
     });
     mapRef.current = map;
-    return () => { map.remove(); mapRef.current = null; };
+    return () => {
+      map.remove();
+      mapRef.current = null;
+      baseLayersRef.current = [];
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (!mapRef.current) return;
+    applyLeafletBaseLayers(L, mapRef.current, mapLayer, baseLayersRef);
+  }, [mapLayer]);
 
   // recenter when outlet changes
   useEffect(() => {
@@ -162,5 +172,10 @@ export default function DeliveryZoneMap({ center, zones = [], draft = [], drawin
     return () => { if (btn) btn.remove(); };
   }, [drawing, draft.length]);
 
-  return <div ref={elRef} className="h-[420px] w-full overflow-hidden rounded-md border border-line" />;
+  return (
+    <div className="relative h-[420px] w-full overflow-hidden rounded-md border border-line">
+      <div ref={elRef} className="h-full w-full" />
+      <MapLayerToggle value={mapLayer} onChange={setMapLayer} />
+    </div>
+  );
 }

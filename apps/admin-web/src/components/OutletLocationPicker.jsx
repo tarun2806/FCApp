@@ -4,6 +4,7 @@ import 'leaflet/dist/leaflet.css';
 
 import { Modal, inputCls } from './ui.jsx';
 import { searchPlaces, resultLabel, GeocodeError, GEOCODE_MESSAGES } from '../lib/geocode.js';
+import { MapLayerToggle, applyLeafletBaseLayers } from '../lib/mapConfig.jsx';
 
 const INDIA = [22.5937, 78.9629];
 
@@ -26,6 +27,8 @@ function PickerBody({ initial, onConfirm, onClose }) {
   const mapEl = useRef(null);
   const mapRef = useRef(null);
   const markerRef = useRef(null);
+  const baseLayersRef = useRef([]);
+  const [mapLayer, setMapLayer] = useState('street');
   const [pos, setPos] = useState(() => validCoord(initial?.latitude, initial?.longitude));
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
@@ -53,10 +56,7 @@ function PickerBody({ initial, onConfirm, onClose }) {
     if (!mapEl.current || mapRef.current) return undefined;
     const start = pos ? [pos.lat, pos.lng] : INDIA;
     const map = L.map(mapEl.current).setView(start, pos ? 17 : 5);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap contributors',
-    }).addTo(map);
+    applyLeafletBaseLayers(L, map, mapLayer, baseLayersRef);
     if (pos) setMarker(pos, map);
     map.on('click', (e) => {
       const p = validCoord(e.latlng.lat, e.latlng.lng);
@@ -76,9 +76,15 @@ function PickerBody({ initial, onConfirm, onClose }) {
       map.remove();
       mapRef.current = null;
       markerRef.current = null;
+      baseLayersRef.current = [];
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (!mapRef.current) return;
+    applyLeafletBaseLayers(L, mapRef.current, mapLayer, baseLayersRef);
+  }, [mapLayer]);
 
   async function runSearch(e) {
     e?.preventDefault();
@@ -155,7 +161,10 @@ function PickerBody({ initial, onConfirm, onClose }) {
         </ul>
       )}
 
-      <div ref={mapEl} className="h-[380px] w-full overflow-hidden rounded-md border border-line" />
+      <div className="relative h-[380px] w-full overflow-hidden rounded-md border border-line">
+        <div ref={mapEl} className="h-full w-full" />
+        <MapLayerToggle value={mapLayer} onChange={setMapLayer} />
+      </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-ink-soft">
