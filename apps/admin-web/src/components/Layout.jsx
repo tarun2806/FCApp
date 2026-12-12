@@ -11,6 +11,9 @@ import { useAuth } from '../lib/auth.jsx';
 import { isAllOutlet, navFor, roleLabel } from '../lib/roles.js';
 import { APP_NAME } from '../constants/config.js';
 import { ConnectivityBanner } from './ConnectivityBanner.jsx';
+import BrandMark from './BrandMark.jsx';
+import BrandWordmark from './BrandWordmark.jsx';
+import AdminSplash from './AdminSplash.jsx';
 import { Skeleton } from './ui.jsx';
 import { PageTransition } from './animate.jsx';
 
@@ -53,11 +56,7 @@ export function AdminShell() {
   }, [navOpen]);
 
   if (!ready) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-canvas">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-line border-t-brand" />
-      </div>
-    );
+    return <AdminSplash />;
   }
 
   if (!isAuthed) {
@@ -65,7 +64,7 @@ export function AdminShell() {
       return (
         <div className="flex min-h-screen items-center justify-center bg-canvas p-4">
           <div className="w-full max-w-sm rounded-md border border-line bg-white p-6 text-center shadow-card">
-            <h1 className="text-lg font-semibold">{APP_NAME} Admin</h1>
+            <h1 className="text-lg font-semibold">{APP_NAME}</h1>
             <p className="mt-2 text-sm text-muted">
               Your session could not be restored — the server may be restarting or unreachable.
               Your sign-in is usually still valid; try again in a moment.
@@ -105,13 +104,10 @@ export function AdminShell() {
     <div className="flex min-h-screen bg-canvas">
       {/* Desktop sidebar */}
       <aside className={`hidden flex-col border-r border-white/10 bg-[#102018] text-white transition-all lg:sticky lg:top-0 lg:flex lg:h-screen lg:shrink-0 ${collapsed ? 'w-16' : 'w-60'}`}>
-        <div className="flex h-14 items-center gap-2.5 border-b border-white/10 px-4">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand text-sm font-bold text-white">F</div>
+        <div className="flex h-14 items-center gap-2 border-b border-white/10 px-3">
+          <BrandMark className="h-8 w-10" />
           {!collapsed && (
-            <span className="min-w-0">
-              <span className="block truncate font-display text-sm font-bold leading-tight">{APP_NAME}</span>
-              <span className="block text-[10px] font-medium uppercase tracking-wide text-white/45">Operations</span>
-            </span>
+            <BrandWordmark dark compact subtitle="Operations" />
           )}
         </div>
         <NavItems nav={nav} collapsed={collapsed} dark />
@@ -139,8 +135,8 @@ export function AdminShell() {
             >
             <div className="flex h-14 items-center justify-between border-b border-white/10 px-4">
               <div className="flex items-center gap-2">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand text-sm font-bold text-white">F</div>
-                <span className="truncate font-display text-sm font-bold">{APP_NAME}</span>
+                <BrandMark className="h-8 w-10" />
+                <BrandWordmark dark compact subtitle="Operations" />
               </div>
             <button className="rounded-md px-2 py-1 text-white/70 hover:bg-white/10 hover:text-white" onClick={() => setNavOpen(false)} aria-label="Close menu"><X size={18} /></button>
             </div>
@@ -155,7 +151,7 @@ export function AdminShell() {
       </AnimatePresence>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 items-center gap-2 border-b border-line bg-white px-3 sm:gap-3 sm:px-5">
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line bg-surface/95 px-3 backdrop-blur-md sm:gap-3 sm:px-5">
           <button
             className="btn-ghost !px-2 lg:hidden"
             onClick={() => { setMenuOpen(false); setNavOpen(true); }}
@@ -165,8 +161,8 @@ export function AdminShell() {
             <Menu size={18} />
           </button>
           <div className="flex items-center gap-2 lg:hidden">
-            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-brand text-xs font-bold text-white">F</div>
-            <span className="text-sm font-semibold">Admin</span>
+            <BrandMark className="h-8 w-10" />
+            <BrandWordmark compact subtitle="Admin" />
           </div>
           <div className="min-w-0 flex-1">
             {allOutlets || stores.length > 1 ? (

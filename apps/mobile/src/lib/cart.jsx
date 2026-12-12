@@ -187,12 +187,14 @@ export function CartProvider({ children }) {
     }
   }, [cart, displayCart, refreshContext, isAuthed, guestToken]);
 
+  const removeItem = useCallback((variantId, meta = {}) => setQuantity(variantId, 0, meta), [setQuantity]);
+
   const notifyError = useCallback((e) => Alert.alert('Error', e.message || 'Something went wrong'), []);
 
   const value = useMemo(() => ({
-    cart, context, refresh, refreshContext, setQuantity, notifyError,
+    cart, context, refresh, refreshContext, setQuantity, removeItem, notifyError,
     pendingSync, syncing, reconcile,
-  }), [cart, context, refresh, refreshContext, setQuantity, notifyError, pendingSync, syncing, reconcile]);
+  }), [cart, context, refresh, refreshContext, setQuantity, removeItem, notifyError, pendingSync, syncing, reconcile]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

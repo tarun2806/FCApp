@@ -11,6 +11,7 @@ import { COLORS } from '../lib/format';
 import { useCart } from '../lib/cart';
 import { useConnectivity } from '../lib/connectivity';
 import { ConnectivityBanner } from '../components/ConnectivityBanner';
+import AnimatedSplashScreen from '../components/AnimatedSplashScreen';
 import LoginScreen from '../screens/LoginScreen';
 import LocationScreen from '../screens/LocationScreen';
 import HomeScreen from '../screens/HomeScreen';
@@ -109,6 +110,7 @@ function ProfileStack() {
       <Stack.Screen name="NotificationPrefs" component={NotificationPrefsScreen} options={screenOpts('Notification preferences')} />
       <Stack.Screen name="Support" component={SupportScreen} options={screenOpts('Help & support')} />
       <Stack.Screen name="Suggest" component={SuggestScreen} options={screenOpts('Suggest a product')} />
+      <Stack.Screen name="Product" component={ProductScreen} options={screenOpts('Product')} />
       <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />
     </Stack.Navigator>
   );
@@ -180,7 +182,7 @@ export default function RootNavigator() {
     </View>
   );
 
-  if (!ready) return <View style={styles.splash}><Text style={styles.splashText}>Farmers2Customers</Text></View>;
+  if (!ready) return <AnimatedSplashScreen />;
   if (!onboarded) {
     return (
       <View style={{ flex: 1 }}>

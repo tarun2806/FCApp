@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="Farmers2Customers F2C logo">
+  <!-- Warm cream rounded badge -->
+  <rect width="128" height="128" rx="28" fill="#FAF8F2"/>
+  <rect x="2" y="2" width="124" height="124" rx="26" stroke="#E4E9E3" stroke-width="2"/>
+
+  <!-- Golden sun arc -->
+  <path d="M28 54 A36 36 0 0 1 100 54" stroke="#E9A23B" stroke-width="6" stroke-linecap="round"/>
+
+  <!-- House silhouette (right) -->
+  <path d="M74 44 L89 32 L104 44 V58 H74 Z" fill="#104D2C"/>
+  <rect x="85" y="45" width="8" height="8" rx="1.5" fill="#FAF8F2"/>
+
+  <!-- Fresh leaf & produce arc (left/top) -->
+  <path d="M36 52 C36 38 48 30 60 32 C58 44 48 52 36 52 Z" fill="#228B55"/>
+  <path d="M40 49 C47 44 53 39 58 33" stroke="#FAF8F2" stroke-width="2" stroke-linecap="round"/>
+  <!-- Delivery arrow -->
+  <path d="M56 34 C63 29 70 30 75 35" stroke="#228B55" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M71 36 L77 36 L76 30" stroke="#228B55" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Bold F 2 C monogram -->
+  <!-- F -->
+  <path d="M23 62 H47 V70 H32 V76 H44 V84 H32 V96 H23 Z" fill="#104D2C"/>
+  <!-- 2 -->
+  <path d="M51 69 C51 63 56 60 63 60 C70 60 75 64 75 70 C75 76 70 80 61 87 H75 V95 H50 V88 C60 80 66 76 66 71 C66 68 64 67 62 67 C59 67 57 69 57 71 Z" fill="#E9A23B"/>
+  <!-- C -->
+  <path d="M104 71 C101 66 96 63 91 63 C83 63 78 69 78 78 C78 87 83 93 91 93 C96 93 101 90 104 85 L97 81 C95 84 93 85 91 85 C87 85 86 82 86 78 C86 74 87 71 91 71 C93 71 95 72 97 75 Z" fill="#104D2C"/>
+
+  <!-- Rolling green hills swish -->
+  <path d="M22 106 C46 97 82 97 106 104 C84 108 48 109 22 106 Z" fill="#176B3A"/>
+  <path d="M32 113 C54 108 78 108 98 112 C78 116 52 116 32 113 Z" fill="#228B55"/>
+</svg>

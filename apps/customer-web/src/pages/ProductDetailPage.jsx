@@ -243,7 +243,7 @@ export default function ProductDetailPage() {
 
         {/* Right column: Summary, Variants, Key Details, Highlights, Info */}
         <div className="space-y-4 lg:col-span-7">
-          <div className="rounded-2xl border border-stone-200/80 bg-white p-4 shadow-xs sm:p-6">
+          <div className="rounded-2xl border border-line bg-surface p-4 shadow-xs sm:p-6">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
@@ -275,7 +275,7 @@ export default function ProductDetailPage() {
                   onClick={toggleWishlist}
                   aria-label={wishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
                   aria-pressed={wishlisted}
-                  className="flex h-10 w-10 items-center justify-center rounded-full border border-stone-200 bg-white text-ink-soft transition hover:border-brand hover:text-brand"
+                  className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-surface text-ink-soft transition hover:border-brand hover:text-brand"
                 >
                   <Heart size={18} className={wishlisted ? 'fill-danger text-danger' : ''} />
                 </button>
@@ -283,7 +283,7 @@ export default function ProductDetailPage() {
                   type="button"
                   onClick={handleShare}
                   aria-label="Share product"
-                  className="flex h-10 w-10 items-center justify-center rounded-full border border-stone-200 bg-white text-ink-soft transition hover:border-brand hover:text-brand"
+                  className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-surface text-ink-soft transition hover:border-brand hover:text-brand"
                 >
                   <Share2 size={18} />
                 </button>

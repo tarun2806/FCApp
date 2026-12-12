@@ -6,6 +6,7 @@ import { Image as ExpoImage } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { API_BASE_URL } from '../constants/config';
+import { MOTION, RADII, SHADOWS, SPACING, TOUCH_TARGET } from '../constants/theme';
 import { AVAILABILITY_LABELS, COLORS, money, qty } from '../lib/format';
 
 export function assetUrl(u) {
@@ -75,7 +76,7 @@ export function ProductImage({ url, style, emoji = '📦' }) {
   if (!src) {
     return <View style={[styles.productImage, styles.productImageEmpty, style]}><Text style={{ fontSize: 40 }}>{emoji}</Text></View>;
   }
-  return <ExpoImage source={{ uri: src }} style={[styles.productImage, style]} contentFit="cover" transition={200} cachePolicy="memory-disk" />;
+  return <ExpoImage source={{ uri: src }} style={[styles.productImage, style]} contentFit="contain" transition={200} cachePolicy="memory-disk" />;
 }
 
 export function ProductCard({ product, onPress, style }) {
@@ -216,38 +217,38 @@ export function Divider({ style }) {
 }
 
 const styles = StyleSheet.create({
-  addBtn: { backgroundColor: COLORS.brand, borderRadius: 999, alignItems: 'center', justifyContent: 'center', paddingVertical: 7, minHeight: 36 },
-  addBtnText: { color: '#fff', fontWeight: '700', fontSize: 13 },
+  addBtn: { backgroundColor: COLORS.brand, borderRadius: RADII.pill, alignItems: 'center', justifyContent: 'center', paddingVertical: 8, minHeight: 38 },
+  addBtnText: { color: COLORS.surface, fontWeight: '700', fontSize: 13 },
   screen: { flex: 1, backgroundColor: COLORS.canvas },
-  content: { padding: 16, paddingBottom: 32 },
-  card: { backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: COLORS.line, padding: 14 },
-  h1: { fontSize: 22, fontWeight: '800', color: COLORS.ink },
-  h2: { fontSize: 17, fontWeight: '700', color: COLORS.ink, marginBottom: 8 },
+  content: { padding: SPACING.base, paddingBottom: SPACING.xxl },
+  card: { backgroundColor: COLORS.surface, borderRadius: RADII.md, borderWidth: 1, borderColor: COLORS.line, padding: 14, ...SHADOWS.card },
+  h1: { fontSize: 22, fontWeight: '800', color: COLORS.ink, letterSpacing: -0.3 },
+  h2: { fontSize: 17, fontWeight: '700', color: COLORS.ink, marginBottom: SPACING.sm, letterSpacing: -0.2 },
   muted: { fontSize: 13, color: COLORS.inkSoft },
-  badge: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, alignSelf: 'flex-start' },
+  badge: { borderRadius: RADII.pill, paddingHorizontal: 8, paddingVertical: 3, alignSelf: 'flex-start' },
   badgeText: { fontSize: 11, fontWeight: '700' },
   productImage: { width: '100%', aspectRatio: 1, backgroundColor: COLORS.brandSoft },
   productImageEmpty: { alignItems: 'center', justifyContent: 'center' },
-  productCard: { flex: 1, backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: 'rgba(20,32,26,0.06)', overflow: 'hidden' },
+  productCard: { flex: 1, backgroundColor: COLORS.surface, borderRadius: RADII.lg, borderWidth: 1, borderColor: COLORS.line, overflow: 'hidden', ...SHADOWS.card },
   productCardImage: { width: '100%', aspectRatio: 1 },
-  discount: { position: 'absolute', top: 8, left: 8, backgroundColor: COLORS.accent, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
-  discountText: { color: '#fff', fontSize: 10, fontWeight: '800' },
+  discount: { position: 'absolute', top: SPACING.sm, left: SPACING.sm, backgroundColor: COLORS.accent, borderRadius: RADII.pill, paddingHorizontal: 8, paddingVertical: 2 },
+  discountText: { color: COLORS.surface, fontSize: 10, fontWeight: '800' },
   productCardBody: { padding: 10 },
   productCardName: { fontSize: 13, fontWeight: '700', color: COLORS.ink },
   productCardUnit: { fontSize: 11, color: COLORS.muted, marginTop: 2 },
-  productCardRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
+  productCardRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: SPACING.sm },
   productCardPrice: { fontSize: 15, fontWeight: '800', color: COLORS.ink, fontVariant: ['tabular-nums'] },
-  stepper: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: COLORS.line, borderRadius: 8, backgroundColor: '#fff', overflow: 'hidden' },
-  stepBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  stepper: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: COLORS.line, borderRadius: RADII.md, backgroundColor: COLORS.surface, overflow: 'hidden' },
+  stepBtn: { minWidth: TOUCH_TARGET.minSize, minHeight: TOUCH_TARGET.minSize, alignItems: 'center', justifyContent: 'center' },
   stepBtnText: { fontSize: 18, fontWeight: '700', color: COLORS.inkSoft },
-  stepValue: { minWidth: 36, textAlign: 'center', fontWeight: '700', fontVariant: ['tabular-nums'] },
-  btnPrimary: { height: 46, borderRadius: 10, backgroundColor: COLORS.brand, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
-  btnPrimaryText: { color: '#fff', fontWeight: '700', fontSize: 15 },
-  btnSecondary: { height: 46, borderRadius: 10, borderWidth: 1, borderColor: COLORS.line, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+  stepValue: { minWidth: 32, textAlign: 'center', fontWeight: '700', fontVariant: ['tabular-nums'] },
+  btnPrimary: { minHeight: 46, borderRadius: RADII.md, backgroundColor: COLORS.brand, alignItems: 'center', justifyContent: 'center', paddingHorizontal: SPACING.base },
+  btnPrimaryText: { color: COLORS.surface, fontWeight: '700', fontSize: 15 },
+  btnSecondary: { minHeight: 46, borderRadius: RADII.md, borderWidth: 1, borderColor: COLORS.line, backgroundColor: COLORS.surface, alignItems: 'center', justifyContent: 'center', paddingHorizontal: SPACING.base },
   btnSecondaryText: { color: COLORS.inkSoft, fontWeight: '700', fontSize: 15 },
-  fieldLabel: { fontSize: 13, fontWeight: '600', color: COLORS.inkSoft, marginBottom: 4 },
-  fieldHint: { fontSize: 11, color: COLORS.muted, marginTop: 4 },
-  input: { height: 44, borderWidth: 1, borderColor: COLORS.line, borderRadius: 8, backgroundColor: '#fff', paddingHorizontal: 12, fontSize: 15, color: COLORS.ink },
-  empty: { alignItems: 'center', gap: 8, paddingVertical: 48, paddingHorizontal: 24 },
+  fieldLabel: { fontSize: 13, fontWeight: '600', color: COLORS.inkSoft, marginBottom: SPACING.xs },
+  fieldHint: { fontSize: 11, color: COLORS.muted, marginTop: SPACING.xs },
+  input: { minHeight: TOUCH_TARGET.minSize, borderWidth: 1, borderColor: COLORS.line, borderRadius: RADII.md, backgroundColor: COLORS.surface, paddingHorizontal: SPACING.md, fontSize: 15, color: COLORS.ink },
+  empty: { alignItems: 'center', gap: SPACING.sm, paddingVertical: 48, paddingHorizontal: SPACING.xl },
   emptyTitle: { fontSize: 17, fontWeight: '700', color: COLORS.ink, textAlign: 'center' },
 });

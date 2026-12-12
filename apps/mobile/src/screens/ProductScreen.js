@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useRoute } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -12,6 +13,7 @@ import { resolveStoreId, useAddToCart } from '../lib/products';
 
 export default function ProductScreen({ navigation }) {
   const route = useRoute();
+  const insets = useSafeAreaInsets();
   const { slug } = route.params || {};
   const { location } = useAuth();
   const { cart, setQuantity, refreshContext } = useCart();
@@ -93,7 +95,7 @@ export default function ProductScreen({ navigation }) {
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.canvas }}>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }}>
-        {img ? <Image source={{ uri: img }} style={styles.img} contentFit="cover" transition={200} cachePolicy="memory-disk" />
+        {img ? <Image source={{ uri: img }} style={styles.img} contentFit="contain" transition={200} cachePolicy="memory-disk" />
           : <View style={[styles.img, styles.imgPlaceholder]}><Text style={{ fontSize: 64 }}>📦</Text></View>}
 
         <Text style={styles.name}>{product.name}</Text>
@@ -172,7 +174,7 @@ export default function ProductScreen({ navigation }) {
                 const u = assetUrl(p.imageUrl);
                 return (
                   <Pressable key={p.productId || p.id} style={styles.related} onPress={() => navigation.push('Product', { slug: p.slug, productId: p.productId || p.id })}>
-                    {u ? <Image source={{ uri: u }} style={styles.relatedImg} contentFit="cover" transition={200} cachePolicy="memory-disk" /> : <View style={[styles.relatedImg, { backgroundColor: COLORS.neutralSoft }]} />}
+                    {u ? <Image source={{ uri: u }} style={styles.relatedImg} contentFit="contain" transition={200} cachePolicy="memory-disk" /> : <View style={[styles.relatedImg, { backgroundColor: COLORS.neutralSoft }]} />}
                     <Text numberOfLines={2} style={styles.relatedName}>{p.name}</Text>
                     <Text style={styles.relatedPrice}>{money(p.variants?.[0]?.unitPrice)}</Text>
                   </Pressable>
@@ -182,6 +184,27 @@ export default function ProductScreen({ navigation }) {
           </View>
         )}
       </ScrollView>
+
+      {/* Sticky bottom purchase bar */}
+      <View style={[styles.stickyBar, { paddingBottom: Math.max(12, insets.bottom) }]}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.stickyPrice}>{price != null ? money(price) : '—'}</Text>
+          {variant?.unit ? <Text style={styles.stickyUnit}>per {variant.unit}</Text> : null}
+        </View>
+        {addable ? (
+          inCartQty > 0 ? (
+            <Stepper value={inCartQty} min={0} max={maxQty} onChange={(q) => handleStep(q)} />
+          ) : (
+            <View style={{ minWidth: 160 }}>
+              <PrimaryButton title={adding ? 'Adding…' : 'Add to Cart'} onPress={handleAdd} loading={adding} />
+            </View>
+          )
+        ) : (
+          <View style={{ minWidth: 160 }}>
+            <SecondaryButton title={variant?.availabilityStatus === 'OUT_OF_STOCK' ? 'Out of Stock' : 'Unavailable'} disabled />
+          </View>
+        )}
+      </View>
     </View>
   );
 }
@@ -204,4 +227,7 @@ const styles = StyleSheet.create({
   relatedImg: { width: '100%', aspectRatio: 1, borderRadius: 8, backgroundColor: COLORS.neutralSoft },
   relatedName: { fontSize: 12, fontWeight: '600', color: COLORS.ink, marginTop: 6 },
   relatedPrice: { fontSize: 13, fontWeight: '700', color: COLORS.ink, marginTop: 2 },
+  stickyBar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: COLORS.surface, borderTopWidth: 1, borderTopColor: COLORS.line, paddingHorizontal: 16, paddingTop: 10 },
+  stickyPrice: { fontSize: 18, fontWeight: '800', color: COLORS.ink, fontVariant: ['tabular-nums'] },
+  stickyUnit: { fontSize: 11, color: COLORS.muted },
 });

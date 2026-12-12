@@ -50,12 +50,12 @@ export default function ProductCard({
 
   return (
     <div
-      className={`group flex h-full flex-col overflow-hidden rounded-2xl border border-stone-200/80 bg-white transition-all duration-200 hover:border-brand/35 hover:shadow-md ${
+      className={`group flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-xs transition-all duration-200 hover:border-brand/40 hover:shadow-md ${
         out ? 'opacity-80' : ''
       }`}
     >
       {/* Image container with corner Add/Stepper & Wishlist heart */}
-      <div className="relative aspect-square w-full overflow-hidden bg-[#f8faf7] p-2">
+      <div className="relative aspect-square w-full overflow-hidden bg-brand-soft/35 p-2">
         <Link to={detailUrl} className="block h-full w-full">
           {product.imageUrl && !imgFailed ? (
             <img
@@ -211,7 +211,7 @@ export default function ProductCard({
           <button
             type="button"
             onClick={notifyMe}
-            className="mt-auto inline-flex min-h-[32px] w-full items-center justify-center gap-1 rounded-lg border border-line bg-stone-50 px-2 text-[11px] font-semibold text-ink-soft hover:border-brand hover:text-brand"
+            className="mt-auto inline-flex min-h-[36px] w-full items-center justify-center gap-1 rounded-lg border border-line bg-canvas px-2 text-[11px] font-semibold text-ink-soft hover:border-brand hover:text-brand"
             aria-label={`Notify me when ${product.name} is back in stock`}
           >
             <Bell size={12} /> Notify Me

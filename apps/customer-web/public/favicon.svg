@@ -1,1 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">🌿</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="Farmers2Customers F2C">
+  <rect width="128" height="128" rx="28" fill="#176B3A"/>
+  <!-- Small leaf accent integrated above F -->
+  <path d="M13 30 C13 19 24 15 32 20 C27 27 20 30 13 30 Z" fill="#6EE7B7"/>
+  <!-- Bold white F -->
+  <path d="M13 34 H41 V47 H26 V58 H38 V70 H26 V94 H13 Z" fill="#FFFFFF"/>
+  <!-- Bold orange 2 -->
+  <path d="M45 47 C45 38 52 34 61 34 C71 34 77 40 77 49 C77 57 72 63 61 73 L57 77 L57 81 H77 V94 H44 V82 C44 75 48 70 57 62 C62 56 64 53 64 49 C64 46 62 45 59 45 C56 45 55 47 55 50 Z" fill="#F59A23"/>
+  <!-- Bold white C -->
+  <path d="M115 48 C111 39 104 34 96 34 C85 34 80 44 80 64 C80 84 85 94 96 94 C104 94 111 89 115 80 L105 74 C103 79 100 81 97 81 C93 81 92 75 92 64 C92 53 93 47 97 47 C100 47 103 49 105 54 Z" fill="#FFFFFF"/>
+</svg>

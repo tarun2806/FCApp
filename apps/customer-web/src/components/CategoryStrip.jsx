@@ -23,10 +23,10 @@ export default function CategoryStrip({ categories = [], activeSlug = null, titl
               className={`group flex flex-col items-center gap-2 rounded-2xl border p-3 text-center transition ${
                 active
                   ? 'border-brand bg-brand-soft/60 shadow-xs'
-                  : 'border-black/[0.06] bg-white hover:border-brand/40 hover:shadow-sm'
+                  : 'border-line bg-surface hover:border-brand/40 hover:shadow-sm'
               }`}
             >
-              <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-[#f5f7f3] p-1.5 ring-1 ring-black/[0.05] transition group-hover:scale-105 sm:h-20 sm:w-20">
+              <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-brand-soft/45 p-1.5 ring-1 ring-line transition group-hover:scale-105 sm:h-20 sm:w-20">
                 {logo ? (
                   <img
                     src={logo}

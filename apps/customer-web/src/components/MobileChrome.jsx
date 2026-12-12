@@ -10,6 +10,7 @@ import { useBrand } from './Layout.jsx';
 import { useOutletProducts } from '../lib/products.js';
 import { APP_NAME } from '../constants/config.js';
 import BrandMark from './BrandMark.jsx';
+import BrandWordmark from './BrandWordmark.jsx';
 import CategoryFallbackIllustration from './BotanicalArt.jsx';
 
 const NAV_ITEMS = [
@@ -47,8 +48,8 @@ export function MobileHeader() {
     <div className="border-b border-black/[0.05] bg-white/95 backdrop-blur-md">
       <div className="flex h-14 items-center gap-2 px-3">
         <Link to="/" className="flex shrink-0 items-center gap-1.5">
-          <BrandMark className="h-7 w-7" />
-          <span className="font-display text-sm font-bold tracking-tight text-ink">{brand?.brandName || APP_NAME}</span>
+          <BrandMark className="h-8 w-10" />
+          <BrandWordmark compact brandName={brand?.brandName || APP_NAME} tagline={brand?.tagline || 'From Farmers to Your Doorstep'} />
         </Link>
         <button type="button" onClick={openLocation} aria-label={`Delivery location: ${locationText}. Change`}
           className="ml-auto flex min-w-0 items-center gap-1 rounded-full border border-line px-2.5 py-1.5 text-left">

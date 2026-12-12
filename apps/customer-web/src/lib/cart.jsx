@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
-import { api } from './api.js';
+import { api, ApiError } from './api.js';
 import { useAuth } from './auth.jsx';
 import { clearGuestToken, getGuestToken, readGuestToken } from './guestCart.js';
 import { useToast } from './toast.jsx';

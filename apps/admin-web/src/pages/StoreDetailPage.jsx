@@ -45,7 +45,7 @@ export default function StoreDetailPage() {
         code: s.code, name: s.name,
         addressLine: [s.addressLine1, s.addressLine2].filter(Boolean).join(', ') || '',
         area: s.area || '', city: s.city || '', state: s.state || '', pincode: s.pincode || '',
-        phone: s.phone || '', email: '',
+        phone: s.phone || '', email: s.email || '',
         deliveryRadiusKm: set?.delivery_radius_km || '5',
       });
     }).catch((e) => setErr(e.message));

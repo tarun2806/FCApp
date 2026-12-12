@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '../lib/auth';
+import BrandWordmark from '../components/BrandWordmark';
 import { COLORS } from '../lib/format';
 import { PrimaryButton, SecondaryButton, Input } from '../components/ui';
 
@@ -78,9 +80,8 @@ export default function LoginScreen() {
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.brand}>
-          <Text style={styles.logo}>🌱</Text>
-          <Text style={styles.title}>Farmers2Customers</Text>
-          <Text style={styles.sub}>Fresh from local farmers, delivered to your door</Text>
+          <Image source={require('../../assets/app-icon.png')} style={styles.logoImg} contentFit="contain" />
+          <BrandWordmark />
         </View>
 
         <View style={styles.card}>
@@ -150,7 +151,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: COLORS.brandSoft },
   flex: { flex: 1, justifyContent: 'center', padding: 20 },
   brand: { alignItems: 'center', marginBottom: 24 },
-  logo: { fontSize: 44 },
+  logoImg: { width: 72, height: 72, borderRadius: 18 },
   title: { fontSize: 22, fontWeight: '800', color: COLORS.brand, marginTop: 8 },
   sub: { fontSize: 13, color: COLORS.inkSoft, marginTop: 4, textAlign: 'center' },
   card: { backgroundColor: '#fff', borderRadius: 16, padding: 20, borderWidth: 1, borderColor: COLORS.line },

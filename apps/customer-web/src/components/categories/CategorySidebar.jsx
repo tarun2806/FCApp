@@ -51,7 +51,7 @@ export default function CategorySidebar({
       {/* Mobile sticky vertical category rail */}
       <aside
         aria-label="Categories"
-        className="w-[78px] shrink-0 border-r border-stone-200/80 bg-white lg:hidden"
+        className="w-[72px] shrink-0 rounded-xl border border-line bg-surface sm:w-[84px] lg:hidden"
       >
         <div className="sticky top-[104px] max-h-[calc(100dvh-7rem)] overflow-y-auto py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {items.map((c) => {
@@ -87,7 +87,7 @@ export default function CategorySidebar({
         aria-label="Categories"
         className="hidden w-60 shrink-0 lg:block"
       >
-        <div className="sticky top-20 rounded-2xl border border-stone-200/80 bg-white p-2.5 shadow-xs">
+        <div className="sticky top-20 rounded-2xl border border-line bg-surface p-2.5 shadow-xs">
           <p className="px-2.5 pb-2 pt-1 text-[11px] font-bold uppercase tracking-wider text-muted">
             Categories
           </p>

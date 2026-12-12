@@ -8,6 +8,7 @@ import { api, ApiError } from '../lib/api.js';
 import { Field, inputCls } from './ui.jsx';
 import { APP_NAME } from '../constants/config.js';
 import BrandMark from './BrandMark.jsx';
+import BrandWordmark from './BrandWordmark.jsx';
 
 const INDIAN_MOBILE = /^[6-9]\d{9}$/;
 
@@ -167,9 +168,9 @@ export default function LoginPopup() {
         <div className="grid md:grid-cols-[5fr_6fr]">
           {/* Left promo panel — desktop only */}
           <aside className="hidden flex-col bg-gradient-to-br from-brand-soft via-white to-accent-soft p-8 md:flex">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <BrandMark />
-              <span className="font-display text-lg font-bold text-ink">{APP_NAME}</span>
+              <BrandWordmark brandName={APP_NAME} />
             </div>
             <h2 className="mt-8 font-display text-2xl font-bold leading-snug text-ink">
               Freshness Delivered to Your Doorstep
@@ -184,8 +185,8 @@ export default function LoginPopup() {
           <div className="p-6 sm:p-8">
             {/* Compact brand strip for mobile */}
             <div className="mb-5 flex items-center gap-2 md:hidden">
-              <BrandMark className="h-7 w-7" />
-              <span className="font-display font-bold text-ink">{APP_NAME}</span>
+              <BrandMark className="h-8 w-10" />
+              <BrandWordmark compact brandName={APP_NAME} />
             </div>
 
             {step === 'phone' ? (
@@ -238,7 +239,7 @@ export default function LoginPopup() {
                   .
                 </p>
               </form>
-            ) : (
+            ) : step === 'otp' ? (
               <form onSubmit={verify} className="flex flex-col gap-4" noValidate>
                 <div>
                   <h1 className="text-xl font-bold text-ink">Enter the OTP</h1>
@@ -287,8 +288,7 @@ export default function LoginPopup() {
                   </button>
                 </div>
               </form>
-            )}
-            {step === 'profile' && (
+            ) : (
               <form onSubmit={saveProfile} className="flex flex-col gap-4" noValidate>
                 <div>
                   <h1 className="text-xl font-bold text-ink">Complete your profile</h1>
@@ -315,7 +315,7 @@ export default function LoginPopup() {
                     autoComplete="email"
                     placeholder="Enter your email address"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => { setEmail(e.target.value); setError(''); }}
                   />
                 </Field>
 

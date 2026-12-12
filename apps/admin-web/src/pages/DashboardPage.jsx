@@ -118,10 +118,10 @@ export default function DashboardPage() {
         <>
           <Stagger className="mb-5 grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 lg:grid-cols-4">
             {[
-              <StatCard key="g" label="Gross sales" value={combined ? money(combined.grossSales) : '…'} icon={<IndianRupee size={17} />} />,
-              <StatCard key="o" label="Orders" value={orders ? String(orders.totalOrders ?? 0) : '…'} icon={<ClipboardList size={17} />} tone="blue" />,
-              <StatCard key="a" label="Avg order value" value={combined ? money(combined.averageOrderValue) : '…'} icon={<TrendingUp size={17} />} tone="amber" />,
-              <StatCard key="s" label="Stock alerts" value={inventory ? `${totalLow + totalOut}` : '…'} hint={`${totalLow} low · ${totalOut} out`}
+              <StatCard key="g" label="Gross sales" value={combined ? money(combined.grossSales) : '—'} icon={<IndianRupee size={17} />} />,
+              <StatCard key="o" label="Orders" value={orders ? String(orders.totalOrders ?? 0) : '—'} icon={<ClipboardList size={17} />} tone="blue" />,
+              <StatCard key="a" label="Avg order value" value={combined ? money(combined.averageOrderValue) : '—'} icon={<TrendingUp size={17} />} tone="amber" />,
+              <StatCard key="s" label="Stock alerts" value={inventory ? `${totalLow + totalOut}` : '—'} hint={inventory ? `${totalLow} low · ${totalOut} out` : 'Unavailable'}
                 icon={<PackageSearch size={17} />} tone={totalOut > 0 ? 'red' : 'brand'} to="/inventory?filter=low_or_out" />,
             ].map((k) => <StaggerItem key={k.key}>{k}</StaggerItem>)}
           </Stagger>

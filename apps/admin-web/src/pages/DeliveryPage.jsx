@@ -23,11 +23,25 @@ export default function DeliveryPage() {
   useEffect(load, [load]);
 
   const save = async (p) => {
+    let parsedConfig = p.config;
+    if (form.configText !== undefined) {
+      const trimmed = form.configText.trim();
+      if (!trimmed) {
+        parsedConfig = null;
+      } else {
+        try {
+          parsedConfig = JSON.parse(trimmed);
+        } catch {
+          toastError('Config must be valid JSON');
+          return;
+        }
+      }
+    }
     setBusy(true);
     try {
       await api(`/admin/delivery-providers/${p.code}`, {
         method: 'PUT',
-        body: { enabled: form.enabled ?? p.active, priority: form.priority ?? p.priority, config: form.config ?? p.config },
+        body: { enabled: form.enabled ?? p.active, priority: form.priority ?? p.priority, config: parsedConfig },
       });
       toast('Provider updated'); setEditing(null); load();
     } catch (e) { toastError(e.message); }
@@ -60,7 +74,14 @@ export default function DeliveryPage() {
                   <td className="px-4 py-2.5"><Badge tone={p.active ? 'green' : 'gray'}>{p.active ? 'Enabled' : 'Disabled'}</Badge></td>
                   {canManage && (
                     <td className="px-4 py-2.5 text-right">
-                      <button className="btn-secondary !px-2 !py-1 text-xs" onClick={() => { setEditing(p); setForm({ enabled: p.active, priority: p.priority }); }}>Edit</button>
+                      <button className="btn-secondary !px-2 !py-1 text-xs" onClick={() => {
+                        setEditing(p);
+                        setForm({
+                          enabled: p.active,
+                          priority: p.priority,
+                          configText: p.config ? JSON.stringify(p.config, null, 2) : '',
+                        });
+                      }}>Edit</button>
                     </td>
                   )}
                 </tr>
@@ -80,6 +101,16 @@ export default function DeliveryPage() {
             <label className="mb-4 block text-xs font-medium text-ink-soft">
               Priority
               <input type="number" className={`${inputCls()} mt-1`} value={form.priority ?? ''} onChange={(e) => setForm({ ...form, priority: Number(e.target.value) })} />
+            </label>
+            <label className="mb-4 block text-xs font-medium text-ink-soft">
+              Provider config (JSON)
+              <textarea
+                rows={4}
+                className="mt-1 w-full rounded-md border border-line bg-surface p-2 font-mono text-xs text-ink focus:border-brand focus:outline-none"
+                placeholder='{"apiUrl": "..."}'
+                value={form.configText ?? ''}
+                onChange={(e) => setForm({ ...form, configText: e.target.value })}
+              />
             </label>
             <div className="flex justify-end gap-2">
               <button className="btn-secondary" onClick={() => setEditing(null)}>Cancel</button>

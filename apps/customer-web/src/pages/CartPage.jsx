@@ -31,7 +31,7 @@ export default function CartPage() {
 
   useEffect(() => { if (ready) refresh(); }, [ready, refresh]);
 
-  if (!ready) return null;
+  if (!ready) return <div className="py-10 text-center text-sm text-muted">Loading cart…</div>;
   // Guests browse and build a cart without signing in; checkout redirects to
   // phone verification (RequireAuth on /checkout) and merges the cart after.
   const guestOpts = isAuthed ? {} : { auth: false, guestToken: getGuestToken() };

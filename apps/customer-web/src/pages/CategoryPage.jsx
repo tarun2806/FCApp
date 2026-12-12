@@ -60,10 +60,10 @@ export default function CategoryPage() {
         <CategorySidebar categories={categories} activeSlug={slug} showAll />
 
         <div className="min-w-0 flex-1">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200/80 bg-white p-3.5 shadow-xs sm:p-4">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-3.5 shadow-xs sm:p-4">
             <div className="flex min-w-0 items-center gap-3">
               {logo ? (
-                <img src={logo} alt={category?.name || slug} className="h-11 w-11 shrink-0 rounded-xl bg-[#f5f7f3] object-cover sm:h-12 sm:w-12" />
+                <img src={logo} alt={category?.name || slug} className="h-11 w-11 shrink-0 rounded-xl bg-brand-soft/40 object-cover sm:h-12 sm:w-12" />
               ) : (
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-2xl sm:h-12 sm:w-12">
                   {CATEGORY_FALLBACK[slug] || '🧺'}
@@ -82,7 +82,7 @@ export default function CategoryPage() {
                 value={availability}
                 onChange={(e) => setAvailability(e.target.value)}
                 aria-label="Filter by availability"
-                className="h-9 rounded-lg border border-line bg-stone-50 px-2.5 text-xs font-medium text-ink sm:text-sm"
+                className="h-9 rounded-lg border border-line bg-canvas px-2.5 text-xs font-medium text-ink sm:text-sm"
               >
                 <option value="">All availability</option>
                 <option value="IN_STOCK">In stock</option>
@@ -92,7 +92,7 @@ export default function CategoryPage() {
                 value={sort}
                 onChange={(e) => setSort(e.target.value)}
                 aria-label="Sort products"
-                className="h-9 rounded-lg border border-line bg-stone-50 px-2.5 text-xs font-medium text-ink sm:text-sm"
+                className="h-9 rounded-lg border border-line bg-canvas px-2.5 text-xs font-medium text-ink sm:text-sm"
               >
                 <option value="name">Name (A–Z)</option>
                 <option value="price,asc">Price: Low to High</option>
@@ -101,12 +101,12 @@ export default function CategoryPage() {
             </div>
 
             {category?.children?.length > 0 && (
-              <div className="flex w-full flex-wrap gap-1.5 border-t border-stone-100 pt-2.5">
+              <div className="flex w-full flex-wrap gap-1.5 border-t border-line pt-2.5">
                 {category.children.map((c) => (
                   <Link
                     key={c.id}
                     to={`/c/${c.slug}`}
-                    className="rounded-full border border-stone-200 bg-stone-50 px-3 py-1 text-xs font-medium text-ink-soft hover:border-brand hover:bg-brand-soft/50 hover:text-brand-dark"
+                    className="rounded-full border border-line bg-canvas px-3 py-1 text-xs font-medium text-ink-soft hover:border-brand hover:bg-brand-soft/50 hover:text-brand-dark"
                   >
                     {c.name}
                   </Link>

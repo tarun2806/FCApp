@@ -133,13 +133,13 @@ export default function HomePage() {
 
       {/* Interactive quick-commerce category tab strip + rail */}
       {rails.length > 0 && (
-        <section className="rounded-2xl border border-stone-200/80 bg-white p-4 shadow-xs sm:p-5">
+        <section className="rounded-2xl border border-line bg-surface p-4 shadow-xs sm:p-5">
           <div className="mb-3 flex items-baseline justify-between gap-2">
             <div>
               <h2 className="font-display text-lg font-extrabold tracking-tight text-brand-dark sm:text-xl">
                 FRESH PICKS
               </h2>
-              <p className="text-xs text-muted">Handpicked daily essentials from your outlet</p>
+              <p className="text-xs text-muted">Curated from your active outlet catalogue</p>
             </div>
             {activeRail && (
               <Link to={`/c/${activeRail.slug}`} className="inline-flex items-center gap-1 text-xs font-bold text-brand hover:underline sm:text-sm">
@@ -148,7 +148,7 @@ export default function HomePage() {
             )}
           </div>
 
-          <div className="-mx-1 mb-4 flex gap-2 overflow-x-auto border-b border-stone-100 px-1 pb-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Fresh picks categories">
+          <div className="-mx-1 mb-4 flex gap-2 overflow-x-auto border-b border-line px-1 pb-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Fresh picks categories">
             {rails.map((r, idx) => {
               const selected = idx === activeTab;
               const logo = getCategoryLogo(r);
@@ -162,7 +162,7 @@ export default function HomePage() {
                   className={`flex shrink-0 items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                     selected
                       ? 'border-brand bg-brand-soft/70 text-brand-dark shadow-xs'
-                      : 'border-stone-200 bg-stone-50/60 text-ink-soft hover:border-brand/40'
+                      : 'border-line bg-canvas text-ink-soft hover:border-brand/40'
                   }`}
                 >
                   {logo ? (
@@ -211,7 +211,7 @@ export default function HomePage() {
       {/* Trust row */}
       <Stagger className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {[
-          ['Picked fresh daily', 'Produce sourced and packed the same day.'],
+          ['Farm-direct produce', 'Sourced from partner farms and fulfilled by your local outlet.'],
           ['Transparent outlet', 'You always know which outlet serves your order.'],
           ['Easy refunds', 'Something wrong? Raise a ticket — we make it right.'],
         ].map(([t, d]) => (
@@ -231,43 +231,43 @@ export default function HomePage() {
 
 function HomeHero({ tagline, storeName, deliveryOutlet, locationLabel }) {
   return (
-    <section className="overflow-hidden rounded-2xl bg-gradient-to-r from-[#10281c] via-[#153525] to-[#1b432e] px-5 py-6 text-white shadow-md sm:px-8 sm:py-7">
+    <section className="overflow-hidden rounded-2xl bg-gradient-to-br from-brand-dark via-[#135A31] to-brand px-5 py-6 text-white shadow-md sm:px-8 sm:py-7">
       <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
         <div className="max-w-xl">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#9ddead]">
-            {storeName ? `Packed fresh at ${storeName}` : 'Picked this morning'}
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-soft/90">
+            {storeName ? `Serving from ${storeName}` : 'Local outlet produce'}
           </p>
           <h1 className="mt-1.5 font-display text-2xl font-extrabold leading-tight tracking-tight text-white sm:text-3xl">
             {tagline || 'Fresh from Farmers to Your Home'}
           </h1>
-          <p className="mt-2 text-sm leading-relaxed text-white/75">
+          <p className="mt-2 text-sm leading-relaxed text-white/80">
             {deliveryOutlet && storeName
-              ? `Farm produce from ${storeName} outlet, packed same day and delivered in 30–45 minutes.`
-              : 'Fruits, vegetables, flowers and everyday groceries — packed same day across Bengaluru.'}
+              ? `Fruits, vegetables, dairy and essentials fulfilled directly from your ${storeName} outlet.`
+              : 'Fruits, vegetables, dairy, flowers and everyday groceries fulfilled from local outlets.'}
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-2.5">
             <Link to="/products"
-              className="inline-flex h-10 items-center gap-1.5 rounded-full bg-white px-5 text-sm font-bold text-[#10281c] transition-colors hover:bg-[#e7f4ec]">
-              Shop today's harvest <ArrowRight size={15} />
+              className="inline-flex h-10 items-center gap-1.5 rounded-full bg-white px-5 text-sm font-bold text-brand-dark transition-colors hover:bg-brand-soft">
+              Shop catalogue <ArrowRight size={15} />
             </Link>
             <Link to="/categories"
-              className="inline-flex h-10 items-center rounded-full border border-white/25 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/10">
+              className="inline-flex h-10 items-center rounded-full border border-white/30 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/10">
               Browse categories
             </Link>
           </div>
         </div>
 
-        <dl className="grid shrink-0 grid-cols-3 gap-3 rounded-xl border border-white/10 bg-white/[0.06] px-4 py-3.5 sm:gap-5 sm:px-5 lg:w-[390px]">
+        <dl className="grid shrink-0 grid-cols-3 gap-3 rounded-xl border border-white/15 bg-white/[0.08] px-4 py-3.5 sm:gap-5 sm:px-5 lg:w-[390px]">
           <div>
-            <dt className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-white/55"><Clock size={11} /> Delivery</dt>
-            <dd className="mt-1 font-display text-sm font-bold">30–45 min</dd>
+            <dt className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-white/65"><Clock size={11} /> Fulfillment</dt>
+            <dd className="mt-1 font-display text-sm font-bold">{deliveryOutlet ? 'Outlet direct' : 'Local outlets'}</dd>
           </div>
           <div>
-            <dt className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-white/55"><Leaf size={11} /> Packed</dt>
-            <dd className="mt-1 font-display text-sm font-bold">Same day</dd>
+            <dt className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-white/65"><Leaf size={11} /> Pricing</dt>
+            <dd className="mt-1 font-display text-sm font-bold">Outlet local</dd>
           </div>
           <div className="min-w-0">
-            <dt className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-white/55"><Store size={11} /> Serving</dt>
+            <dt className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-white/65"><Store size={11} /> Serving</dt>
             <dd className="mt-1 truncate font-display text-sm font-bold">{locationLabel || storeName || 'Bengaluru'}</dd>
           </div>
         </dl>

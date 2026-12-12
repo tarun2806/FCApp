@@ -64,7 +64,7 @@ export default function ProductsPage() {
         <CategorySidebar categories={categories} showAll allActive={!q} />
 
         <div className="min-w-0 flex-1">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200/80 bg-white p-3.5 shadow-xs sm:p-4">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-3.5 shadow-xs sm:p-4">
             <div className="min-w-0">
               <h1 className="truncate font-display text-lg font-bold tracking-tight text-ink sm:text-xl">
                 {q ? <>Results for “{q}”</> : 'All products'}
@@ -75,7 +75,7 @@ export default function ProductsPage() {
               <select
                 value={availability}
                 onChange={(e) => setParam('availability', e.target.value, '')}
-                className="h-9 rounded-lg border border-line bg-stone-50 px-2.5 text-xs font-medium text-ink sm:text-sm"
+                className="h-9 rounded-lg border border-line bg-canvas px-2.5 text-xs font-medium text-ink sm:text-sm"
                 aria-label="Availability"
               >
                 <option value="">All availability</option>
@@ -85,7 +85,7 @@ export default function ProductsPage() {
               <select
                 value={sort}
                 onChange={(e) => setParam('sort', e.target.value, 'name')}
-                className="h-9 rounded-lg border border-line bg-stone-50 px-2.5 text-xs font-medium text-ink sm:text-sm"
+                className="h-9 rounded-lg border border-line bg-canvas px-2.5 text-xs font-medium text-ink sm:text-sm"
                 aria-label="Sort"
               >
                 {SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}

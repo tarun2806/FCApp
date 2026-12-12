@@ -3,6 +3,7 @@ import { MotionConfig } from 'motion/react';
 
 import { Layout } from '../components/Layout.jsx';
 import LoginPopup from '../components/LoginPopup.jsx';
+import SplashScreen from '../components/splash/SplashScreen.jsx';
 import { CartProvider } from '../lib/cart.jsx';
 import { CartDrawerProvider } from '../lib/cartDrawer.jsx';
 import { LocationSheetProvider } from '../lib/locationSheet.jsx';
@@ -19,6 +20,7 @@ export default function AppProviders() {
           <CartProvider>
             <LocationSheetProvider>
               <CartDrawerProvider>
+                <SplashScreen />
                 <Layout><Outlet /></Layout>
                 <LoginPopup />
               </CartDrawerProvider>

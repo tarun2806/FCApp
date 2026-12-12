@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 
 import { api } from '../lib/api';
@@ -7,6 +7,7 @@ import { useAuth } from '../lib/auth';
 import { COLORS } from '../lib/format';
 import { resolveStoreId } from '../lib/products';
 import { EmptyState, ErrorState, H2, ProductCard, ProductImage, Skeleton } from '../components/ui';
+import BrandWordmark from '../components/BrandWordmark';
 
 const CATEGORY_EMOJI = {
   fruits: '🍎', vegetables: '🥦', flowers: '🌸', sprouts: '🌱',
@@ -70,10 +71,14 @@ export default function HomeScreen() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       ListHeaderComponent={
         <View style={{ gap: 12, marginBottom: 4 }}>
+          <View style={styles.brandBar}>
+            <Image source={require('../../assets/app-icon.png')} style={styles.brandLogo} resizeMode="contain" />
+            <BrandWordmark compact />
+          </View>
           <View style={styles.hero}>
-            <Text style={styles.kicker}>Picked fresh daily</Text>
+            <Text style={styles.kicker}>Local outlet produce</Text>
             <Text style={styles.heroTitle}>Fresh from Farmers to Your Home</Text>
-            <Text style={styles.heroSub}>{storeName ? `Real farm produce, packed at ${storeName} and at your door in minutes.` : 'Real farm produce, flowers and groceries — picked fresh and delivered fast.'}</Text>
+            <Text style={styles.heroSub}>{storeName ? `Fruits, vegetables and essentials fulfilled from ${storeName}.` : 'Fruits, vegetables, dairy and essentials fulfilled from local outlets.'}</Text>
             <Pressable style={styles.heroBtn} onPress={() => navigation.navigate('Location')}>
               <Text style={styles.heroBtnText}>{location?.label ? `Delivering to ${location.label}` : 'Set delivery location'}</Text>
             </Pressable>
@@ -159,6 +164,8 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
+  brandBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },
+  brandLogo: { width: 42, height: 36, borderRadius: 8 },
   hero: { backgroundColor: '#eef7ec', borderRadius: 20, padding: 18, gap: 8, borderWidth: 1, borderColor: 'rgba(20,32,26,0.06)' },
   kicker: { alignSelf: 'flex-start', overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.8)', color: COLORS.brand, fontSize: 11, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
   heroTitle: { color: COLORS.ink, fontSize: 26, fontWeight: '800', letterSpacing: -0.4, lineHeight: 30 },

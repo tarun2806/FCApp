@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 140" fill="none" role="img" aria-label="Farmers2Customers primary brand logo">
+  <rect width="420" height="140" rx="20" fill="#FAF8F2"/>
+  <g transform="translate(16, 14) scale(0.875)">
+    <path d="M28 54 A36 36 0 0 1 100 54" stroke="#E9A23B" stroke-width="6" stroke-linecap="round"/>
+    <path d="M74 44 L89 32 L104 44 V58 H74 Z" fill="#104D2C"/>
+    <rect x="85" y="45" width="8" height="8" rx="1.5" fill="#FAF8F2"/>
+    <path d="M36 52 C36 38 48 30 60 32 C58 44 48 52 36 52 Z" fill="#228B55"/>
+    <path d="M40 49 C47 44 53 39 58 33" stroke="#FAF8F2" stroke-width="2" stroke-linecap="round"/>
+    <path d="M56 34 C63 29 70 30 75 35" stroke="#228B55" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M71 36 L77 36 L76 30" stroke="#228B55" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M23 62 H47 V70 H32 V76 H44 V84 H32 V96 H23 Z" fill="#104D2C"/>
+    <path d="M51 69 C51 63 56 60 63 60 C70 60 75 64 75 70 C75 76 70 80 61 87 H75 V95 H50 V88 C60 80 66 76 66 71 C66 68 64 67 62 67 C59 67 57 69 57 71 Z" fill="#E9A23B"/>
+    <path d="M104 71 C101 66 96 63 91 63 C83 63 78 69 78 78 C78 87 83 93 91 93 C96 93 101 90 104 85 L97 81 C95 84 93 85 91 85 C87 85 86 82 86 78 C86 74 87 71 91 71 C93 71 95 72 97 75 Z" fill="#104D2C"/>
+    <path d="M22 106 C46 97 82 97 106 104 C84 108 48 109 22 106 Z" fill="#176B3A"/>
+    <path d="M32 113 C54 108 78 108 98 112 C78 116 52 116 32 113 Z" fill="#228B55"/>
+  </g>
+  <text x="142" y="68" font-family="'Plus Jakarta Sans', Inter, system-ui, sans-serif" font-size="28" font-weight="800" fill="#104D2C">Farmers<tspan fill="#E9A23B">2</tspan>Customers</text>
+  <line x1="142" y1="84" x2="255" y2="84" stroke="#176B3A" stroke-width="2" stroke-linecap="round"/>
+  <path d="M262 84 C262 78 267 75 272 76 C271 81 267 84 262 84 Z" fill="#228B55"/>
+  <line x1="278" y1="84" x2="394" y2="84" stroke="#176B3A" stroke-width="2" stroke-linecap="round"/>
+  <text x="142" y="106" font-family="Inter, system-ui, sans-serif" font-size="14" font-style="italic" font-weight="500" fill="#176B3A">From Farmers to Your Doorstep</text>
+</svg>

@@ -1,0 +1,95 @@
+import { motion, useReducedMotion } from 'motion/react';
+
+const EASE = [0.22, 1, 0.36, 1];
+
+/**
+ * Reusable vector F2C logo with coordinated Scene 2 reveal:
+ * - F slides from left (#104D2C)
+ * - 2 scales in (#F59A23)
+ * - C slides from right (#104D2C)
+ * - Leaf grows around F (#75B843)
+ * - Field underline draws beneath (#176B3A)
+ */
+export default function F2CLogo({ animated = true, className = 'h-24 w-36 sm:h-28 sm:w-44' }) {
+  const reduce = useReducedMotion() || !animated;
+
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 180 120"
+      fill="none"
+      role="img"
+      aria-label="F2C logo"
+    >
+      {/* Golden sun arc */}
+      <motion.path
+        d="M36 46 A54 54 0 0 1 144 46"
+        stroke="#F59A23"
+        strokeWidth="5.5"
+        strokeLinecap="round"
+        initial={reduce ? false : { pathLength: 0, opacity: 0 }}
+        animate={{ pathLength: 1, opacity: 1 }}
+        transition={{ duration: 0.55, delay: 0.1, ease: EASE }}
+      />
+
+      {/* Leaf element growing around F */}
+      <motion.g
+        style={{ originX: '44px', originY: '48px' }}
+        initial={reduce ? false : { scale: 0, opacity: 0, rotate: -18 }}
+        animate={{ scale: 1, opacity: 1, rotate: 0 }}
+        transition={{ duration: 0.45, delay: 0.35, ease: EASE }}
+      >
+        <path d="M24 44 C24 26 40 16 56 18 C54 34 40 44 24 44 Z" fill="#75B843" />
+        <path d="M28 41 C37 34 45 27 52 20" stroke="#FAF8F0" strokeWidth="2.2" strokeLinecap="round" />
+      </motion.g>
+
+      {/* F entering with slide + fade */}
+      <motion.path
+        d="M28 48 H60 V58 H40 V66 H56 V76 H40 V92 H28 Z"
+        fill="#104D2C"
+        initial={reduce ? false : { x: -22, opacity: 0 }}
+        animate={{ x: 0, opacity: 1 }}
+        transition={{ duration: 0.45, delay: 0.18, ease: EASE }}
+      />
+
+      {/* Orange 2 appearing with subtle scale */}
+      <motion.path
+        d="M68 57 C68 49 75 45 85 45 C95 45 102 50 102 58 C102 66 95 72 82 82 H102 V92 H66 V83 C80 72 89 67 89 60 C89 56 86 54 83 54 C79 54 77 56 77 59 Z"
+        fill="#F59A23"
+        style={{ originX: '84px', originY: '68px' }}
+        initial={reduce ? false : { scale: 0.55, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={{ duration: 0.42, delay: 0.28, ease: EASE }}
+      />
+
+      {/* C entering from the opposite direction */}
+      <motion.path
+        d="M148 59 C144 52 137 48 129 48 C117 48 110 57 110 70 C110 83 117 92 129 92 C137 92 144 88 148 81 L138 75 C136 79 133 81 129 81 C124 81 122 77 122 70 C122 63 124 59 129 59 C133 59 136 61 138 65 Z"
+        fill="#104D2C"
+        initial={reduce ? false : { x: 22, opacity: 0 }}
+        animate={{ x: 0, opacity: 1 }}
+        transition={{ duration: 0.45, delay: 0.22, ease: EASE }}
+      />
+
+      {/* Field-inspired underline drawing itself beneath the logo */}
+      <motion.path
+        d="M24 104 C62 96 118 96 156 103"
+        stroke="#176B3A"
+        strokeWidth="4.5"
+        strokeLinecap="round"
+        initial={reduce ? false : { pathLength: 0, opacity: 0 }}
+        animate={{ pathLength: 1, opacity: 1 }}
+        transition={{ duration: 0.5, delay: 0.42, ease: EASE }}
+      />
+      <motion.path
+        d="M44 112 C74 107 108 107 136 111"
+        stroke="#75B843"
+        strokeWidth="3"
+        strokeLinecap="round"
+        initial={reduce ? false : { pathLength: 0, opacity: 0 }}
+        animate={{ pathLength: 1, opacity: 1 }}
+        transition={{ duration: 0.45, delay: 0.52, ease: EASE }}
+      />
+    </svg>
+  );
+}

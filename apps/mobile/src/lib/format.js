@@ -43,13 +43,5 @@ export function etaLabel(minutes) {
   return rem ? `${h}h ${rem}m` : `${h}h`;
 }
 
-export const COLORS = {
-  brand: '#1b7a43', brandDark: '#145c33', brandSoft: '#e7f4ec',
-  accent: '#e8a33d', ink: '#14201a', inkSoft: '#4a5a52', muted: '#8a978f',
-  canvas: '#f6f8f6', line: '#e2e8e3',
-  success: '#1e8e4e', successSoft: '#e9f7ee',
-  warning: '#c77d0a', warningSoft: '#fdf3e3',
-  danger: '#c0392b', dangerSoft: '#fdecea',
-  info: '#2563a8', infoSoft: '#e8f0fb',
-  neutral: '#6b7280', neutralSoft: '#f1f3f4',
-};
+import { COLORS } from '../constants/theme';
+export { COLORS };

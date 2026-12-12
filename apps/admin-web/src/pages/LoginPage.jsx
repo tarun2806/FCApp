@@ -4,6 +4,8 @@ import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../lib/auth.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { APP_NAME } from '../constants/config.js';
+import BrandMark from '../components/BrandMark.jsx';
+import BrandWordmark from '../components/BrandWordmark.jsx';
 import { FadeIn } from '../components/animate.jsx';
 
 export default function LoginPage() {
@@ -53,10 +55,9 @@ export default function LoginPage() {
       <div className="pointer-events-none absolute -left-24 top-8 h-72 w-72 rounded-full bg-brand/15 blur-3xl" aria-hidden />
       <div className="pointer-events-none absolute -right-16 bottom-0 h-64 w-64 rounded-full bg-accent/20 blur-3xl" aria-hidden />
       <FadeIn className="relative w-full max-w-sm"><form onSubmit={submit} className="w-full rounded-2xl border border-black/[0.05] bg-white p-7 shadow-md">
-        <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-brand text-lg font-bold text-white shadow-sm">F</div>
-          <h1 className="font-display text-xl font-bold tracking-tight">{APP_NAME}</h1>
-          <p className="mt-1 text-sm text-muted">Operations sign in</p>
+        <div className="mb-6 flex flex-col items-center text-center">
+          <BrandMark className="mx-auto mb-3 h-12 w-14 shadow-sm" />
+          <h1 className="m-0"><BrandWordmark subtitle="Operations sign in" /></h1>
         </div>
         {notice && (
           <p className="mb-4 rounded-md bg-accent-soft px-3 py-2 text-sm text-warning">{notice}</p>
