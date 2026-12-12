@@ -1,25 +1,43 @@
-/** Farmers2Customers wordmark with green divider, twin-leaf icon, and italic tagline. */
+/** Pure-code Farmers2Customers wordmark with orange arc & leaf above "2", tapered divider, twin leaves, and tagline. */
 export default function BrandWordmark({
   dark = false,
   compact = false,
   subtitle = 'From Farmers to Your Doorstep',
   className = '',
 }) {
-  const lineColor = dark ? 'bg-[#4ADE80]' : 'bg-[#3C9A1E]';
-  const leafPrimary = dark ? '#4ADE80' : '#3C9A1E';
+  const leafPrimary = dark ? '#4ADE80' : '#4EA818';
   const leafSecondary = dark ? '#22C55E' : '#228B55';
 
   return (
-    <span className={`inline-flex min-w-0 flex-col items-center leading-none ${className}`}>
+    <span className={`inline-flex min-w-0 flex-col items-center leading-none ${compact ? 'pt-1.5' : 'pt-2'} ${className}`}>
       <span
-        className={`truncate font-display font-extrabold tracking-tight ${
+        className={`relative inline-flex items-baseline whitespace-nowrap font-display font-extrabold tracking-tight ${
           dark ? 'text-white' : 'text-[#104D2C]'
-        } ${compact ? 'text-[13px]' : 'text-[15px]'}`}
+        } ${compact ? 'text-[13px]' : 'text-[16px]'}`}
       >
-        Farmers<span className="text-[#F59A23]">2</span>Customers
+        <span>Farmers</span>
+        <span className="relative inline-block text-[#FF8500]">
+          <svg
+            className={`pointer-events-none absolute left-1/2 -translate-x-1/2 ${
+              compact ? '-top-[8px] h-[9px] w-[22px]' : '-top-[11px] h-[12px] w-[28px]'
+            }`}
+            viewBox="0 0 36 16"
+            fill="none"
+            aria-hidden
+          >
+            <path d="M2 14 C6 5, 16 4, 21 9 C15 7, 8 8, 2 14 Z" fill="#FF8C00" />
+            <path d="M20 12 C20 5, 25 1, 34 0 C32 7, 27 11, 21 11 Z" fill={leafPrimary} />
+            <path d="M20 13 C23 9, 27 5, 32 2" stroke="#D9F99D" strokeWidth="1" strokeLinecap="round" />
+          </svg>
+          2
+        </span>
+        <span>Customers</span>
       </span>
+
       <span className={`flex w-full items-center gap-1.5 ${compact ? 'my-[2px]' : 'my-[3px]'}`} aria-hidden>
-        <span className={`h-[1.5px] flex-1 rounded-full ${lineColor}`} />
+        <svg className="h-[3px] flex-1" viewBox="0 0 100 3" preserveAspectRatio="none">
+          <path d="M0 1.5 L100 0 L100 3 Z" fill={leafPrimary} />
+        </svg>
         <svg
           className={compact ? 'h-2.5 w-3.5 shrink-0' : 'h-3 w-4 shrink-0'}
           viewBox="0 0 24 16"
@@ -28,8 +46,11 @@ export default function BrandWordmark({
           <path d="M12 14 C12 7 7 3 2 3 C2 9 6 14 12 14 Z" fill={leafPrimary} />
           <path d="M12 14 C12 6 17 2 22 2 C22 9 18 14 12 14 Z" fill={leafSecondary} />
         </svg>
-        <span className={`h-[1.5px] flex-1 rounded-full ${lineColor}`} />
+        <svg className="h-[3px] flex-1" viewBox="0 0 100 3" preserveAspectRatio="none">
+          <path d="M0 0 L100 1.5 L0 3 Z" fill={leafPrimary} />
+        </svg>
       </span>
+
       <span
         className={`truncate italic font-medium tracking-wide ${
           dark ? 'text-emerald-100/80' : 'text-[#104D2C]'

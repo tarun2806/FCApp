@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useSearchParams } from 'react-router-dom';
 
@@ -13,8 +13,9 @@ const SEEN_KEY = 'f2c.splash.seen';
 /**
  * Full-viewport code-based animated splash overlay for customer-web.
  * - Never blocks tests (`MODE === 'test'`) or subsequent route navigations.
- * - Supports `?splash=1` query param to replay on demand for manual review.
- * - Ties directly to AuthProvider's `ready` / `unavailable` initialization state.
+ * - Waits for the full animation sequence to complete (`onRevealComplete` + hold)
+ *   before dismissing so animations are never cut off mid-flight.
+ * - Supports `?splash=1` query param to replay on demand.
  */
 export default function SplashScreen() {
   const { ready, unavailable, retrying, retrySession } = useAuth();
@@ -22,6 +23,8 @@ export default function SplashScreen() {
   const forcePreview = searchParams.get('splash') === '1';
   const reduce = useReducedMotion();
   const isTestEnv = import.meta.env.MODE === 'test';
+  const searchParamsRef = useRef(searchParams);
+  searchParamsRef.current = searchParams;
 
   const [minElapsed, setMinElapsed] = useState(() => {
     if (isTestEnv) return true;
@@ -33,40 +36,47 @@ export default function SplashScreen() {
     }
   });
 
-  useEffect(() => {
-    if (forcePreview) {
-      setMinElapsed(false);
+  const holdTimerRef = useRef(null);
+
+  const finishSplash = useCallback(() => {
+    if (holdTimerRef.current) {
+      clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
     }
-  }, [forcePreview]);
-
-  useEffect(() => {
-    if (minElapsed) return;
-    const ms = reduce ? 400 : (forcePreview ? 4200 : 2600);
-    const timer = setTimeout(() => {
-      setMinElapsed(true);
-      if (forcePreview) {
-        const next = new URLSearchParams(searchParams);
-        next.delete('splash');
-        setSearchParams(next, { replace: true });
-      }
-      try {
-        sessionStorage.setItem(SEEN_KEY, '1');
-      } catch { /* ignore storage errors */ }
-    }, ms);
-    return () => clearTimeout(timer);
-  }, [minElapsed, reduce, forcePreview, searchParams, setSearchParams]);
-
-  const dismissSplash = () => {
     setMinElapsed(true);
-    if (forcePreview) {
-      const next = new URLSearchParams(searchParams);
+    if (searchParamsRef.current.get('splash') === '1') {
+      const next = new URLSearchParams(searchParamsRef.current);
       next.delete('splash');
       setSearchParams(next, { replace: true });
     }
     try {
       sessionStorage.setItem(SEEN_KEY, '1');
     } catch { /* ignore storage errors */ }
-  };
+  }, [setSearchParams]);
+
+  useEffect(() => {
+    if (forcePreview) {
+      setMinElapsed(false);
+    }
+  }, [forcePreview]);
+
+  // Safety fallback only (in case reduced-motion or tab backgrounding skips onAnimationComplete)
+  useEffect(() => {
+    if (minElapsed) return;
+    const fallbackMs = reduce ? 450 : 7500;
+    const timer = setTimeout(finishSplash, fallbackMs);
+    return () => clearTimeout(timer);
+  }, [minElapsed, reduce, finishSplash]);
+
+  useEffect(() => () => {
+    if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+  }, []);
+
+  const handleRevealComplete = useCallback(() => {
+    if (minElapsed || holdTimerRef.current) return;
+    // Hold briefly after all scenes finish so the completed brand lockup is clearly visible
+    holdTimerRef.current = setTimeout(finishSplash, reduce ? 150 : 950);
+  }, [minElapsed, reduce, finishSplash]);
 
   const show = !isTestEnv && (!ready || !minElapsed || unavailable);
 
@@ -77,14 +87,14 @@ export default function SplashScreen() {
           key="f2c-splash"
           initial={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: reduce ? 0.05 : 0.45, ease: [0.22, 1, 0.36, 1] }}
-          className="fixed inset-0 z-[120] flex flex-col items-center justify-center overflow-hidden bg-[#FAF8F0] px-6 py-8"
+          transition={{ duration: reduce ? 0.05 : 0.6, ease: [0.22, 1, 0.36, 1] }}
+          className="fixed inset-0 z-[120] flex flex-col items-center justify-center overflow-hidden bg-[radial-gradient(circle_at_50%_40%,#FFFFFF_0%,#FAF8F0_58%,#EEF5EA_100%)] px-6 py-8"
           aria-label="Farmers2Customers loading"
         >
           {ready && !unavailable && (
             <button
               type="button"
-              onClick={dismissSplash}
+              onClick={finishSplash}
               className="absolute right-4 top-4 z-20 rounded-full border border-[#E4E9E3] bg-white/80 px-3.5 py-1.5 text-xs font-semibold text-[#176B3A] shadow-xs backdrop-blur-sm transition hover:bg-white"
             >
               Skip
@@ -116,7 +126,7 @@ export default function SplashScreen() {
           <div className="relative z-10 flex w-full max-w-sm flex-col items-center gap-3">
             <F2CLogo />
             <FarmToHomeIllustration />
-            <AnimatedBrandReveal />
+            <AnimatedBrandReveal onRevealComplete={handleRevealComplete} />
             <SplashLoader
               errorMessage={unavailable ? 'Unable to reach Farmers2Customers right now.' : ''}
               retrying={retrying}

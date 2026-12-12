@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 
 import { useAuth } from '../lib/auth.jsx';
 import BrandMark from './BrandMark.jsx';
+import BrandWordmark from './BrandWordmark.jsx';
 
 const SEEN_KEY = 'f2c.admin.splash.seen';
 
@@ -36,7 +37,7 @@ export default function AdminSplash({ onSkip }) {
         className="flex flex-col items-center"
       >
         <div className="relative">
-          <BrandMark className="h-16 w-16 shadow-sm" />
+          <BrandMark className="h-16 w-20 shadow-sm" />
           <motion.span
             aria-hidden="true"
             className="absolute -right-2 -top-2 h-4 w-4 rounded-full bg-[#75B843]/85"
@@ -44,9 +45,9 @@ export default function AdminSplash({ onSkip }) {
             transition={reduce ? undefined : { duration: 1.5, repeat: Infinity, ease: 'easeInOut' }}
           />
         </div>
-        <p className="mt-3 font-display text-lg font-bold tracking-tight text-[#104D2C]">
-          Farmers<span className="text-[#F59A23]">2</span>Customers Admin
-        </p>
+        <div className="mt-3">
+          <BrandWordmark subtitle="Operations Portal" />
+        </div>
         <div className="mt-3 flex items-center gap-1.5">
           {[0, 0.15, 0.3].map((delay, idx) => (
             <motion.span
@@ -89,7 +90,7 @@ export function AdminSplashOverlay() {
 
   useEffect(() => {
     if (done) return;
-    const ms = reduce ? 350 : (forceSplash ? 3200 : 1800);
+    const ms = reduce ? 350 : (forceSplash ? 4200 : 3200);
     const timer = setTimeout(() => {
       setDone(true);
       if (forceSplash) {
@@ -100,7 +101,7 @@ export function AdminSplashOverlay() {
       try { sessionStorage.setItem(SEEN_KEY, '1'); } catch {}
     }, ms);
     return () => clearTimeout(timer);
-  }, [done, forceSplash, reduce, searchParams, setSearchParams]);
+  }, [done, forceSplash, reduce]);
 
   const dismiss = () => {
     setDone(true);
