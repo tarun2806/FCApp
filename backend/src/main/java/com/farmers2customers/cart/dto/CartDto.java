@@ -22,7 +22,9 @@ public record CartDto(
             BigDecimal unitPrice,
             BigDecimal lineTotal,
             String availabilityStatus,
-            BigDecimal availableQty) {}
+            BigDecimal availableQty,
+            String productSlug,
+            String imageUrl) {}
 
     public record Totals(
             BigDecimal itemsSubtotal,

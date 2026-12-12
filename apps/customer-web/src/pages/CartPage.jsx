@@ -11,7 +11,7 @@ import { useCart } from '../lib/cart.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { EmptyState, Stepper, inputCls } from '../components/ui.jsx';
 import CategoryFallbackIllustration from '../components/BotanicalArt.jsx';
-import { money, qty, variantLabel } from '../lib/format.js';
+import { assetUrl, money, qty, variantLabel } from '../lib/format.js';
 import { FadeIn } from '../components/animate.jsx';
 
 export default function CartPage() {
@@ -158,8 +158,12 @@ export default function CartPage() {
                   transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
                   className="flex flex-wrap items-center gap-3 border-b border-line p-3.5 last:border-0 sm:flex-nowrap"
                 >
-                  <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-gradient-to-br from-brand-soft/70 to-[#f3efe6]">
-                    <CategoryFallbackIllustration product={{ name: item.productName }} className="h-full w-full" />
+                  <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-stone-100 bg-[#f8faf7] p-1">
+                    {item.imageUrl ? (
+                      <img src={assetUrl(item.imageUrl)} alt={item.productName} className="h-full w-full rounded-md object-contain" loading="lazy" />
+                    ) : (
+                      <CategoryFallbackIllustration product={{ name: item.productName, slug: item.productSlug }} className="h-full w-full" />
+                    )}
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold">

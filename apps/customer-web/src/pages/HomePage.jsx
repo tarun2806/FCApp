@@ -5,30 +5,30 @@ import { ArrowRight, Clock, Leaf, Store } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { resolveBrowseOutlet, locationSyncPatch, firstActiveStore, rememberBrowseOutlet } from '../lib/browseOutlet.js';
 import { useAuth } from '../lib/auth.jsx';
-import { useCart } from '../lib/cart.jsx';
-import { useToast } from '../lib/toast.jsx';
+import { useAddToCart } from '../lib/products.js';
 import { ProductGrid, ProductGridSkeleton, EmptyState, ErrorCard, OutletStatusNotice } from '../components/ui.jsx';
 import { Stagger, StaggerItem } from '../components/animate.jsx';
-import CategoryFallbackIllustration from '../components/BotanicalArt.jsx';
 import BannerCarousel from '../components/BannerCarousel.jsx';
+import CategoryStrip from '../components/CategoryStrip.jsx';
+import { CATEGORY_FALLBACK, getCategoryLogo } from '../components/categories/categoryLogos.js';
+import FloatingCartBar from '../components/products/FloatingCartBar.jsx';
 import ProductRail from '../components/ProductRail.jsx';
 import { useBrand } from '../components/Layout.jsx';
-import { assetUrl } from '../lib/format.js';
 import { outletBlockedReason, useStoreStatus } from '../lib/storeStatus.js';
 
 export default function HomePage() {
-  const { isAuthed, location, setLocation } = useAuth();
-  const { addItem, refreshContext } = useCart();
-  const toast = useToast();
+  const { location, setLocation } = useAuth();
+  const { add, adding } = useAddToCart();
   const brand = useBrand();
   const [products, setProducts] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [rails, setRails] = useState([]);
+  const [activeTab, setActiveTab] = useState(0);
   const [storeId, setStoreId] = useState(null);
   const [storeName, setStoreName] = useState(null);
   const [deliveryOutlet, setDeliveryOutlet] = useState(false);
   const [state, setState] = useState('loading'); // loading | ready | error | empty
   const [error, setError] = useState(null);
-  const [adding, setAdding] = useState(null);
   const outlet = useStoreStatus(storeId);
   const outletBlocked = outletBlockedReason(outlet);
 
@@ -37,7 +37,6 @@ export default function HomePage() {
     ? `${location.addressId ?? ''}|${location.pincode ?? ''}|${location.latitude ?? ''}|${location.longitude ?? ''}|${location.storeId ?? ''}`
     : 'none';
 
-  // Resolve browsing outlet: saved location's store, else recommended discovery, else first active store.
   useEffect(() => {
     let cancelled = false;
     const reqId = ++reqIdRef.current;
@@ -50,8 +49,6 @@ export default function HomePage() {
         let sname = null;
         let isDelivery = false;
         if (location) {
-          // Re-resolve against live discovery on every visit or location change —
-          // a saved storeId is only a hint and may be stale (coverage/status changes).
           const { pick, res } = await resolveBrowseOutlet(location);
           if (stale()) return;
           const patch = locationSyncPatch(location, res, pick);
@@ -61,19 +58,13 @@ export default function HomePage() {
             sname = pick.name || location.outletName;
             isDelivery = true;
           } else if (res != null) {
-            // Discovery ran and nothing serves this location — honest empty
-            // state instead of silently browsing an unrelated outlet.
             setStoreId(null); setStoreName(null); setDeliveryOutlet(false);
             setProducts([]); setRails([]);
             setState('empty');
             return;
           }
-          // res == null && !pick: saved location has no usable discovery
-          // source — fall through to the browse-only outlet below.
         }
         if (!sid) {
-          // No location at all: browse the first ACTIVE outlet's catalogue.
-          // Display-only — does NOT set the delivery location.
           const pick = await firstActiveStore();
           if (stale()) return;
           sid = pick?.storeId || null;
@@ -93,20 +84,23 @@ export default function HomePage() {
           api(`/stores/${sid}/products`, { auth: false, params: { size: 20, sort: 'name' } }),
         ]);
         if (stale()) return;
-        // GET /categories returns a bare array (category tree), not a page.
         const catList = Array.isArray(cats) ? cats : (cats.content || []);
+        setCategories(catList);
         const list = prods.content || [];
         setProducts(list);
         setState(list.length ? 'ready' : 'empty');
-        // Category rails: top categories with their own product fetch.
-        const railCats = catList.slice(0, 3);
-        const railData = await Promise.all(railCats.map(async (c) => {
+
+        const railData = await Promise.all(catList.slice(0, 7).map(async (c) => {
           try {
             const r = await api(`/stores/${sid}/products`, { auth: false, params: { categoryId: c.id, size: 10, sort: 'name' } });
             return { ...c, items: r.content || [] };
           } catch { return { ...c, items: [] }; }
         }));
-        if (!stale()) setRails(railData.filter((r) => r.items.length > 0));
+        if (!stale()) {
+          const nonEmpty = railData.filter((r) => r.items.length > 0);
+          setRails(nonEmpty);
+          setActiveTab(0);
+        }
       } catch (e) {
         if (!stale()) { setError(e); setState('error'); }
       }
@@ -115,20 +109,14 @@ export default function HomePage() {
   }, [locationKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleAdd = async (variant) => {
-    if (outletBlocked) { toast.error(outletBlocked); return; }
-    if (!isAuthed) { toast.info('Please sign in to add items', { label: 'Sign in', onClick: () => {} }); return; }
-    setAdding(variant.variantId);
-    try {
-      await addItem(variant.variantId, 1, { productId: variant.productId, name: variant.productName || variant.name, unitPrice: variant.unitPrice });
-      await refreshContext();
-      toast.toast('Added to cart');
-    } catch (e) {
-      toast.error(e.message || 'Could not add item');
-    } finally { setAdding(null); }
+    if (outletBlocked) return;
+    await add(variant, 1, variant.productId);
   };
 
+  const activeRail = rails[Math.min(activeTab, Math.max(0, rails.length - 1))] || null;
+
   return (
-    <div className="flex flex-col gap-6 sm:gap-8">
+    <div className="flex flex-col gap-6 pb-16 sm:gap-8 md:pb-4">
       <BannerCarousel />
 
       <HomeHero
@@ -138,9 +126,66 @@ export default function HomePage() {
         locationLabel={location?.label}
       />
 
-      {/* Outlet operating status — browsing stays available, ordering does not */}
       <OutletStatusNotice store={outlet} storeName={storeName}
         showChangeLocation={!!location?.storeId && location.storeId === storeId} />
+
+      <CategoryStrip categories={categories} />
+
+      {/* Interactive quick-commerce category tab strip + rail */}
+      {rails.length > 0 && (
+        <section className="rounded-2xl border border-stone-200/80 bg-white p-4 shadow-xs sm:p-5">
+          <div className="mb-3 flex items-baseline justify-between gap-2">
+            <div>
+              <h2 className="font-display text-lg font-extrabold tracking-tight text-brand-dark sm:text-xl">
+                FRESH PICKS
+              </h2>
+              <p className="text-xs text-muted">Handpicked daily essentials from your outlet</p>
+            </div>
+            {activeRail && (
+              <Link to={`/c/${activeRail.slug}`} className="inline-flex items-center gap-1 text-xs font-bold text-brand hover:underline sm:text-sm">
+                See all <ArrowRight size={14} />
+              </Link>
+            )}
+          </div>
+
+          <div className="-mx-1 mb-4 flex gap-2 overflow-x-auto border-b border-stone-100 px-1 pb-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Fresh picks categories">
+            {rails.map((r, idx) => {
+              const selected = idx === activeTab;
+              const logo = getCategoryLogo(r);
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => setActiveTab(idx)}
+                  className={`flex shrink-0 items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                    selected
+                      ? 'border-brand bg-brand-soft/70 text-brand-dark shadow-xs'
+                      : 'border-stone-200 bg-stone-50/60 text-ink-soft hover:border-brand/40'
+                  }`}
+                >
+                  {logo ? (
+                    <img src={logo} alt="" className="h-6 w-6 rounded-full object-cover" />
+                  ) : (
+                    <span aria-hidden="true">{CATEGORY_FALLBACK[r.slug] || '🧺'}</span>
+                  )}
+                  <span>{r.name}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {activeRail && (
+            <ProductRail
+              products={activeRail.items}
+              onAdd={handleAdd}
+              addingId={adding}
+              storeId={storeId}
+            />
+          )}
+        </section>
+      )}
 
       {/* Products */}
       <section>
@@ -158,8 +203,8 @@ export default function HomePage() {
         {state === 'ready' && <ProductGrid products={products.map((p) => ({ ...p, storeId }))} onAdd={handleAdd} addingId={adding} />}
       </section>
 
-      {/* Category product rails */}
-      {rails.map((r) => (
+      {/* Remaining Category product rails */}
+      {rails.slice(0, 4).map((r) => (
         <ProductRail key={r.id} title={r.name} seeAllTo={`/c/${r.slug}`} products={r.items} onAdd={handleAdd} addingId={adding} storeId={storeId} />
       ))}
 
@@ -178,6 +223,8 @@ export default function HomePage() {
           </StaggerItem>
         ))}
       </Stagger>
+
+      <FloatingCartBar />
     </div>
   );
 }

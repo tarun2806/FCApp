@@ -4,12 +4,14 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.farmers2customers.common.error.ApiException;
 import com.farmers2customers.common.error.ErrorCode;
+import com.farmers2customers.geo.service.RoadIsochroneService;
 import com.farmers2customers.serviceability.dto.StoreDiscoveryRequest;
 import com.farmers2customers.serviceability.dto.StoreDiscoveryResponse;
 import com.farmers2customers.serviceability.dto.StoreDiscoveryResponse.Location;
@@ -46,19 +48,22 @@ public class StoreDiscoveryService {
     private final StoreSettingRepository settingRepository;
     private final StoreManagementService storeManagementService;
     private final AddressService addressService;
+    private final RoadIsochroneService roadIsochroneService;
 
     public StoreDiscoveryService(StoreRepository storeRepository,
                                  StoreServiceAreaRepository serviceAreaRepository,
                                  DeliveryZoneRepository deliveryZoneRepository,
                                  StoreSettingRepository settingRepository,
                                  StoreManagementService storeManagementService,
-                                 AddressService addressService) {
+                                 AddressService addressService,
+                                 RoadIsochroneService roadIsochroneService) {
         this.storeRepository = storeRepository;
         this.serviceAreaRepository = serviceAreaRepository;
         this.deliveryZoneRepository = deliveryZoneRepository;
         this.settingRepository = settingRepository;
         this.storeManagementService = storeManagementService;
         this.addressService = addressService;
+        this.roadIsochroneService = roadIsochroneService;
     }
 
     public StoreDiscoveryResponse discover(StoreDiscoveryRequest req, Long userId) {
@@ -231,8 +236,28 @@ public class StoreDiscoveryService {
             throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR, "Coordinate out of range");
         }
         ResolvedLocation loc = new ResolvedLocation(lat, lng, null);
+        List<Store> allStores = storeRepository.findAllByOrderByNameAsc();
+        List<Store> geoStores = allStores.stream()
+                .filter(s -> s.getLatitude() != null && s.getLongitude() != null)
+                .toList();
+        Map<Long, BigDecimal> roadDistByStore = new java.util.HashMap<>();
+        if (!geoStores.isEmpty() && roadIsochroneService != null) {
+            List<RoadIsochroneService.Point> origins = geoStores.stream()
+                    .map(s -> new RoadIsochroneService.Point(
+                            s.getLatitude().doubleValue(), s.getLongitude().doubleValue()))
+                    .toList();
+            List<BigDecimal> roadDistances = roadIsochroneService.drivingDistancesKm(
+                    lat.doubleValue(), lng.doubleValue(), origins);
+            if (roadDistances != null) {
+                for (int i = 0; i < geoStores.size() && i < roadDistances.size(); i++) {
+                    if (roadDistances.get(i) != null) {
+                        roadDistByStore.put(geoStores.get(i).getId(), roadDistances.get(i));
+                    }
+                }
+            }
+        }
         List<ZonePreviewResponse.OutletCoverage> rows = new ArrayList<>();
-        for (Store s : storeRepository.findAllByOrderByNameAsc()) {
+        for (Store s : allStores) {
             Coverage cov = coverage(s, loc);
             List<DeliveryZone> activeZones = deliveryZoneRepository.findByStoreIdAndActiveTrue(s.getId());
             List<DeliveryZone> matches = com.farmers2customers.store.service.DeliveryZoneService
@@ -248,9 +273,10 @@ public class StoreDiscoveryService {
             boolean closed = Boolean.FALSE.equals(openNow);
             String unavailableReason = blocked != null ? blocked
                     : closed ? "Outlet is currently closed" : null;
+            BigDecimal distKm = cov == null ? null : roadDistByStore.getOrDefault(s.getId(), cov.distance());
             rows.add(new ZonePreviewResponse.OutletCoverage(s.getId(), s.getName(),
                     s.getStatus().name(), s.isAcceptsOrders(),
-                    cov == null ? null : cov.distance(), cov != null, openNow,
+                    distKm, cov != null, openNow,
                     unavailableReason, false, zoneMatches));
         }
 

@@ -12,9 +12,11 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.farmers2customers.cart.dto.WishlistItemDto;
 import com.farmers2customers.cart.entity.WishlistItem;
 import com.farmers2customers.cart.service.WishlistService;
 import com.farmers2customers.common.security.AppUserPrincipal;
@@ -35,8 +37,9 @@ public class WishlistController {
     }
 
     @GetMapping
-    public List<WishlistItem> list(@AuthenticationPrincipal AppUserPrincipal principal) {
-        return wishlistService.items(principal.userId());
+    public List<WishlistItemDto> list(@AuthenticationPrincipal AppUserPrincipal principal,
+                                      @RequestParam(required = false) Long storeId) {
+        return wishlistService.enrichedItems(principal.userId(), storeId);
     }
 
     @PostMapping

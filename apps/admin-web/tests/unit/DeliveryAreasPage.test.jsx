@@ -260,3 +260,57 @@ test('toggles zone active status via status endpoint', async () => {
   await waitFor(() => expect(api).toHaveBeenCalledWith('/admin/stores/2/delivery-zones/9/status',
     expect.objectContaining({ method: 'PUT', body: { active: false } })));
 });
+
+test('generates a 3 km road-distance zone around the confirmed outlet location and saves it', async () => {
+  const pts = [
+    { lat: 12.92, lng: 77.62 },
+    { lat: 12.91, lng: 77.63 },
+    { lat: 12.90, lng: 77.61 },
+  ];
+  api.mockImplementation((path, opts) => {
+    if (opts?.method === 'POST' && path === '/admin/delivery-zones/road-radius') {
+      return Promise.resolve({ radiusKm: 3, mode: 'ROAD_NETWORK', points: pts });
+    }
+    if (opts?.method === 'POST' && path.endsWith('/delivery-zones')) {
+      return Promise.resolve({ ...ZONE, id: 12, name: '3 km road zone' });
+    }
+    return Promise.resolve([]);
+  });
+  renderPage();
+  fireEvent.click(await screen.findByText('+ Draw new zone'));
+  fireEvent.click(screen.getByText('Within 3 km'));
+
+  expect(await screen.findByDisplayValue('3 km road zone')).toBeTruthy();
+  fireEvent.click(screen.getByText('Create zone'));
+
+  await waitFor(() => {
+    expect(api).toHaveBeenCalledWith('/admin/delivery-zones/road-radius', expect.objectContaining({
+      method: 'POST',
+      body: { latitude: 12.91, longitude: 77.62, radiusKm: 3 },
+    }));
+    const call = api.mock.calls.find((c) => c[0] === '/admin/stores/2/delivery-zones' && c[1]?.method === 'POST');
+    expect(call).toBeTruthy();
+    const poly = JSON.parse(call[1].body.boundary);
+    expect(poly.type).toBe('Polygon');
+    expect(poly.coordinates[0].length).toBe(4);
+  });
+});
+
+test('edits an existing zone and updates via PUT', async () => {
+  api.mockImplementation((path, opts) => {
+    if (opts?.method === 'PUT' && path.endsWith('/delivery-zones/9')) {
+      return Promise.resolve({ ...ZONE, name: 'Deva Updated' });
+    }
+    return Promise.resolve([ZONE]);
+  });
+  renderPage();
+  await screen.findByText('Deva Core');
+
+  fireEvent.click(screen.getByText('Edit'));
+  fireEvent.change(screen.getByPlaceholderText(/HSR Layout core/), { target: { value: 'Deva Updated' } });
+  fireEvent.click(screen.getByText('Within 5 km'));
+  fireEvent.click(screen.getByText('Save changes'));
+
+  await waitFor(() => expect(api).toHaveBeenCalledWith('/admin/stores/2/delivery-zones/9',
+    expect.objectContaining({ method: 'PUT' })));
+});

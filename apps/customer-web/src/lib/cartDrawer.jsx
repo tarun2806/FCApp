@@ -16,3 +16,7 @@ export function useCartDrawer() {
   if (!ctx) throw new Error('useCartDrawer outside CartDrawerProvider');
   return ctx;
 }
+
+export function useOptionalCartDrawer() {
+  return useContext(CartDrawerContext);
+}

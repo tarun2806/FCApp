@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.farmers2customers.common.audit.AuditLogRepository;
 import com.farmers2customers.common.audit.AuditService;
 import com.farmers2customers.common.security.AppUserPrincipal;
+import com.farmers2customers.geo.service.RoadIsochroneService;
 import com.farmers2customers.store.dto.DeliveryZoneInput;
 import com.farmers2customers.store.dto.DeliveryZoneResponse;
 import com.farmers2customers.store.dto.HoursConfigDto;
@@ -64,12 +65,14 @@ public class StoreAdminController {
     private final OutletScopeService outletScopeService;
     private final AuditService auditService;
     private final AuditLogRepository auditLogRepository;
+    private final RoadIsochroneService roadIsochroneService;
 
     public StoreAdminController(StoreManagementService storeService, ServiceAreaService serviceAreaService,
                                 DeliveryZoneService deliveryZoneService,
                                 StoreDiscoveryService storeDiscoveryService,
                                 OutletScopeService outletScopeService, AuditService auditService,
-                                AuditLogRepository auditLogRepository) {
+                                AuditLogRepository auditLogRepository,
+                                RoadIsochroneService roadIsochroneService) {
         this.storeService = storeService;
         this.serviceAreaService = serviceAreaService;
         this.deliveryZoneService = deliveryZoneService;
@@ -77,6 +80,7 @@ public class StoreAdminController {
         this.outletScopeService = outletScopeService;
         this.auditService = auditService;
         this.auditLogRepository = auditLogRepository;
+        this.roadIsochroneService = roadIsochroneService;
     }
 
     private void audit(AppUserPrincipal p, String action, String entityType, String entityId, Long storeId) {
@@ -294,6 +298,20 @@ public class StoreAdminController {
     public ZonePreviewResponse previewDeliveryZones(@Valid @RequestBody ZoneCheckRequest input) {
         return storeDiscoveryService.preview(input == null ? null : input.latitude(),
                 input == null ? null : input.longitude());
+    }
+
+    public record RoadRadiusRequest(double latitude, double longitude, double radiusKm) {}
+
+    /** Computes a road-network reachable polygon for the given driving distance (km). */
+    @PostMapping("/delivery-zones/road-radius")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
+    public RoadIsochroneService.RoadRadiusResult roadRadius(@RequestBody RoadRadiusRequest req) {
+        if (req == null || req.radiusKm() < 0.2 || req.radiusKm() > 50) {
+            throw com.farmers2customers.common.error.ApiException.badRequest(
+                    com.farmers2customers.common.error.ErrorCode.VALIDATION_ERROR,
+                    "radiusKm must be between 0.2 and 50");
+        }
+        return roadIsochroneService.compute(req.latitude(), req.longitude(), req.radiusKm());
     }
 
     @PostMapping("/stores/{storeId}/delivery-zones")

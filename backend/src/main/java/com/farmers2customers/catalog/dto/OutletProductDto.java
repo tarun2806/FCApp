@@ -11,7 +11,11 @@ public record OutletProductDto(
         String nameKn,
         Long categoryId,
         String imageUrl,
-        List<VariantAvailability> variants) {
+        List<VariantAvailability> variants,
+        String badgeText,
+        String brand,
+        String productType,
+        boolean featured) {
 
     public record VariantAvailability(
             Long variantId,

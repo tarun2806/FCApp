@@ -1,6 +1,7 @@
 package com.farmers2customers.catalog.dto;
 
 import java.math.BigDecimal;
+import java.util.Map;
 
 /** Product detail resolved for an outlet context (contract §products/{slug}). */
 public record ProductDetailDto(
@@ -11,7 +12,22 @@ public record ProductDetailDto(
         String description,
         CategoryDto category,
         java.util.List<java.util.Map<String, Object>> images,
-        java.util.List<VariantDetail> variants) {
+        java.util.List<VariantDetail> variants,
+        String brand,
+        String productType,
+        String originCountry,
+        String dietaryPreference,
+        String shelfLife,
+        String storageType,
+        String storageInstructions,
+        String usageInstructions,
+        String ingredients,
+        String nutritionalInfo,
+        String healthBenefits,
+        Map<String, String> highlights,
+        String badgeText,
+        boolean featured,
+        String sellerName) {
 
     public record VariantDetail(
             Long variantId,

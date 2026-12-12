@@ -62,6 +62,45 @@ public class Product {
     @Column(name = "search_keywords", length = 500)
     private String searchKeywords;
 
+    @Column(length = 120)
+    private String brand;
+
+    @Column(name = "product_type", length = 120)
+    private String productType;
+
+    @Column(name = "origin_country", length = 100)
+    private String originCountry;
+
+    @Column(name = "dietary_preference", length = 80)
+    private String dietaryPreference;
+
+    @Column(name = "shelf_life", length = 120)
+    private String shelfLife;
+
+    @Column(name = "storage_type", length = 120)
+    private String storageType;
+
+    @Column(name = "storage_instructions", columnDefinition = "TEXT")
+    private String storageInstructions;
+
+    @Column(name = "usage_instructions", columnDefinition = "TEXT")
+    private String usageInstructions;
+
+    @Column(columnDefinition = "TEXT")
+    private String ingredients;
+
+    @Column(name = "nutritional_info", columnDefinition = "TEXT")
+    private String nutritionalInfo;
+
+    @Column(name = "health_benefits", columnDefinition = "TEXT")
+    private String healthBenefits;
+
+    @Column(name = "highlights_json", columnDefinition = "JSON")
+    private String highlightsJson;
+
+    @Column(name = "badge_text", length = 60)
+    private String badgeText;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -111,6 +150,32 @@ public class Product {
     public void setTrackByVariant(boolean v) { trackByVariant = v; }
     public String getSearchKeywords() { return searchKeywords; }
     public void setSearchKeywords(String v) { searchKeywords = v; }
+    public String getBrand() { return brand; }
+    public void setBrand(String v) { brand = v; }
+    public String getProductType() { return productType; }
+    public void setProductType(String v) { productType = v; }
+    public String getOriginCountry() { return originCountry; }
+    public void setOriginCountry(String v) { originCountry = v; }
+    public String getDietaryPreference() { return dietaryPreference; }
+    public void setDietaryPreference(String v) { dietaryPreference = v; }
+    public String getShelfLife() { return shelfLife; }
+    public void setShelfLife(String v) { shelfLife = v; }
+    public String getStorageType() { return storageType; }
+    public void setStorageType(String v) { storageType = v; }
+    public String getStorageInstructions() { return storageInstructions; }
+    public void setStorageInstructions(String v) { storageInstructions = v; }
+    public String getUsageInstructions() { return usageInstructions; }
+    public void setUsageInstructions(String v) { usageInstructions = v; }
+    public String getIngredients() { return ingredients; }
+    public void setIngredients(String v) { ingredients = v; }
+    public String getNutritionalInfo() { return nutritionalInfo; }
+    public void setNutritionalInfo(String v) { nutritionalInfo = v; }
+    public String getHealthBenefits() { return healthBenefits; }
+    public void setHealthBenefits(String v) { healthBenefits = v; }
+    public String getHighlightsJson() { return highlightsJson; }
+    public void setHighlightsJson(String v) { highlightsJson = v; }
+    public String getBadgeText() { return badgeText; }
+    public void setBadgeText(String v) { badgeText = v; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }

@@ -10,7 +10,7 @@ import { EmptyState, ErrorState, H2, ProductCard, ProductImage, Skeleton } from 
 
 const CATEGORY_EMOJI = {
   fruits: '🍎', vegetables: '🥦', flowers: '🌸', sprouts: '🌱',
-  'masala-items': '🧂', masala: '🧂',
+  'masala-items': '🧂', masala: '🧂', 'leafy-vegetables': '🥬', 'dairy-products': '🥛',
 };
 
 export default function HomeScreen() {

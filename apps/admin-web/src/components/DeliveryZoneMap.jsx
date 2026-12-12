@@ -31,23 +31,30 @@ function zoneStyle(i, active) {
  *   the page calls finish via the exposed onFinishDraw button inside the map.
  * - `draft` vertices render as a preview polygon while editing.
  */
-export default function DeliveryZoneMap({ center, zones = [], draft = [], drawing = false,
-                                         onVertex, onFinishDraw, storeMarker = null,
+export default function DeliveryZoneMap({ center, zones = [], otherZones = [], draft = [], drawing = false,
+                                         editingZoneId = null, onVertex, onMoveVertex = null,
+                                         onRemoveVertex = null, onFinishDraw, storeMarker = null,
+                                         storeMarkers = [],
+                                         radiusGuideKm = null,
                                          testMode = false, onTestPoint = null, testPoint = null,
                                          zoom = 13 }) {
   const elRef = useRef(null);
   const mapRef = useRef(null);
   const baseLayersRef = useRef([]);
   const [mapLayer, setMapLayer] = useState('street');
-  const layersRef = useRef({ zones: L.layerGroup(), draft: L.layerGroup(), store: L.layerGroup(), test: L.layerGroup() });
+  const layersRef = useRef({ zones: L.layerGroup(), guide: L.layerGroup(), draft: L.layerGroup(), store: L.layerGroup(), test: L.layerGroup() });
   const drawingRef = useRef(drawing);
   const testModeRef = useRef(testMode);
   const onVertexRef = useRef(onVertex);
+  const onMoveVertexRef = useRef(onMoveVertex);
+  const onRemoveVertexRef = useRef(onRemoveVertex);
   const onFinishRef = useRef(onFinishDraw);
   const onTestPointRef = useRef(onTestPoint);
   drawingRef.current = drawing;
   testModeRef.current = testMode;
   onVertexRef.current = onVertex;
+  onMoveVertexRef.current = onMoveVertex;
+  onRemoveVertexRef.current = onRemoveVertex;
   onFinishRef.current = onFinishDraw;
   onTestPointRef.current = onTestPoint;
 
@@ -87,47 +94,101 @@ export default function DeliveryZoneMap({ center, zones = [], draft = [], drawin
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [center?.[0], center?.[1], zoom]);
 
-  // store marker
+  // store marker(s)
   useEffect(() => {
     const g = layersRef.current.store;
     g.clearLayers();
-    if (storeMarker) {
-      L.marker(storeMarker, {
+    const markers = storeMarkers.length > 0
+      ? storeMarkers
+      : (storeMarker ? [{ id: 'current', name: 'Outlet location', lat: storeMarker[0], lng: storeMarker[1] }] : []);
+    markers.forEach((m) => {
+      L.marker([m.lat, m.lng], {
         icon: L.divIcon({
           className: 'f2c-store',
           html: '<span style="display:block;width:14px;height:14px;border-radius:50%;background:#b45309;border:3px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,.4)"></span>',
           iconSize: [14, 14], iconAnchor: [7, 7],
         }),
-      }).addTo(g).bindTooltip('Outlet location');
+      }).addTo(g).bindTooltip(m.name || 'Outlet location');
+    });
+  }, [storeMarker?.[0], storeMarker?.[1], storeMarkers]);
+
+  // radius guide ring
+  useEffect(() => {
+    const g = layersRef.current.guide;
+    g.clearLayers();
+    const km = Number(radiusGuideKm);
+    if (storeMarker && Number.isFinite(km) && km > 0) {
+      L.circle(storeMarker, {
+        radius: km * 1000,
+        color: '#2563eb',
+        weight: 1.5,
+        dashArray: '6 4',
+        fillColor: '#2563eb',
+        fillOpacity: 0.04,
+        interactive: false,
+      }).addTo(g);
     }
-  }, [storeMarker?.[0], storeMarker?.[1]]);
+  }, [storeMarker?.[0], storeMarker?.[1], radiusGuideKm]);
 
   // zone polygons
   useEffect(() => {
     const g = layersRef.current.zones;
     g.clearLayers();
-    zones.forEach((z, i) => {
+    otherZones.forEach((z) => {
       try {
         const geo = typeof z.boundary === 'string' ? JSON.parse(z.boundary) : z.boundary;
         const ring = geo?.coordinates?.[0];
         if (!Array.isArray(ring)) return;
         const latlngs = ring.map(([lng, lat]) => [lat, lng]);
-        const poly = L.polygon(latlngs, zoneStyle(i, z.active !== false)).addTo(g);
-        poly.bindTooltip(`${z.name}${z.active === false ? ' (disabled)' : ''}`);
+        const poly = L.polygon(latlngs, {
+          color: '#64748b', weight: 1.5, fillColor: '#64748b', fillOpacity: 0.08, dashArray: '4 4',
+        }).addTo(g);
+        poly.bindTooltip(`${z.storeName ? `${z.storeName} — ` : ''}${z.name} (other outlet)`);
       } catch { /* skip malformed */ }
     });
-    if (zones.length > 0 && mapRef.current) {
+    zones.forEach((z, i) => {
+      if (editingZoneId != null && z.id === editingZoneId) return;
+      try {
+        const geo = typeof z.boundary === 'string' ? JSON.parse(z.boundary) : z.boundary;
+        const ring = geo?.coordinates?.[0];
+        if (!Array.isArray(ring)) return;
+        const latlngs = ring.map(([lng, lat]) => [lat, lng]);
+        const colorIdx = z.colorIndex != null ? z.colorIndex : i;
+        const poly = L.polygon(latlngs, zoneStyle(colorIdx, z.active !== false)).addTo(g);
+        const label = z.storeName ? `${z.storeName} — ${z.name}` : z.name;
+        poly.bindTooltip(`${label}${z.active === false ? ' (disabled)' : ''}`);
+      } catch { /* skip malformed */ }
+    });
+    if ((zones.length > 0 || otherZones.length > 0) && mapRef.current && editingZoneId == null) {
       const all = g.getLayers().flatMap((p) => p.getLatLngs()[0] || []);
       if (all.length) mapRef.current.fitBounds(L.latLngBounds(all).pad(0.15));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [zones]);
+  }, [zones, otherZones, editingZoneId]);
 
-  // draft vertices
+  // draft vertices (draggable corners + right-click to remove)
   useEffect(() => {
     const g = layersRef.current.draft;
     g.clearLayers();
-    draft.forEach((p) => L.marker([p.lat, p.lng], { icon: dotIcon, zIndexOffset: 1000 }).addTo(g));
+    draft.forEach((p, idx) => {
+      const marker = L.marker([p.lat, p.lng], {
+        icon: dotIcon,
+        draggable: Boolean(onMoveVertexRef.current),
+        zIndexOffset: 1000,
+      }).addTo(g);
+      if (onMoveVertexRef.current) {
+        marker.on('dragend', (ev) => {
+          const ll = ev.target.getLatLng();
+          onMoveVertexRef.current?.(idx, { lat: ll.lat, lng: ll.lng });
+        });
+      }
+      if (onRemoveVertexRef.current) {
+        marker.on('contextmenu', (ev) => {
+          L.DomEvent.stop(ev);
+          onRemoveVertexRef.current?.(idx);
+        });
+      }
+    });
     if (draft.length >= 2) {
       const line = L.polyline(draft.map((p) => [p.lat, p.lng]), { color: '#1b7a43', weight: 2, dashArray: '5 4' }).addTo(g);
       if (draft.length >= 3) {

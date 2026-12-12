@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'motion/react';
 
 import { api } from '../lib/api.js';
 import { ConnectivityBanner } from './ConnectivityBanner.jsx';
-import { MobileHeader, MobileBottomNav, MobileNavSpacer } from './MobileChrome.jsx';
+import { MobileHeader } from './MobileChrome.jsx';
 import ProfileMenu from './ProfileMenu.jsx';
 import CartDrawer from './CartDrawer.jsx';
 import { useAuth } from '../lib/auth.jsx';
@@ -36,10 +36,8 @@ export function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [categories, setCategories] = useState([]);
-  const [catOpen, setCatOpen] = useState(false);
-  const [catMenuOpen, setCatMenuOpen] = useState(false);
 
-  useEffect(() => { setMenuOpen(false); setCatOpen(false); setCatMenuOpen(false); }, [loc.pathname]);
+  useEffect(() => { setMenuOpen(false); }, [loc.pathname]);
 
   useEffect(() => {
     let cancelled = false;
@@ -48,13 +46,6 @@ export function Header() {
       .catch(() => {});
     return () => { cancelled = true; };
   }, []);
-
-  useEffect(() => {
-    if (!catOpen) return;
-    const onKey = (e) => { if (e.key === 'Escape') setCatOpen(false); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [catOpen]);
 
   const outletName = cart?.storeName || location?.outletName;
   // Zepto-style header selector: the delivery address leads; the outlet is
@@ -138,27 +129,6 @@ export function Header() {
           <div className="flex flex-col gap-1 text-sm font-medium">
             <Link to="/" className="rounded-md px-2 py-2 hover:bg-brand-soft">Home</Link>
             <Link to="/products" className="rounded-md px-2 py-2 hover:bg-brand-soft">All products</Link>
-            {categories.length > 0 && (
-              <div>
-                <button type="button" onClick={() => setCatMenuOpen(!catMenuOpen)}
-                  className="flex w-full items-center justify-between rounded-md px-2 py-2 hover:bg-brand-soft" aria-expanded={catMenuOpen}>
-                  Shop by category
-                  <span aria-hidden>{catMenuOpen ? '−' : '+'}</span>
-                </button>
-                {catMenuOpen && (
-                  <div className="ml-3 flex flex-col gap-0.5 border-l border-line pl-2">
-                    {categories.map((c) => (
-                      <div key={c.id}>
-                        <Link to={`/c/${c.slug}`} className="block rounded-md px-2 py-1.5 text-sm font-medium hover:bg-brand-soft">{c.name}</Link>
-                        {c.children?.map((s) => (
-                          <Link key={s.id} to={`/c/${s.slug}`} className="block rounded-md px-2 py-1.5 text-sm text-ink-soft hover:bg-brand-soft">{s.name}</Link>
-                        ))}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
             <button type="button" onClick={() => { setMenuOpen(false); openLocation(); }} className="rounded-md px-2 py-2 text-left hover:bg-brand-soft">
               {location?.label || outletName ? `Delivering to ${location?.label || outletName}` : 'Set delivery location'}
             </button>
@@ -175,48 +145,10 @@ export function Header() {
       {/* Desktop category navigation */}
       <div className="hidden border-t border-stone-100 bg-white/90 md:block">
         <div className="mx-auto flex max-w-[1280px] items-center gap-1.5 px-6 py-1.5">
-          {categories.length > 0 && (
-            <div className="relative" onMouseLeave={() => setCatOpen(false)}>
-              <button type="button" onClick={() => setCatOpen(!catOpen)} aria-expanded={catOpen} aria-haspopup="true"
-                className="flex items-center gap-1.5 rounded-full bg-brand-soft/70 px-3.5 py-1.5 text-xs font-semibold text-brand-dark transition hover:bg-brand-soft">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-                Shop by category
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden><path d="m6 9 6 6 6-6"/></svg>
-              </button>
-              <AnimatePresence>
-                {catOpen && (
-                  <motion.div
-                    initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}
-                    transition={{ duration: 0.18, ease: 'easeOut' }}
-                    className="absolute left-0 top-full z-50 mt-1.5 w-[560px] rounded-xl border border-stone-200 bg-white p-5 shadow-xl"
-                  >
-                  <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
-                    {categories.map((c) => (
-                      <div key={c.id}>
-                        <Link to={`/c/${c.slug}`} className="text-sm font-semibold text-brand hover:underline">{c.name}</Link>
-                        {c.children?.length > 0 && (
-                          <ul className="mt-1.5 flex flex-col gap-1">
-                            {c.children.map((s) => (
-                              <li key={s.id}>
-                                <Link to={`/c/${s.slug}`} className="text-xs text-ink-soft hover:text-brand">{s.name}</Link>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                  <Link to="/categories" className="mt-3 inline-block border-t border-line pt-3 text-xs font-semibold text-brand hover:underline">View all categories</Link>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          )}
-          <span className="mx-1 h-4 w-px bg-stone-200" aria-hidden />
           <NavLink to="/products" className={({ isActive }) => `rounded-full px-3 py-1.5 text-xs font-medium transition ${isActive ? 'bg-stone-900 text-white' : 'text-ink-soft hover:bg-stone-100 hover:text-ink'}`}>
             All products
           </NavLink>
-          {categories.slice(0, 5).map((c) => (
+          {categories.slice(0, 7).map((c) => (
             <NavLink key={c.id} to={`/c/${c.slug}`} className={({ isActive }) => `hidden rounded-full px-3 py-1.5 text-xs font-medium transition lg:inline-block ${isActive ? 'bg-brand-soft font-semibold text-brand-dark' : 'text-ink-soft hover:bg-stone-100 hover:text-ink'}`}>
               {c.name}
             </NavLink>
@@ -284,6 +216,9 @@ export function Footer() {
 
 export function Layout({ children }) {
   const loc = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [loc.pathname]);
   return (
     <div className="flex min-h-screen flex-col">
       <div className="hidden md:block"><Header /></div>
@@ -294,8 +229,6 @@ export function Layout({ children }) {
       </main>
       <Footer />
       <CartDrawer />
-      <MobileBottomNav />
-      <MobileNavSpacer />
     </div>
   );
 }

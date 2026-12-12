@@ -8,7 +8,7 @@ import { useCart } from '../lib/cart.jsx';
 import { useCartDrawer } from '../lib/cartDrawer.jsx';
 import { outletBlockedReason, useFreeDelivery, useStoreStatus } from '../lib/storeStatus.js';
 import { useToast } from '../lib/toast.jsx';
-import { money, qty, variantLabel } from '../lib/format.js';
+import { assetUrl, money, qty, variantLabel } from '../lib/format.js';
 import CategoryFallbackIllustration from './BotanicalArt.jsx';
 
 export { FREE_DELIVERY_THRESHOLD } from '../lib/storeStatus.js';
@@ -193,8 +193,12 @@ export default function CartDrawer() {
                           exit={{ opacity: 0, x: 24, transition: { duration: 0.16 } }}
                           className={`flex items-start gap-3 rounded-xl border bg-white p-3 shadow-xs ${isOos ? 'border-danger/35 bg-danger-soft/20' : 'border-black/[0.06]'}`}
                         >
-                          <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-gradient-to-br from-brand-soft/80 to-[#f3efe6]">
-                            <CategoryFallbackIllustration product={{ name: item.productName }} className="h-full w-full" />
+                          <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-stone-100 bg-[#f8faf7] p-1">
+                            {item.imageUrl ? (
+                              <img src={assetUrl(item.imageUrl)} alt={item.productName} className="h-full w-full rounded-md object-contain" loading="lazy" />
+                            ) : (
+                              <CategoryFallbackIllustration product={{ name: item.productName, slug: item.productSlug }} className="h-full w-full" />
+                            )}
                           </div>
 
                           <div className="min-w-0 flex-1">

@@ -144,7 +144,9 @@ public class CartService {
                     view == null ? null : view.unit(),
                     unitPrice, lineTotal,
                     view == null ? "NOT_OFFERED" : view.status(),
-                    view == null ? null : view.availableQty()));
+                    view == null ? null : view.availableQty(),
+                    p == null ? null : p.getSlug(),
+                    p == null ? null : outletCatalog.primaryImageUrl(p.getId())));
         }
         String storeName = cart.getStoreId() == null ? null
                 : storeRepository.findById(cart.getStoreId()).map(Store::getName).orElse(null);

@@ -14,6 +14,7 @@ import { outletBlockedReason } from '../lib/storeStatus.js';
 import { assetUrl, money, qty, variantLabel, ORDER_STATUS_LABELS } from '../lib/format.js';
 import CategoryFallbackIllustration, { categoryKeyFor } from './BotanicalArt.jsx';
 import { Stagger, StaggerItem } from './animate.jsx';
+import RedesignedProductCard from './products/ProductCard.jsx';
 
 const STATUS_STYLES = {
   IN_STOCK: 'bg-success-soft text-success',
@@ -115,147 +116,27 @@ function packLabel(v) {
 }
 
 export function ProductCard({ product, onAdd, adding }) {
-  const { cart, setQuantity } = useCart();
-  const toast = useToast();
-  const variants = product.variants?.length ? product.variants : [];
-  const [sel, setSel] = useState(0);
-  const first = variants[Math.min(sel, Math.max(0, variants.length - 1))] || variants[0] || {};
-  const status = first?.availabilityStatus || 'INACTIVE';
-  const price = first?.unitPrice;
-  const mrp = first?.mrp;
-  const discount = mrp && price && Number(mrp) > Number(price)
-    ? Math.round((1 - Number(price) / Number(mrp)) * 100) : null;
-  const out = !canAdd(status);
-  const unitLabel = variantLabel(first?.name, first?.unit);
-  const cartQty = cart?.items?.find((i) => String(i.variantId) === String(first?.variantId))?.quantity || 0;
-  const [imgFailed, setImgFailed] = useState(false);
-  const { wished, toggle: toggleWish, busy: wishBusy } = useWishlist(product.productId);
-  const showVariants = variants.length > 1;
-
-  const notifyMe = () => toast.info(`We'll let you know when ${product.name} is back in stock.`);
-
   return (
-    <div className={`group flex h-full flex-col overflow-hidden rounded-xl border border-stone-200/80 bg-white shadow-xs transition-all duration-200 hover:border-brand/30 hover:shadow-md ${out ? 'opacity-75' : ''}`}>
-      <Link to={`/p/${product.slug}?storeId=${product.storeId ?? ''}`} className="relative block aspect-[4/3] overflow-hidden bg-stone-50">
-        {product.imageUrl && !imgFailed ? (
-          <img src={assetUrl(product.imageUrl)} alt={product.name} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" loading="lazy" decoding="async"
-            onError={() => setImgFailed(true)} />
-        ) : (
-          <CategoryFallbackIllustration product={product} className="h-full w-full" />
-        )}
-        {discount && <span className="absolute left-2 top-2 rounded-full bg-accent px-2 py-0.5 font-tabular text-[11px] font-bold text-white shadow-xs">{discount}% off</span>}
-        {out && (
-          <span className="absolute bottom-2 left-2">
-            <AvailabilityBadge status={status} availableQty={first?.availableQty} />
-          </span>
-        )}
-        <motion.button
-          type="button"
-          onClick={toggleWish}
-          disabled={wishBusy}
-          whileTap={{ scale: 0.85 }}
-          whileHover={{ scale: 1.08 }}
-          className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full border border-black/[0.06] bg-white/90 shadow-xs backdrop-blur-sm transition-colors hover:bg-white"
-          aria-label={wished ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`}
-          aria-pressed={wished}
-        >
-          <Heart size={16} className={wished ? 'fill-danger text-danger' : 'text-ink-soft'} />
-        </motion.button>
-      </Link>
-      <div className="flex flex-1 flex-col gap-1 p-2.5 sm:p-3">
-        <Link to={`/p/${product.slug}?storeId=${product.storeId ?? ''}`} className="line-clamp-2 font-display text-sm font-semibold leading-snug text-ink hover:text-brand">
-          {product.name}
-        </Link>
-        {product.nameKn && <p className="line-clamp-1 text-xs text-muted" lang="kn">{product.nameKn}</p>}
-        <p className="text-xs text-muted">{unitLabel}</p>
-        {showVariants && (
-          <div className="mt-0.5 flex gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Pack sizes">
-            {variants.slice(0, 5).map((v, i) => {
-              const active = i === Math.min(sel, variants.length - 1);
-              const vStatus = v.availabilityStatus || 'INACTIVE';
-              return (
-                <button
-                  key={v.variantId ?? i}
-                  type="button"
-                  onClick={() => setSel(i)}
-                  disabled={!canAdd(vStatus)}
-                  className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
-                    active ? 'border-brand bg-brand text-white' : 'border-line bg-white text-ink-soft hover:border-brand/50'
-                  } ${!canAdd(vStatus) ? 'opacity-40' : ''}`}
-                  aria-pressed={active}
-                >
-                  {packLabel(v)}
-                </button>
-              );
-            })}
-          </div>
-        )}
-        <div className="mt-auto flex items-end justify-between gap-2 pt-1.5">
-          <div>
-            <span className="font-display font-tabular text-base font-bold tracking-tight">{money(price)}</span>
-            {mrp && Number(mrp) > Number(price) && (
-              <span className="ml-1 font-tabular text-xs text-muted line-through">{money(mrp)}</span>
-            )}
-          </div>
-          <motion.div layout transition={{ type: 'spring', stiffness: 500, damping: 32 }} className="flex items-center">
-            <AnimatePresence mode="popLayout" initial={false}>
-              {out ? (
-                <motion.button
-                  key="notify"
-                  type="button"
-                  layout
-                  initial={{ opacity: 0, scale: 0.85 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.85 }}
-                  onClick={notifyMe}
-                  className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-line bg-white px-2.5 text-[11px] font-semibold text-ink-soft hover:border-brand hover:text-brand"
-                  aria-label={`Notify me when ${product.name} is back in stock`}
-                >
-                  <Bell size={12} /> Notify Me
-                </motion.button>
-              ) : cartQty > 0 ? (
-                <motion.div
-                  key="stepper"
-                  layout
-                  initial={{ opacity: 0, scale: 0.85 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.85 }}
-                  className="flex items-center rounded-full border border-line bg-white shadow-xs"
-                  onClick={(e) => e.preventDefault()}
-                >
-                  <button
-                    onClick={() => setQuantity(first.variantId, cartQty - 1, { productId: product.productId, name: product.name })}
-                    className="flex h-8 w-8 items-center justify-center rounded-l-full text-ink-soft hover:text-brand"
-                    aria-label={`Decrease ${product.name} quantity`}><Minus size={14} /></button>
-                  <span className="w-7 text-center font-tabular text-xs font-bold">{qty(cartQty)}</span>
-                  <button
-                    onClick={() => setQuantity(first.variantId, cartQty + 1, { productId: product.productId, name: product.name })}
-                    className="flex h-8 w-8 items-center justify-center rounded-r-full text-ink-soft hover:text-brand"
-                    aria-label={`Increase ${product.name} quantity`}><Plus size={14} /></button>
-                </motion.div>
-              ) : (
-                <motion.button
-                  key="add"
-                  type="button"
-                  layout
-                  initial={{ opacity: 0, scale: 0.85 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.85 }}
-                  onClick={() => onAdd?.({ ...first, productId: product.productId, productName: product.name })}
-                  disabled={adding}
-                  whileTap={{ scale: 0.92 }}
-                  className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-brand px-3.5 text-xs font-semibold text-white shadow-xs hover:bg-brand-dark disabled:opacity-50"
-                  aria-label={`Add ${product.name} to cart`}
-                >
-                  <Plus size={14} /> {adding ? '…' : 'Add'}
-                </motion.button>
-              )}
-            </AnimatePresence>
-          </motion.div>
-        </div>
-      </div>
-    </div>
+    <RedesignedProductCard
+      product={product}
+      onAdd={onAdd}
+      adding={adding}
+      canAdd={canAdd}
+      AvailabilityBadge={AvailabilityBadge}
+      useWishlist={useWishlist}
+    />
   );
 }
 
-export function ProductGrid({ products, onAdd, addingId }) {
+export function ProductGrid({
+  products,
+  onAdd,
+  addingId,
+  columnsClass = 'grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5',
+}) {
   if (!products?.length) return null;
   return (
-    <Stagger className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+    <Stagger className={`grid ${columnsClass}`}>
       {products.map((p) => (
         <StaggerItem key={p.productId} className="h-full">
           <ProductCard product={{ ...p, storeId: p.storeId }} onAdd={onAdd} adding={addingId === p.variants?.[0]?.variantId} />
@@ -269,9 +150,12 @@ export function Skeleton({ className = '' }) {
   return <div className={`shimmer rounded-md ${className}`} />;
 }
 
-export function ProductGridSkeleton({ count = 10 }) {
+export function ProductGridSkeleton({
+  count = 10,
+  columnsClass = 'grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5',
+}) {
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+    <div className={`grid ${columnsClass}`}>
       {Array.from({ length: count }).map((_, i) => (
         <div key={i} className="overflow-hidden rounded-xl border border-black/[0.06] bg-white">
           <Skeleton className="aspect-square rounded-none" />

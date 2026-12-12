@@ -8,7 +8,7 @@ import { Card, EmptyState, ErrorState, Muted, Skeleton } from '../components/ui'
 
 const CATEGORY_EMOJI = {
   fruits: '🍎', vegetables: '🥦', flowers: '🌸', sprouts: '🌱',
-  'masala-items': '🧂', 'masala': '🧂',
+  'masala-items': '🧂', 'masala': '🧂', 'leafy-vegetables': '🥬', 'dairy-products': '🥛',
 };
 
 export default function CategoriesScreen() {

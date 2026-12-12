@@ -31,6 +31,9 @@ import com.farmers2customers.catalog.repository.StoreProductPriceRepository;
 import com.farmers2customers.catalog.repository.StoreProductRepository;
 import com.farmers2customers.common.error.ApiException;
 import com.farmers2customers.common.error.ErrorCode;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
+import com.farmers2customers.store.entity.Store;
 import com.farmers2customers.store.repository.StoreRepository;
 
 /**
@@ -52,11 +55,13 @@ public class OutletCatalogService {
     private final StoreProductRepository storeProductRepository;
     private final StoreProductPriceRepository priceRepository;
     private final StoreInventoryRepository inventoryRepository;
+    private final ObjectMapper objectMapper;
 
     public OutletCatalogService(StoreRepository storeRepository, ProductRepository productRepository,
                                 ProductVariantRepository variantRepository, ProductImageRepository imageRepository,
                                 CategoryRepository categoryRepository, StoreProductRepository storeProductRepository,
-                                StoreProductPriceRepository priceRepository, StoreInventoryRepository inventoryRepository) {
+                                StoreProductPriceRepository priceRepository, StoreInventoryRepository inventoryRepository,
+                                ObjectMapper objectMapper) {
         this.storeRepository = storeRepository;
         this.productRepository = productRepository;
         this.variantRepository = variantRepository;
@@ -65,6 +70,7 @@ public class OutletCatalogService {
         this.storeProductRepository = storeProductRepository;
         this.priceRepository = priceRepository;
         this.inventoryRepository = inventoryRepository;
+        this.objectMapper = objectMapper;
     }
 
     public record VariantView(Long variantId, String name, String unit, String status,
@@ -256,7 +262,8 @@ public class OutletCatalogService {
                 .map(v -> new OutletProductDto.VariantAvailability(v.variantId(), v.name(), v.unit(),
                         v.unitPrice(), v.mrp(), v.status(), v.availableQty()))
                 .toList();
-        return new OutletProductDto(p.getId(), p.getSlug(), p.getName(), p.getNameKn(), p.getCategoryId(), imageUrl, vs);
+        return new OutletProductDto(p.getId(), p.getSlug(), p.getName(), p.getNameKn(), p.getCategoryId(), imageUrl, vs,
+                p.getBadgeText(), p.getBrand(), p.getProductType(), p.isFeatured());
     }
 
     /**
@@ -377,10 +384,9 @@ public class OutletCatalogService {
 
     public ProductDetailDto productDetail(String slug, Long storeId) {
         Product p = requireProductBySlug(slug);
-        requireStore(storeId);
-        CategoryDto cat = categoryRepository.findById(p.getCategoryId())
-                .map(c -> CategoryDto.from(c, List.of()))
-                .orElse(null);
+        Store store = requireStore(storeId);
+        Category catEntity = categoryRepository.findById(p.getCategoryId()).orElse(null);
+        CategoryDto cat = catEntity == null ? null : CategoryDto.from(catEntity, List.of());
         List<Map<String, Object>> images = imageRepository
                 .findByProductIdOrderBySortOrderAscIdAsc(p.getId()).stream()
                 .map(i -> Map.<String, Object>of("id", i.getId(), "url", i.getImageUrl(),
@@ -392,8 +398,31 @@ public class OutletCatalogService {
                 .map(v -> new ProductDetailDto.VariantDetail(v.variantId(), v.name(), v.unit(),
                         v.unitPrice(), v.mrp(), v.status(), v.availableQty()))
                 .toList();
-        return new ProductDetailDto(p.getId(), p.getSlug(), p.getName(), p.getNameKn(), p.getDescription(), cat,
-                images, variants);
+        Map<String, String> highlights = ProductMetadataDefaults.highlights(
+                p, catEntity, parseHighlights(p.getHighlightsJson()));
+        String sellerName = store.getName() != null ? "Farmers2Customers — " + store.getName() : "Farmers2Customers";
+        return new ProductDetailDto(
+                p.getId(), p.getSlug(), p.getName(), p.getNameKn(),
+                ProductMetadataDefaults.description(p, catEntity), cat,
+                images, variants, p.getBrand(),
+                ProductMetadataDefaults.productType(p, catEntity),
+                ProductMetadataDefaults.originCountry(p),
+                ProductMetadataDefaults.dietaryPreference(p, catEntity),
+                ProductMetadataDefaults.shelfLife(p, catEntity),
+                ProductMetadataDefaults.storageType(p, catEntity),
+                ProductMetadataDefaults.storageInstructions(p, catEntity),
+                ProductMetadataDefaults.usageInstructions(p, catEntity),
+                p.getIngredients(), p.getNutritionalInfo(), p.getHealthBenefits(),
+                highlights, p.getBadgeText(), p.isFeatured(), sellerName);
+    }
+
+    private Map<String, String> parseHighlights(String json) {
+        if (json == null || json.isBlank()) return Map.of();
+        try {
+            return objectMapper.readValue(json, new TypeReference<Map<String, String>>() {});
+        } catch (Exception ignored) {
+            return Map.of();
+        }
     }
 
     public Product requireProduct(Long id) {

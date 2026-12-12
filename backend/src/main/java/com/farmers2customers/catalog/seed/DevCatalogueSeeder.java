@@ -167,7 +167,6 @@ public class DevCatalogueSeeder implements ApplicationRunner {
             }
         }
 
-        attachImage(productId, spec.path("image").asText(null), spec.path("name").asText());
         return isNew;
     }
 
@@ -185,7 +184,6 @@ public class DevCatalogueSeeder implements ApplicationRunner {
             ensureInventory(s.getId(), productId, null, qty == null ? BigDecimal.TEN : qty);
             ensurePrice(s.getId(), productId, null, dec(spec, "price"), decOrNull(spec, "mrp"));
         }
-        attachImage(productId, spec.path("image").asText(null), spec.path("name").asText());
     }
 
     private void ensureOffer(Long storeId, Long productId, Long variantId, boolean offered) {
