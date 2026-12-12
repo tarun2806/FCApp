@@ -297,7 +297,15 @@ test('generates a 3 km road-distance zone around the confirmed outlet location a
 });
 
 test('edits an existing zone and updates via PUT', async () => {
+  const pts = [
+    { lat: 12.92, lng: 77.62 },
+    { lat: 12.91, lng: 77.63 },
+    { lat: 12.90, lng: 77.61 },
+  ];
   api.mockImplementation((path, opts) => {
+    if (opts?.method === 'POST' && path === '/admin/delivery-zones/road-radius') {
+      return Promise.resolve({ radiusKm: 5, mode: 'ROAD_NETWORK', points: pts });
+    }
     if (opts?.method === 'PUT' && path.endsWith('/delivery-zones/9')) {
       return Promise.resolve({ ...ZONE, name: 'Deva Updated' });
     }
@@ -309,8 +317,49 @@ test('edits an existing zone and updates via PUT', async () => {
   fireEvent.click(screen.getByText('Edit'));
   fireEvent.change(screen.getByPlaceholderText(/HSR Layout core/), { target: { value: 'Deva Updated' } });
   fireEvent.click(screen.getByText('Within 5 km'));
+  await screen.findByText(/Road-network delivery area generated successfully/i);
   fireEvent.click(screen.getByText('Save changes'));
 
   await waitFor(() => expect(api).toHaveBeenCalledWith('/admin/stores/2/delivery-zones/9',
     expect.objectContaining({ method: 'PUT' })));
+});
+
+test('shows straight-line approximation warning when routing service is unavailable', async () => {
+  const pts = [
+    { lat: 12.92, lng: 77.62 },
+    { lat: 12.91, lng: 77.63 },
+    { lat: 12.90, lng: 77.61 },
+  ];
+  api.mockImplementation((path, opts) => {
+    if (opts?.method === 'POST' && path === '/admin/delivery-zones/road-radius') {
+      return Promise.resolve({ radiusKm: 3, mode: 'STRAIGHT_LINE_FALLBACK', points: pts });
+    }
+    return Promise.resolve([]);
+  });
+  renderPage();
+  fireEvent.click(await screen.findByText('+ Draw new zone'));
+  fireEvent.click(screen.getByText('Within 3 km'));
+
+  const alerts = await screen.findAllByText(/Routing service unavailable\. A straight-line approximation has been generated/i);
+  expect(alerts.length).toBeGreaterThanOrEqual(1);
+  expect(screen.getByDisplayValue('3 km approximate zone')).toBeTruthy();
+});
+
+test('preserves draft and does not fake a circle when road-radius API fails', async () => {
+  api.mockImplementation((path, opts) => {
+    if (opts?.method === 'POST' && path === '/admin/delivery-zones/road-radius') {
+      return Promise.reject(new Error('Unauthorized'));
+    }
+    return Promise.resolve([]);
+  });
+  renderPage();
+  fireEvent.click(await screen.findByText('+ Draw new zone'));
+  fireEvent.click(screen.getByText('add-3-vertices'));
+  fireEvent.click(screen.getByText('finish-draw'));
+  fireEvent.change(screen.getByPlaceholderText(/HSR Layout core/), { target: { value: 'Manual Draft' } });
+
+  fireEvent.click(screen.getByText('Within 3 km'));
+  expect(await screen.findByText('Unauthorized')).toBeTruthy();
+  expect(screen.getByDisplayValue('Manual Draft')).toBeTruthy();
+  expect(screen.queryByText(/3 km road zone/i)).toBeNull();
 });

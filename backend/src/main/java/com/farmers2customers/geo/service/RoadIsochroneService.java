@@ -9,6 +9,7 @@ import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
@@ -33,15 +34,37 @@ public class RoadIsochroneService {
     private final RestClient restClient;
     private final String osrmBaseUrl;
 
+    @Autowired
     public RoadIsochroneService(@Value("${f2c.geo.osrm.base-url:https://router.project-osrm.org}") String osrmBaseUrl) {
+        this(osrmBaseUrl, defaultRestClient());
+    }
+
+    RoadIsochroneService(String osrmBaseUrl, RestClient restClient) {
         this.osrmBaseUrl = osrmBaseUrl == null ? "" : osrmBaseUrl.replaceAll("/+$", "");
+        this.restClient = restClient;
+    }
+
+    private static RestClient defaultRestClient() {
         SimpleClientHttpRequestFactory rf = new SimpleClientHttpRequestFactory();
         rf.setConnectTimeout(Duration.ofSeconds(3));
         rf.setReadTimeout(Duration.ofSeconds(5));
-        this.restClient = RestClient.builder().requestFactory(rf).build();
+        return RestClient.builder().requestFactory(rf).build();
+    }
+
+    private static void validateCoords(double lat, double lng) {
+        if (!Double.isFinite(lat) || lat < -90.0 || lat > 90.0) {
+            throw new IllegalArgumentException("Latitude must be between -90 and 90");
+        }
+        if (!Double.isFinite(lng) || lng < -180.0 || lng > 180.0) {
+            throw new IllegalArgumentException("Longitude must be between -180 and 180");
+        }
     }
 
     public RoadRadiusResult compute(double centerLat, double centerLng, double radiusKm) {
+        validateCoords(centerLat, centerLng);
+        if (!Double.isFinite(radiusKm) || radiusKm < 0.2 || radiusKm > 50.0) {
+            throw new IllegalArgumentException("radiusKm must be between 0.2 and 50");
+        }
         double targetMeters = radiusKm * 1000.0;
         double dLatUnit = 1.0 / 111.32;
         double dLngUnit = 1.0 / (111.32 * Math.max(0.1, Math.cos(Math.toRadians(centerLat))));
@@ -60,7 +83,7 @@ public class RoadIsochroneService {
         }
 
         double[] roadMeters = queryOsrmDistances(centerLat, centerLng, candidates);
-        if (roadMeters == null) {
+        if (roadMeters == null || !hasAnyValidPositiveDistance(roadMeters)) {
             return new RoadRadiusResult(radiusKm, "STRAIGHT_LINE_FALLBACK",
                     straightCircle(centerLat, centerLng, radiusKm, dLatUnit, dLngUnit));
         }
@@ -99,11 +122,18 @@ public class RoadIsochroneService {
 
             double finalKm = radiusKm * Math.min(chosenFrac, 1.0);
             polygon.add(new Point(
-                    round6(centerLat + finalKm * dLatUnit * sinA),
-                    round6(centerLng + finalKm * dLngUnit * cosA)));
+                    clampLat(round6(centerLat + finalKm * dLatUnit * sinA)),
+                    clampLng(round6(centerLng + finalKm * dLngUnit * cosA))));
         }
 
         return new RoadRadiusResult(radiusKm, "ROAD_NETWORK", polygon);
+    }
+
+    private static boolean hasAnyValidPositiveDistance(double[] roadMeters) {
+        for (double d : roadMeters) {
+            if (Double.isFinite(d) && d > 0) return true;
+        }
+        return false;
     }
 
     /**
@@ -112,8 +142,15 @@ public class RoadIsochroneService {
      */
     @SuppressWarnings("unchecked")
     public List<BigDecimal> drivingDistancesKm(double targetLat, double targetLng, List<Point> origins) {
+        validateCoords(targetLat, targetLng);
         if (osrmBaseUrl.isBlank() || origins == null || origins.isEmpty()) {
             return null;
+        }
+        for (Point p : origins) {
+            if (p == null) {
+                throw new IllegalArgumentException("Origin point must not be null");
+            }
+            validateCoords(p.lat(), p.lng());
         }
         StringBuilder coords = new StringBuilder();
         StringBuilder sources = new StringBuilder();
@@ -139,7 +176,12 @@ public class RoadIsochroneService {
             List<BigDecimal> out = new ArrayList<>(origins.size());
             for (int i = 0; i < origins.size(); i++) {
                 if (rows.get(i) instanceof List<?> row && !row.isEmpty() && row.get(0) instanceof Number n) {
-                    out.add(BigDecimal.valueOf(n.doubleValue() / 1000.0).setScale(2, RoundingMode.HALF_UP));
+                    double meters = n.doubleValue();
+                    if (Double.isFinite(meters) && meters >= 0) {
+                        out.add(BigDecimal.valueOf(meters / 1000.0).setScale(2, RoundingMode.HALF_UP));
+                    } else {
+                        out.add(null);
+                    }
                 } else {
                     out.add(null);
                 }
@@ -190,10 +232,19 @@ public class RoadIsochroneService {
         List<Point> pts = new ArrayList<>(32);
         for (int i = 0; i < 32; i++) {
             double angle = (2.0 * Math.PI * i) / 32;
-            pts.add(new Point(round6(lat + km * dLat * Math.sin(angle)),
-                    round6(lng + km * dLng * Math.cos(angle))));
+            pts.add(new Point(
+                    clampLat(round6(lat + km * dLat * Math.sin(angle))),
+                    clampLng(round6(lng + km * dLng * Math.cos(angle)))));
         }
         return pts;
+    }
+
+    private static double clampLat(double lat) {
+        return Math.max(-90.0, Math.min(90.0, lat));
+    }
+
+    private static double clampLng(double lng) {
+        return Math.max(-180.0, Math.min(180.0, lng));
     }
 
     private static double round6(double v) {

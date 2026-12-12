@@ -7,9 +7,9 @@ import com.farmers2customers.catalog.entity.Category;
 import com.farmers2customers.catalog.entity.Product;
 
 /**
- * Provides safe, factual category-level fallback metadata when product-specific
- * columns are not yet populated. Never fabricates brand names, FSSAI numbers,
- * or medical claims.
+ * Separates verified product-specific metadata from safe category-level
+ * handling guidance. Never fabricates origin, dietary classification, shelf life,
+ * harvest dates, brand names, FSSAI numbers, or delivery promises.
  */
 final class ProductMetadataDefaults {
 
@@ -21,40 +21,19 @@ final class ProductMetadataDefaults {
     }
 
     static String originCountry(Product p) {
-        if (hasText(p.getOriginCountry())) return p.getOriginCountry();
-        String name = p.getName() != null ? p.getName().toLowerCase() : "";
-        return name.contains("imported") ? "Imported" : "India";
+        return hasText(p.getOriginCountry()) ? p.getOriginCountry() : null;
     }
 
     static String dietaryPreference(Product p, Category c) {
-        if (hasText(p.getDietaryPreference())) return p.getDietaryPreference();
-        String name = p.getName() != null ? p.getName().toLowerCase() : "";
-        if (name.contains("egg")) return "Eggetarian";
-        return "Veg";
+        return hasText(p.getDietaryPreference()) ? p.getDietaryPreference() : null;
     }
 
     static String shelfLife(Product p, Category c) {
-        if (hasText(p.getShelfLife())) return p.getShelfLife();
-        String cat = categoryKey(c);
-        return switch (cat) {
-            case "leafy", "flowers", "sprouts" -> "1–2 days";
-            case "fruits", "vegetables" -> "3–5 days";
-            case "dairy" -> "Check pack date";
-            case "masala" -> "6–12 months";
-            default -> null;
-        };
+        return hasText(p.getShelfLife()) ? p.getShelfLife() : null;
     }
 
     static String storageType(Product p, Category c) {
-        if (hasText(p.getStorageType())) return p.getStorageType();
-        String cat = categoryKey(c);
-        return switch (cat) {
-            case "leafy", "sprouts", "dairy" -> "Refrigerated";
-            case "flowers" -> "Cool & Moist";
-            case "fruits", "vegetables" -> "Cool & Dry / Refrigerated";
-            case "masala" -> "Cool & Dry (Airtight)";
-            default -> null;
-        };
+        return hasText(p.getStorageType()) ? p.getStorageType() : null;
     }
 
     static String storageInstructions(Product p, Category c) {
@@ -76,65 +55,25 @@ final class ProductMetadataDefaults {
         if (hasText(p.getUsageInstructions())) return p.getUsageInstructions();
         String cat = categoryKey(c);
         return switch (cat) {
-            case "fruits" -> "Wash thoroughly under running water before slicing or eating fresh.";
-            case "vegetables" -> "Rinse well before peeling, chopping, or cooking into curries, salads, and stir-fries.";
-            case "leafy" -> "Trim stems, rinse thoroughly in clean water, and pat dry before cooking or garnishing.";
-            case "sprouts" -> "Rinse thoroughly before steaming, sautéing, or adding to salads and bowls.";
-            case "flowers" -> "Ideal for daily pooja, garlands, and home décor.";
-            case "masala" -> "Use as a seasoning or spice blend during cooking for authentic aroma and flavour.";
+            case "fruits" -> "Wash thoroughly under running water before slicing or eating.";
+            case "vegetables" -> "Rinse well before peeling, chopping, or cooking.";
+            case "leafy" -> "Trim stems, rinse thoroughly in clean water, and pat dry before use.";
+            case "sprouts" -> "Rinse thoroughly before steaming, sautéing, or adding to dishes.";
+            case "flowers" -> "Suitable for daily pooja, garlands, and home décor.";
+            case "masala" -> "Use as a seasoning or spice blend during cooking.";
             default -> null;
         };
     }
 
     static String description(Product p, Category c) {
-        if (hasText(p.getDescription())) return p.getDescription();
-        String name = p.getName() != null ? p.getName() : "Fresh produce";
-        String cat = categoryKey(c);
-        return switch (cat) {
-            case "masala" -> name + " — cleaned and packed for everyday home cooking.";
-            case "dairy" -> name + " — sourced fresh and kept chilled at your local outlet.";
-            case "flowers" -> name + " — handpicked fresh for daily rituals and home use.";
-            default -> name + " — handpicked daily and packed fresh at your local Farmers2Customers outlet.";
-        };
+        return hasText(p.getDescription()) ? p.getDescription() : null;
     }
 
     static Map<String, String> highlights(Product p, Category c, Map<String, String> explicit) {
-        Map<String, String> out = new LinkedHashMap<>();
-        String cat = categoryKey(c);
-        switch (cat) {
-            case "fruits" -> {
-                out.put("freshness", "Picked fresh & quality-checked");
-                out.put("usage", "Eat fresh, juice, or blend");
-            }
-            case "vegetables" -> {
-                out.put("freshness", "Farm-sourced daily harvest");
-                out.put("usage", "Ideal for everyday cooking & salads");
-            }
-            case "leafy" -> {
-                out.put("freshness", "Morning-harvested greens");
-                out.put("usage", "Rinse before use");
-            }
-            case "sprouts" -> {
-                out.put("freshness", "Hygienically packed fresh");
-                out.put("usage", "Steam, sauté, or toss in salads");
-            }
-            case "flowers" -> {
-                out.put("freshness", "Fresh morning blooms");
-                out.put("usage", "Pooja, garlands & décor");
-            }
-            case "masala" -> {
-                out.put("packagingType", "Sealed for aroma");
-                out.put("usage", "Everyday Indian cooking");
-            }
-            case "dairy" -> {
-                out.put("freshness", "Cold-chain maintained");
-            }
-            default -> {}
+        if (explicit == null || explicit.isEmpty()) {
+            return Map.of();
         }
-        if (explicit != null) {
-            out.putAll(explicit);
-        }
-        return out;
+        return new LinkedHashMap<>(explicit);
     }
 
     private static String categoryKey(Category c) {

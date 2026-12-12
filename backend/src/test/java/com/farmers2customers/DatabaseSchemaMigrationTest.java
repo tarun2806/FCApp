@@ -32,7 +32,21 @@ class DatabaseSchemaMigrationTest {
     @Test
     void flywayAppliedAllMigrations() {
         assertThat(count("SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1"))
-                .isEqualTo(38);
+                .isEqualTo(39);
+        assertThat(count("SELECT COUNT(*) FROM flyway_schema_history WHERE version = '0039' AND success = 1"))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void productsTableHasRichMetadataColumns() {
+        List<String> cols = jdbc.queryForList(
+                "SELECT column_name FROM information_schema.columns "
+                        + "WHERE table_schema = DATABASE() AND table_name = 'products'",
+                String.class);
+        assertThat(cols).contains(
+                "name_kn", "brand", "product_type", "origin_country", "dietary_preference",
+                "shelf_life", "storage_type", "storage_instructions", "usage_instructions",
+                "ingredients", "nutritional_info", "health_benefits", "highlights_json", "badge_text");
     }
 
     @Test

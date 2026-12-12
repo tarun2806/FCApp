@@ -306,10 +306,13 @@ public class StoreAdminController {
     @PostMapping("/delivery-zones/road-radius")
     @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
     public RoadIsochroneService.RoadRadiusResult roadRadius(@RequestBody RoadRadiusRequest req) {
-        if (req == null || req.radiusKm() < 0.2 || req.radiusKm() > 50) {
+        if (req == null
+                || !Double.isFinite(req.latitude()) || req.latitude() < -90 || req.latitude() > 90
+                || !Double.isFinite(req.longitude()) || req.longitude() < -180 || req.longitude() > 180
+                || !Double.isFinite(req.radiusKm()) || req.radiusKm() < 0.2 || req.radiusKm() > 50) {
             throw com.farmers2customers.common.error.ApiException.badRequest(
                     com.farmers2customers.common.error.ErrorCode.VALIDATION_ERROR,
-                    "radiusKm must be between 0.2 and 50");
+                    "Valid latitude, longitude, and radiusKm (0.2–50) are required");
         }
         return roadIsochroneService.compute(req.latitude(), req.longitude(), req.radiusKm());
     }

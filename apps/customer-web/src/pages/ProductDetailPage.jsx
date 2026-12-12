@@ -248,7 +248,7 @@ export default function ProductDetailPage() {
               <div className="min-w-0">
                 <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
                   <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2.5 py-0.5 text-[11px] font-bold text-brand-dark">
-                    <Zap size={11} /> 30–45 mins
+                    <Zap size={11} /> Local outlet delivery
                   </span>
                   {product.badgeText && (
                     <span className="inline-block rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-bold text-warning">

@@ -26,6 +26,7 @@ export default function DeliveryAreasPage() {
   const [zonePriority, setZonePriority] = useState(0);
   const [radiusKm, setRadiusKm] = useState('3');
   const [radiusBusy, setRadiusBusy] = useState(false);
+  const [radiusMode, setRadiusMode] = useState(null);
   const [showRadiusGuide, setShowRadiusGuide] = useState(false);
   const [busy, setBusy] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -119,7 +120,7 @@ export default function DeliveryAreasPage() {
     return max + 1;
   }, [zones]);
 
-  const resetDraw = () => { setDrawing(false); setDraft([]); setEditing(null); setZoneName(''); setZonePriority(nextPriority()); };
+  const resetDraw = () => { setDrawing(false); setDraft([]); setEditing(null); setZoneName(''); setRadiusMode(null); setZonePriority(nextPriority()); };
 
   const toggleTest = () => {
     setTesting((v) => !v);
@@ -165,6 +166,7 @@ export default function DeliveryAreasPage() {
   const undoVertex = () => setDraft((d) => d.slice(0, -1));
 
   const applyRadiusCircle = async (kmValue) => {
+    if (radiusBusy) return;
     const km = Number(kmValue);
     if (!Number.isFinite(km) || km < 0.2 || km > 50) {
       toastError('Enter a valid road radius between 0.2 and 50 km.');
@@ -185,37 +187,23 @@ export default function DeliveryAreasPage() {
         body: { latitude: centerLat, longitude: centerLng, radiusKm: km },
       });
       const pts = Array.isArray(res?.points) ? res.points : [];
-      if (pts.length >= 3) {
-        setDraft(pts);
-        setDrawing(false);
-        if (!editing && !zoneName.trim()) {
-          setZoneName(`${km} km road zone`);
-          setZonePriority(nextPriority());
-        }
-        toast(res.mode === 'ROAD_NETWORK'
-          ? `Generated ${km} km driving-distance zone`
-          : `Generated ${km} km radius zone (straight-line fallback)`);
-        return;
+      if (pts.length < 3) {
+        throw new Error('Unable to generate delivery area. Please retry.');
       }
-      throw new Error('Insufficient points');
-    } catch {
-      const steps = 32;
-      const dLat = km / 111.32;
-      const dLng = km / (111.32 * Math.cos((centerLat * Math.PI) / 180));
-      const pts = Array.from({ length: steps }, (_, i) => {
-        const angle = (2 * Math.PI * i) / steps;
-        return {
-          lat: Number((centerLat + dLat * Math.sin(angle)).toFixed(6)),
-          lng: Number((centerLng + dLng * Math.cos(angle)).toFixed(6)),
-        };
-      });
       setDraft(pts);
       setDrawing(false);
+      setRadiusMode(res.mode === 'ROAD_NETWORK' ? 'ROAD_NETWORK' : 'STRAIGHT_LINE_FALLBACK');
       if (!editing && !zoneName.trim()) {
-        setZoneName(`${km} km road zone`);
+        setZoneName(res.mode === 'ROAD_NETWORK' ? `${km} km road zone` : `${km} km approximate zone`);
         setZonePriority(nextPriority());
       }
-      toast(`Generated ${km} km radius zone`);
+      if (res.mode === 'ROAD_NETWORK') {
+        toast('Road-network delivery area generated successfully.');
+      } else {
+        toast('Routing service unavailable. A straight-line approximation has been generated. Verify the boundary before saving.');
+      }
+    } catch (e) {
+      toastError(e?.message || 'Unable to generate delivery area. Please retry.');
     } finally {
       setRadiusBusy(false);
     }
@@ -467,6 +455,11 @@ export default function DeliveryAreasPage() {
                   </label>
                 </div>
               </div>
+              {radiusMode === 'STRAIGHT_LINE_FALLBACK' && (
+                <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
+                  Routing service unavailable. A straight-line approximation has been generated. Verify the boundary before saving.
+                </div>
+              )}
 
               <p className="w-full text-xs text-muted">
                 {draft.length} corners placed. Click the map to add corners, drag any green corner to reshape, right-click a corner to delete it, or pick a radius filter above.
