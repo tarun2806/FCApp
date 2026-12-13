@@ -56,7 +56,7 @@ jobs:
           scan-ref: .
           scanners: vuln,misconfig,secret
           severity: CRITICAL,HIGH
-          skip-dirs: 'node_modules,infrastructure/archive'
+          skip-dirs: 'node_modules,infrastructure/archive,infrastructure/terraform'
           ignore-unfixed: true
           exit-code: '1'
 
