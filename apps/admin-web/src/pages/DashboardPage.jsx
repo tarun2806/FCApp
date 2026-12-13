@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ClipboardList, IndianRupee, PackageSearch, RefreshCw, TrendingUp } from 'lucide-react';
+import { ClipboardList, IndianRupee, Package, PackageSearch, Plus, RefreshCw, Store, TrendingUp, Upload, Users } from 'lucide-react';
 
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
@@ -116,15 +116,25 @@ export default function DashboardPage() {
 
       {error ? <ErrorState message={error} onRetry={load} /> : (
         <>
-          <Stagger className="mb-5 grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 lg:grid-cols-4">
+          <Stagger className="mb-4 grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
             {[
               <StatCard key="g" label="Gross sales" value={combined ? money(combined.grossSales) : '—'} icon={<IndianRupee size={17} />} />,
               <StatCard key="o" label="Orders" value={orders ? String(orders.totalOrders ?? 0) : '—'} icon={<ClipboardList size={17} />} tone="blue" />,
               <StatCard key="a" label="Avg order value" value={combined ? money(combined.averageOrderValue) : '—'} icon={<TrendingUp size={17} />} tone="amber" />,
+              <StatCard key="c" label="Customers" value={sales?.totalCustomers != null ? String(sales.totalCustomers) : '—'} icon={<Users size={17} />} to="/customers" />,
+              <StatCard key="p" label="Products" value={sales?.totalProducts != null ? String(sales.totalProducts) : '—'} icon={<Package size={17} />} to="/products" />,
               <StatCard key="s" label="Stock alerts" value={inventory ? `${totalLow + totalOut}` : '—'} hint={inventory ? `${totalLow} low · ${totalOut} out` : 'Unavailable'}
                 icon={<PackageSearch size={17} />} tone={totalOut > 0 ? 'red' : 'brand'} to="/inventory?filter=low_or_out" />,
             ].map((k) => <StaggerItem key={k.key}>{k}</StaggerItem>)}
           </Stagger>
+
+          <div className="mb-5 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-muted">Quick actions:</span>
+            <Link to="/products/new" className="btn-secondary inline-flex items-center gap-1 !py-1 !text-xs"><Plus size={13} /> Add product</Link>
+            <Link to="/orders" className="btn-secondary inline-flex items-center gap-1 !py-1 !text-xs"><ClipboardList size={13} /> Manage orders</Link>
+            <Link to="/stores" className="btn-secondary inline-flex items-center gap-1 !py-1 !text-xs"><Store size={13} /> Manage outlets</Link>
+            <Link to="/imports" className="btn-secondary inline-flex items-center gap-1 !py-1 !text-xs"><Upload size={13} /> Import CSV</Link>
+          </div>
 
           <div className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
             <FadeIn className="min-w-0"><Card className="min-w-0 p-4">
@@ -266,7 +276,7 @@ export default function DashboardPage() {
                   {recentOrders.map((o) => (
                     <li key={o.id || o.orderNumber} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
                       <div className="min-w-0">
-                        <Link to={`/orders/${o.orderNumber}`} className="font-mono text-xs font-semibold text-brand hover:underline">
+                        <Link to={`/orders/${o.id}`} className="font-mono text-xs font-semibold text-brand hover:underline">
                           {o.orderNumber}
                         </Link>
                         <p className="truncate text-xs text-muted">

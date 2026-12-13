@@ -14,7 +14,12 @@ export function variantKey(item) {
 export async function loadOverlay() {
   try {
     const raw = await AsyncStorage.getItem(K_OVERLAY);
-    return raw ? JSON.parse(raw) : { storeId: null, items: {} };
+    if (!raw) return { storeId: null, items: {} };
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || typeof parsed.items !== 'object' || Array.isArray(parsed.items)) {
+      return { storeId: null, items: {} };
+    }
+    return parsed;
   } catch {
     return { storeId: null, items: {} };
   }
@@ -71,10 +76,16 @@ export async function saveSnapshot(cart) {
   } catch { /* ignore */ }
 }
 
+const SNAPSHOT_TTL_MS = 24 * 60 * 60 * 1000;
+
 export async function loadSnapshot() {
   try {
     const raw = await AsyncStorage.getItem(K_SNAPSHOT);
-    return raw ? JSON.parse(raw) : null;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || !parsed.cart) return null;
+    if (typeof parsed.ts === 'number' && Date.now() - parsed.ts > SNAPSHOT_TTL_MS) return null;
+    return parsed;
   } catch {
     return null;
   }

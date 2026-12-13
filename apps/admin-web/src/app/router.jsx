@@ -26,6 +26,7 @@ const StaffPage = lazy(() => import('../pages/StaffPage.jsx'));
 const StoreDetailPage = lazy(() => import('../pages/StoreDetailPage.jsx'));
 const StoresPage = lazy(() => import('../pages/StoresPage.jsx'));
 const SupportPage = lazy(() => import('../pages/SupportPage.jsx'));
+const CustomersPage = lazy(() => import('../pages/CustomersPage.jsx'));
 const SuggestionsPage = lazy(() => import('../pages/SuggestionsPage.jsx'));
 const ComparePage = lazy(() => import('../pages/ComparePage.jsx'));
 
@@ -60,6 +61,7 @@ export const routes = [
           { path: '/coupons', element: wrap(<CouponsPage />) },
           { path: '/support', element: wrap(<SupportPage />) },
           { path: '/support/:id', element: wrap(<SupportPage />) },
+          { path: '/customers', element: wrap(<CustomersPage />) },
           { path: '/suggestions', element: wrap(<SuggestionsPage />) },
           { path: '/staff', element: wrap(<StaffPage />) },
           { path: '/audit-logs', element: wrap(<AuditPage />) },

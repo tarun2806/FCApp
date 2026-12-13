@@ -50,11 +50,12 @@ export function statusTone(status) {
   return 'gray';
 }
 
-export function EmptyState({ title, hint, action, children }) {
+export function EmptyState({ title, hint, body, action, children }) {
+  const copy = hint ?? body;
   return (
     <div className="flex flex-col items-center gap-2 rounded-md border border-dashed border-line bg-white px-6 py-12 text-center">
       <p className="text-sm font-semibold text-ink">{title}</p>
-      {hint && <p className="max-w-sm text-xs text-muted">{hint}</p>}
+      {copy && <p className="max-w-sm text-xs text-muted">{copy}</p>}
       {children}
       {action}
     </div>
@@ -62,10 +63,11 @@ export function EmptyState({ title, hint, action, children }) {
 }
 
 export function ErrorState({ message, onRetry }) {
+  const safeMsg = message && !/^HTTP \d+$/.test(message) ? message : 'Please try again.';
   return (
     <div className="flex flex-col items-center gap-2 rounded-md border border-danger/30 bg-danger-soft px-6 py-10 text-center">
       <p className="text-sm font-semibold text-danger">Something went wrong</p>
-      <p className="max-w-md text-xs text-ink-soft">{message || 'Please try again.'}</p>
+      <p className="max-w-md text-xs text-ink-soft">{safeMsg}</p>
       {onRetry && <button onClick={onRetry} className="btn-secondary mt-1 !py-1.5 text-xs">Try again</button>}
     </div>
   );
@@ -106,7 +108,7 @@ export function Modal({ open, onClose, title, wide, children }) {
           />
           <motion.div
             role="dialog" aria-modal="true" aria-label={title}
-            className={`relative max-h-[90vh] w-full overflow-y-auto rounded-md border border-line bg-white p-5 shadow-pop ${wide ? 'max-w-3xl' : 'max-w-lg'}`}
+            className={`relative max-h-[90dvh] w-full overflow-y-auto rounded-md border border-line bg-white p-5 shadow-pop ${wide ? 'max-w-3xl' : 'max-w-lg'}`}
             initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 8 }}
@@ -114,7 +116,7 @@ export function Modal({ open, onClose, title, wide, children }) {
           >
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-base font-semibold">{title}</h2>
-              <IconButton label="Close" onClick={onClose} className="!px-1.5 !py-1">✕</IconButton>
+              <IconButton label="Close" onClick={onClose} className="!px-1.5 !py-1"><X size={16} aria-hidden /></IconButton>
             </div>
             {children}
           </motion.div>
@@ -337,6 +339,7 @@ export function StatCard({ label, value, hint, icon, tone = 'brand', to }) {
 /** Two-step destructive action: first click arms, second confirms. */
 export function ConfirmButton({ label, confirmLabel = 'Confirm?', onConfirm, className = '', disabled }) {
   const [armed, setArmed] = useState(false);
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!armed) return;
     const t = setTimeout(() => setArmed(false), 3000);
@@ -345,15 +348,21 @@ export function ConfirmButton({ label, confirmLabel = 'Confirm?', onConfirm, cla
   return (
     <button
       type="button"
-      disabled={disabled}
+      disabled={disabled || busy}
       className={armed ? 'btn-danger !px-2 !py-1 text-xs' : `btn-secondary !px-2 !py-1 text-xs ${className}`}
       onClick={async () => {
+        if (busy) return;
         if (!armed) { setArmed(true); return; }
         setArmed(false);
-        await onConfirm?.();
+        setBusy(true);
+        try {
+          await onConfirm?.();
+        } finally {
+          setBusy(false);
+        }
       }}
     >
-      {armed ? confirmLabel : label}
+      {busy ? '…' : (armed ? confirmLabel : label)}
     </button>
   );
 }

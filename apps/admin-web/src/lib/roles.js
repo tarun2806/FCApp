@@ -46,6 +46,7 @@ export const NAV = [
   {
     group: 'Customers',
     items: [
+      { to: '/customers', label: 'Customers', roles: [...ALL, 'OUTLET_MANAGER', 'SUPPORT_STAFF'] },
       { to: '/support', label: 'Support tickets', roles: [...ALL, 'OUTLET_MANAGER', 'SUPPORT_STAFF'] },
       { to: '/suggestions', label: 'Product suggestions', roles: 'staff' },
     ],

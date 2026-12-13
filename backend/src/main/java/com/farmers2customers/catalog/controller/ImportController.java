@@ -23,6 +23,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.farmers2customers.catalog.entity.ProductImport;
 import com.farmers2customers.catalog.service.ImportService;
+import com.farmers2customers.common.audit.AuditService;
 import com.farmers2customers.common.security.AppUserPrincipal;
 
 import jakarta.validation.Valid;
@@ -36,9 +37,11 @@ import jakarta.validation.constraints.NotBlank;
 public class ImportController {
 
     private final ImportService importService;
+    private final AuditService auditService;
 
-    public ImportController(ImportService importService) {
+    public ImportController(ImportService importService, AuditService auditService) {
         this.importService = importService;
+        this.auditService = auditService;
     }
 
     @GetMapping("/template")
@@ -56,11 +59,14 @@ public class ImportController {
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("#storeId == null or @outletGuard.canAccess(authentication, #storeId)")
     public ResponseEntity<ProductImport> upload(@AuthenticationPrincipal AppUserPrincipal principal,
                                                 @RequestParam("file") MultipartFile file,
                                                 @RequestParam String mode,
                                                 @RequestParam(required = false) Long storeId) {
         ProductImport imp = importService.upload(file, mode, storeId, principal.userId());
+        auditService.recordChange(principal.userId(), "STAFF", "IMPORT_UPLOADED",
+                "product_import", String.valueOf(imp.getId()), storeId, null, null, null);
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(imp);
     }
 
@@ -73,7 +79,10 @@ public class ImportController {
     public Map<String, Object> apply(@AuthenticationPrincipal AppUserPrincipal principal,
                                      @PathVariable Long id,
                                      @Valid @RequestBody ApplyRequest req) {
-        return importService.apply(id, req.mode(), Boolean.TRUE.equals(req.confirm()), principal.userId());
+        Map<String, Object> result = importService.apply(id, req.mode(), Boolean.TRUE.equals(req.confirm()), principal.userId());
+        auditService.recordChange(principal.userId(), "STAFF", "IMPORT_APPLIED",
+                "product_import", String.valueOf(id), null, null, null, null);
+        return result;
     }
 
     public record ApplyRequest(@NotBlank String mode, Boolean confirm) {}

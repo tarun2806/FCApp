@@ -77,7 +77,12 @@ export default function ReportsPage() {
 function SalesReport({ data, stores, scopeStore, from, to }) {
   const c = data.combined || {};
   const rows = data.byStore || [];
-  const revenue = useDailyRevenue(stores, scopeStore, { from: new Date(`${from}T00:00:00`), to: new Date(`${to}T23:59:59`) });
+  const [granularity, setGranularity] = useState('DAILY');
+  const revenue = useDailyRevenue(stores, scopeStore, {
+    from: new Date(`${from}T00:00:00`),
+    to: new Date(`${to}T23:59:59`),
+    granularity,
+  });
   return (
     <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
@@ -88,7 +93,21 @@ function SalesReport({ data, stores, scopeStore, from, to }) {
         <StatCard label="Avg order" value={money(c.averageOrderValue)} />
       </div>
       <Card className="p-4">
-        <h2 className="mb-3 text-sm font-semibold">Daily revenue</h2>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold">Revenue trend</h2>
+          <div className="flex rounded-md border border-line text-xs">
+            {['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'].map((g) => (
+              <button
+                key={g}
+                type="button"
+                onClick={() => setGranularity(g)}
+                className={`px-2.5 py-1 capitalize ${granularity === g ? 'bg-brand text-white' : 'text-ink-soft hover:text-ink'}`}
+              >
+                {g.toLowerCase()}
+              </button>
+            ))}
+          </div>
+        </div>
         <RevenueAreaChart data={revenue.data} height={200} />
       </Card>
       {rows.length > 0 && (

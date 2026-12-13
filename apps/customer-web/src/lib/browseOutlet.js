@@ -159,7 +159,8 @@ export function rememberBrowseOutlet(storeId) {
 function lastBrowseOutletId() {
   try {
     const v = sessionStorage.getItem(LAST_OUTLET_KEY);
-    return v == null ? null : Number(v);
+    const n = v == null ? NaN : Number(v);
+    return Number.isInteger(n) && n > 0 ? n : null;
   } catch { return null; }
 }
 

@@ -24,12 +24,16 @@ export default function NotificationsPage() {
 
   useEffect(() => { if (ready && isAuthed) load(); }, [ready, isAuthed, load]);
 
+  const [markingId, setMarkingId] = useState(null);
+
   const markRead = async (n) => {
-    if (n.readAt || n.read) return;
+    if (n.readAt || n.read || markingId === n.id) return;
+    setMarkingId(n.id);
     try {
       await api(`/notifications/${n.id}/read`, { method: 'POST', body: {} });
       setItems((xs) => (xs || []).map((x) => (x.id === n.id ? { ...x, readAt: new Date().toISOString(), read: true } : x)));
     } catch (e) { toast.error(e.message); }
+    finally { setMarkingId((cur) => (cur === n.id ? null : cur)); }
   };
 
   if (!isAuthed) {
@@ -50,7 +54,21 @@ export default function NotificationsPage() {
 
       {error && <div className="mt-4"><ErrorCard error={error} onRetry={load} /></div>}
       {!items && !error && <div className="mt-4 space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-16" />)}</div>}
-      {items?.length === 0 && <EmptyState title={unreadOnly ? 'No unread notifications' : 'No notifications'} />}
+      {items?.length === 0 && (
+        <EmptyState
+          title={unreadOnly ? 'No unread notifications' : 'No notifications yet'}
+          body={unreadOnly ? 'You are all caught up on unread alerts.' : 'Order, delivery, and account updates will appear here.'}
+          action={unreadOnly ? (
+            <button type="button" onClick={() => setUnreadOnly(false)} className="rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white">
+              Show all notifications
+            </button>
+          ) : (
+            <Link to="/products" className="rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white">
+              Browse products
+            </Link>
+          )}
+        />
+      )}
 
       <Stagger className="mt-4 space-y-2">
         {(items || []).map((n) => (

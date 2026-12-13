@@ -13,7 +13,12 @@ export function variantKey(item) {
 export function loadOverlay() {
   try {
     const raw = localStorage.getItem(K_OVERLAY);
-    return raw ? JSON.parse(raw) : { storeId: null, items: {} };
+    if (!raw) return { storeId: null, items: {} };
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || typeof parsed.items !== 'object' || Array.isArray(parsed.items)) {
+      return { storeId: null, items: {} };
+    }
+    return parsed;
   } catch {
     return { storeId: null, items: {} };
   }

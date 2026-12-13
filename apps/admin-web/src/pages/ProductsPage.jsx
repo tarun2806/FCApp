@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { api } from '../lib/api.js';
+import { api, downloadAdminCsv } from '../lib/api.js';
 import { Badge, Card, EmptyState, ErrorState, inputCls, PageHeader, Pagination, Skeleton, statusTone } from '../components/ui.jsx';
 
 export default function ProductsPage() {
@@ -34,6 +34,7 @@ export default function ProductsPage() {
           <form className="flex w-full flex-wrap gap-2 sm:w-auto" onSubmit={(e) => { e.preventDefault(); setQ(qInput.trim()); load(0, qInput.trim()); }}>
             <input className={inputCls('!w-full sm:!w-56')} placeholder="Search name or SKU" value={qInput} onChange={(e) => setQInput(e.target.value)} />
             <button className="btn-secondary" type="submit">Search</button>
+            <button type="button" className="btn-secondary" onClick={() => downloadAdminCsv('/admin/exports/products.csv', 'products.csv').catch((e) => setErr(e.message))}>Export CSV</button>
             <Link to="/imports" className="btn-secondary">Bulk import</Link>
             <Link to="/products/new" className="btn-primary">New product</Link>
           </form>

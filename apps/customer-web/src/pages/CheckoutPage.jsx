@@ -32,6 +32,7 @@ export default function CheckoutPage() {
   const [state, setState] = useState('loading');
   const [error, setError] = useState(null);
   const [placing, setPlacing] = useState(false);
+  const [savingAddress, setSavingAddress] = useState(false);
   const [placeError, setPlaceError] = useState('');
   const { online } = useConnectivity();
   const outlet = useStoreStatus(cart?.storeId);
@@ -78,6 +79,8 @@ export default function CheckoutPage() {
   useEffect(() => { loadQuote(); }, [quoteBody]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const createAddress = async () => {
+    if (savingAddress) return;
+    setSavingAddress(true);
     try {
       // Best-effort geocode so polygon delivery zones can be evaluated for
       // this address; null coords fall back to pincode matching. Never
@@ -100,9 +103,11 @@ export default function CheckoutPage() {
       }
       setShowNewAddr(false);
     } catch (e) { toast.error(e.message); }
+    finally { setSavingAddress(false); }
   };
 
   const placeOrder = async () => {
+    if (placing) return;
     if (outletBlocked) { setPlaceError(outletBlocked); return; }
     if (!online) { setPlaceError('You are offline — reconnect before placing your order.'); return; }
     setPlacing(true); setPlaceError('');
@@ -174,7 +179,9 @@ export default function CheckoutPage() {
                 <Field label="Pincode" required><input className={inputCls} inputMode="numeric" maxLength={6} value={addrForm.pincode} onChange={(e) => setAddrForm({ ...addrForm, pincode: e.target.value.replace(/\D/g, '') })} required /></Field>
                 <div className="sm:col-span-2"><Field label="Address line" required><input className={inputCls} value={addrForm.line1} onChange={(e) => setAddrForm({ ...addrForm, line1: e.target.value })} required /></Field></div>
                 <Field label="Area"><input className={inputCls} value={addrForm.area} onChange={(e) => setAddrForm({ ...addrForm, area: e.target.value })} /></Field>
-                <button onClick={createAddress} className="h-11 self-end rounded-md bg-brand font-semibold text-white">Save address</button>
+                <button type="button" onClick={createAddress} disabled={savingAddress} className="h-11 self-end rounded-md bg-brand font-semibold text-white disabled:opacity-50">
+                  {savingAddress ? 'Saving…' : 'Save address'}
+                </button>
               </div>
             )}
           </div>

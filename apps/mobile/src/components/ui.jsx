@@ -4,6 +4,7 @@ import { useAddToCart } from '../lib/products';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 
 import { API_BASE_URL } from '../constants/config';
 import { MOTION, RADII, SHADOWS, SPACING, TOUCH_TARGET } from '../constants/theme';
@@ -128,16 +129,16 @@ export function ProductCard({ product, onPress, style }) {
   );
 }
 
-export function Stepper({ value, onChange, min = 0, max }) {
+export function Stepper({ value, onChange, min = 0, max, disabled }) {
   const dec = () => onChange(Math.max(min, (Number(value) || 0) - 1));
   const inc = () => onChange(max == null ? (Number(value) || 0) + 1 : Math.min(max, (Number(value) || 0) + 1));
   return (
-    <View style={styles.stepper}>
-      <Pressable onPress={dec} disabled={Number(value) <= min} style={({ pressed }) => [styles.stepBtn, pressed && { opacity: 0.6 }]}>
+    <View style={[styles.stepper, disabled && { opacity: 0.6 }]}>
+      <Pressable onPress={dec} disabled={disabled || Number(value) <= min} style={({ pressed }) => [styles.stepBtn, pressed && { opacity: 0.6 }]}>
         <Text style={styles.stepBtnText}>−</Text>
       </Pressable>
       <Text style={styles.stepValue}>{qty(value)}</Text>
-      <Pressable onPress={inc} disabled={max != null && Number(value) >= max} style={({ pressed }) => [styles.stepBtn, pressed && { opacity: 0.6 }]}>
+      <Pressable onPress={inc} disabled={disabled || (max != null && Number(value) >= max)} style={({ pressed }) => [styles.stepBtn, pressed && { opacity: 0.6 }]}>
         <Text style={styles.stepBtnText}>+</Text>
       </Pressable>
     </View>
@@ -178,10 +179,10 @@ export function Input({ style, ...rest }) {
   return <TextInput placeholderTextColor={COLORS.muted} style={[styles.input, style]} {...rest} />;
 }
 
-export function EmptyState({ title, body, action, icon = '🧺' }) {
+export function EmptyState({ title, body, action, icon, iconName = 'basket-outline' }) {
   return (
     <View style={styles.empty}>
-      <Text style={{ fontSize: 44 }}>{icon}</Text>
+      {icon ? <Text style={{ fontSize: 44 }}>{icon}</Text> : <Ionicons name={iconName} size={42} color={COLORS.brand} />}
       <Text style={styles.emptyTitle}>{title}</Text>
       {body ? <Muted style={{ textAlign: 'center' }}>{body}</Muted> : null}
       {action ? <View style={{ marginTop: 12, alignSelf: 'stretch' }}>{action}</View> : null}
@@ -190,11 +191,12 @@ export function EmptyState({ title, body, action, icon = '🧺' }) {
 }
 
 export function ErrorState({ message, onRetry }) {
+  const safeMsg = message && !/^HTTP \d+$/.test(message) ? message : 'Please try again.';
   return (
     <View style={styles.empty}>
-      <Text style={{ fontSize: 40 }}>⚠️</Text>
+      <Ionicons name="alert-circle-outline" size={40} color={COLORS.danger} />
       <Text style={styles.emptyTitle}>Something went wrong</Text>
-      <Muted style={{ textAlign: 'center' }}>{message || 'Please try again.'}</Muted>
+      <Muted style={{ textAlign: 'center' }}>{safeMsg}</Muted>
       {onRetry ? <View style={{ marginTop: 12, alignSelf: 'stretch' }}><SecondaryButton title="Try again" onPress={onRetry} /></View> : null}
     </View>
   );

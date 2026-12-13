@@ -5,8 +5,10 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.temporal.WeekFields;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -14,6 +16,7 @@ import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.farmers2customers.catalog.repository.ProductRepository;
 import com.farmers2customers.catalog.repository.StoreInventoryRepository;
 import com.farmers2customers.catalog.repository.StoreProductRepository;
 import com.farmers2customers.common.error.ApiException;
@@ -21,6 +24,8 @@ import com.farmers2customers.common.error.ErrorCode;
 import com.farmers2customers.order.entity.Order;
 import com.farmers2customers.order.repository.OrderRepository;
 import com.farmers2customers.store.service.OutletScopeService;
+import com.farmers2customers.user.entity.UserType;
+import com.farmers2customers.user.repository.UserRepository;
 
 /** Read-only reporting aggregates. All figures come from live tables — nothing estimated. */
 @Service
@@ -33,15 +38,21 @@ public class AnalyticsService {
     private final StoreInventoryRepository inventoryRepository;
     private final StoreProductRepository storeProductRepository;
     private final OutletScopeService outletScope;
+    private final UserRepository userRepository;
+    private final ProductRepository productRepository;
 
     public AnalyticsService(OrderRepository orderRepository,
                             StoreInventoryRepository inventoryRepository,
                             StoreProductRepository storeProductRepository,
-                            OutletScopeService outletScope) {
+                            OutletScopeService outletScope,
+                            UserRepository userRepository,
+                            ProductRepository productRepository) {
         this.orderRepository = orderRepository;
         this.inventoryRepository = inventoryRepository;
         this.storeProductRepository = storeProductRepository;
         this.outletScope = outletScope;
+        this.userRepository = userRepository;
+        this.productRepository = productRepository;
     }
 
     /** Roles with unrestricted cross-outlet reporting access. */
@@ -108,41 +119,80 @@ public class AnalyticsService {
         out.put("to", to.toString());
         out.put("combined", combined);
         out.put("byStore", perStore);
+        out.put("totalCustomers", userRepository.countByUserType(UserType.CUSTOMER));
+        out.put("totalProducts", productRepository.count());
         return out;
     }
 
     public Map<String, Object> dailyRevenue(Long userId, Set<String> roles, Long storeId,
                                             LocalDate from, LocalDate to) {
+        return revenueSeries(userId, roles, storeId, from, to, "DAILY");
+    }
+
+    public Map<String, Object> revenueSeries(Long userId, Set<String> roles, Long storeId,
+                                             LocalDate from, LocalDate to, String granularity) {
         if (to.isBefore(from)) {
             throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR, "'to' date must be on or after 'from'");
         }
+        String gran = granularity == null || granularity.isBlank() ? "DAILY" : granularity.trim().toUpperCase();
         java.util.Collection<Long> storeIds = visibleStores(userId, roles, storeId);
         List<Object[]> rows = orderRepository.placedAmounts(storeIds, startOf(from), endOf(to));
 
-        Map<LocalDate, BigDecimal> revByDay = new HashMap<>();
-        Map<LocalDate, Long> countByDay = new HashMap<>();
-        for (Object[] r : rows) {
-            Instant placedAt = (Instant) r[0];
-            if (placedAt == null) continue;
-            LocalDate day = placedAt.atZone(ZONE).toLocalDate();
-            revByDay.merge(day, bd(r[1]), BigDecimal::add);
-            countByDay.merge(day, 1L, Long::sum);
+        Map<String, BigDecimal> revByBucket = new LinkedHashMap<>();
+        Map<String, Long> countByBucket = new LinkedHashMap<>();
+        if ("DAILY".equals(gran)) {
+            int count = 0;
+            for (LocalDate d = from; !d.isAfter(to) && count < 62; d = d.plusDays(1), count++) {
+                revByBucket.put(d.toString(), BigDecimal.ZERO);
+                countByBucket.put(d.toString(), 0L);
+            }
+            for (Object[] r : rows) {
+                Instant placedAt = (Instant) r[0];
+                if (placedAt == null) continue;
+                String key = placedAt.atZone(ZONE).toLocalDate().toString();
+                if (revByBucket.containsKey(key)) {
+                    revByBucket.merge(key, bd(r[1]), BigDecimal::add);
+                    countByBucket.merge(key, 1L, Long::sum);
+                }
+            }
+        } else {
+            for (Object[] r : rows) {
+                Instant placedAt = (Instant) r[0];
+                if (placedAt == null) continue;
+                LocalDate day = placedAt.atZone(ZONE).toLocalDate();
+                String key = bucketKey(day, gran);
+                revByBucket.merge(key, bd(r[1]), BigDecimal::add);
+                countByBucket.merge(key, 1L, Long::sum);
+            }
         }
 
         List<Map<String, Object>> days = new ArrayList<>();
-        for (LocalDate d = from; !d.isAfter(to) && days.size() < 62; d = d.plusDays(1)) {
+        for (String key : revByBucket.keySet()) {
             Map<String, Object> entry = new HashMap<>();
-            entry.put("date", d.toString());
-            entry.put("revenue", revByDay.getOrDefault(d, BigDecimal.ZERO));
-            entry.put("orderCount", countByDay.getOrDefault(d, 0L));
+            entry.put("date", key);
+            entry.put("revenue", revByBucket.getOrDefault(key, BigDecimal.ZERO));
+            entry.put("orderCount", countByBucket.getOrDefault(key, 0L));
             days.add(entry);
         }
 
         Map<String, Object> out = new HashMap<>();
         out.put("from", from.toString());
         out.put("to", to.toString());
+        out.put("granularity", gran);
         out.put("days", days);
         return out;
+    }
+
+    private static String bucketKey(LocalDate day, String gran) {
+        return switch (gran) {
+            case "WEEKLY" -> {
+                LocalDate monday = day.with(WeekFields.ISO.dayOfWeek(), 1);
+                yield monday.toString();
+            }
+            case "MONTHLY" -> day.getYear() + "-" + String.format("%02d", day.getMonthValue());
+            case "YEARLY" -> String.valueOf(day.getYear());
+            default -> day.toString();
+        };
     }
 
     public Map<String, Object> inventory(Long userId, Set<String> roles, Long storeId) {

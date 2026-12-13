@@ -153,7 +153,7 @@ export default function LoginPopup() {
         role="dialog"
         aria-modal="true"
         aria-label="Sign in to Farmers2Customers"
-        className="relative w-full max-w-[680px] overflow-hidden rounded-2xl bg-white shadow-2xl"
+        className="relative max-h-[90dvh] w-full max-w-[680px] overflow-y-auto rounded-2xl bg-surface shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <button

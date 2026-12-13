@@ -37,6 +37,20 @@ public interface UserRepository extends JpaRepository<User, Long> {
             @Param("userType") com.farmers2customers.user.entity.UserType userType,
             org.springframework.data.domain.Pageable pageable);
 
+    long countByUserType(com.farmers2customers.user.entity.UserType userType);
+
+    @Query("select u from User u where u.userType = :userType "
+            + "and (:status is null or u.status = :status) "
+            + "and (:q is null or lower(coalesce(u.fullName, '')) like lower(concat('%', :q, '%')) "
+            + "or lower(coalesce(u.email, '')) like lower(concat('%', :q, '%')) "
+            + "or coalesce(u.phone, '') like concat('%', :q, '%')) "
+            + "order by u.createdAt desc")
+    org.springframework.data.domain.Page<User> searchCustomers(
+            @Param("userType") com.farmers2customers.user.entity.UserType userType,
+            @Param("status") com.farmers2customers.user.entity.UserStatus status,
+            @Param("q") String q,
+            org.springframework.data.domain.Pageable pageable);
+
     @Query("select u from User u left join fetch u.roles where u.id = :id")
     Optional<User> findByIdWithRoles(@Param("id") Long id);
 

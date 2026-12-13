@@ -28,6 +28,7 @@ import com.farmers2customers.catalog.dto.AdminOutletProductDto;
 import com.farmers2customers.catalog.dto.InventoryDto;
 import com.farmers2customers.catalog.entity.StoreInventory;
 import com.farmers2customers.catalog.service.OutletAdminCatalogService;
+import com.farmers2customers.common.audit.AuditService;
 import com.farmers2customers.common.error.ApiException;
 import com.farmers2customers.common.error.ErrorCode;
 import com.farmers2customers.common.security.AppUserPrincipal;
@@ -48,13 +49,16 @@ public class AdminOutletCatalogController {
     private final OutletScopeService outletScope;
     private final InventoryService inventoryService;
     private final StockMovementRepository movementRepository;
+    private final AuditService auditService;
 
     public AdminOutletCatalogController(OutletAdminCatalogService outletAdmin, OutletScopeService outletScope,
-                                        InventoryService inventoryService, StockMovementRepository movementRepository) {
+                                        InventoryService inventoryService, StockMovementRepository movementRepository,
+                                        AuditService auditService) {
         this.outletAdmin = outletAdmin;
         this.outletScope = outletScope;
         this.inventoryService = inventoryService;
         this.movementRepository = movementRepository;
+        this.auditService = auditService;
     }
 
     @GetMapping("/products")
@@ -73,6 +77,8 @@ public class AdminOutletCatalogController {
                                                @Valid @RequestBody AvailabilityRequest req) {
         requireAccess(principal, storeId);
         var sp = outletAdmin.setAvailability(storeId, productId, req.available());
+        auditService.recordChange(principal.userId(), "STAFF", "OUTLET_PRODUCT_AVAILABILITY_UPDATED",
+                "product", String.valueOf(productId), storeId, null, null, null);
         return Map.of("productId", productId, "isOffered", sp.isOffered(),
                 "availabilityStatus", sp.getAvailabilityStatus());
     }
@@ -96,6 +102,8 @@ public class AdminOutletCatalogController {
                         req.costPrice(), req.competitorPrice(), provisional)
                 : outletAdmin.setPrice(storeId, variantId, req.sellingPrice(), req.mrp(),
                         req.costPrice(), req.competitorPrice(), provisional);
+        auditService.recordChange(principal.userId(), "STAFF", "OUTLET_PRICE_UPDATED",
+                "product", String.valueOf(variantId == 0 ? productId : variantId), storeId, null, null, null);
         return Map.of("variantId", variantId == 0 ? "" : variantId, "productId",
                 variantId == 0 ? productId : "", "sellingPrice", p.getPrice(),
                 "mrp", p.getCompareAt() == null ? "" : p.getCompareAt(),

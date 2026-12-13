@@ -1,11 +1,13 @@
 import { Suspense, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  BarChart3, Boxes, ChevronRight, ClipboardList, Columns3, GitCompareArrows, IndianRupee,
+  BarChart3, Bell, Boxes, ChevronRight, ClipboardList, Columns3, GitCompareArrows, IndianRupee,
   LayoutDashboard, LayoutGrid, LifeBuoy, Lightbulb, MapPinned, Menu, Package,
   ScanBarcode, Settings, Store, TicketPercent, Truck, Upload, Users, X,
 } from 'lucide-react';
-import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+
+import { api } from '../lib/api.js';
 
 import { useAuth } from '../lib/auth.jsx';
 import { isAllOutlet, navFor, roleLabel } from '../lib/roles.js';
@@ -37,7 +39,22 @@ export function AdminShell() {
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [alerts, setAlerts] = useState(null);
   const [navOpen, setNavOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isAuthed) return;
+    let cancelled = false;
+    const loadAlerts = () => {
+      api('/admin/notifications/summary', { params: { storeId: storeId ?? undefined } })
+        .then((d) => { if (!cancelled) setAlerts(d); })
+        .catch(() => {});
+    };
+    loadAlerts();
+    const id = setInterval(loadAlerts, 30000);
+    return () => { cancelled = true; clearInterval(id); };
+  }, [isAuthed, storeId]);
 
   // Close the mobile drawer whenever the route changes.
   useEffect(() => { setNavOpen(false); }, [location.pathname]);
@@ -184,6 +201,50 @@ export function AdminShell() {
           {needsOutlet && !storeId && stores.length > 0 && (
             <span className="hidden text-xs text-warning sm:inline">Select an outlet to continue</span>
           )}
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setNotifOpen((o) => !o)}
+              className="relative flex h-9 w-9 items-center justify-center rounded-md text-ink-soft hover:bg-neutral-soft hover:text-ink"
+              aria-label="Operational alerts"
+              aria-expanded={notifOpen}
+            >
+              <Bell size={18} />
+              {(alerts?.totalAlerts ?? 0) > 0 && (
+                <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white">
+                  {alerts.totalAlerts > 99 ? '99+' : alerts.totalAlerts}
+                </span>
+              )}
+            </button>
+            <AnimatePresence>
+              {notifOpen && (
+                <>
+                  <div className="fixed inset-0 z-10" onClick={() => setNotifOpen(false)} />
+                  <motion.div
+                    initial={{ opacity: 0, y: -4, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                    transition={{ duration: 0.15 }}
+                    className="absolute right-0 z-20 mt-1.5 w-64 rounded-md border border-line bg-white p-2 shadow-pop"
+                  >
+                    <div className="border-b border-line px-2 py-1.5 text-xs font-semibold text-ink">Operational Alerts</div>
+                    <div className="mt-1 space-y-1 text-xs">
+                      <Link to="/orders" onClick={() => setNotifOpen(false)} className="flex items-center justify-between rounded px-2 py-1.5 hover:bg-neutral-soft">
+                        <span>Pending orders</span>
+                        <span className="font-semibold text-brand">{alerts?.pendingOrdersCount ?? 0}</span>
+                      </Link>
+                      <Link to="/inventory?filter=low_or_out" onClick={() => setNotifOpen(false)} className="flex items-center justify-between rounded px-2 py-1.5 hover:bg-neutral-soft">
+                        <span>Low / out of stock SKUs</span>
+                        <span className="font-semibold text-warning">{(alerts?.lowStockCount ?? 0) + (alerts?.outOfStockCount ?? 0)}</span>
+                      </Link>
+                      <Link to="/support" onClick={() => setNotifOpen(false)} className="flex items-center justify-between rounded px-2 py-1.5 hover:bg-neutral-soft">
+                        <span>Open support tickets</span>
+                        <span className="font-semibold text-ink">{alerts?.openTicketsCount ?? 0}</span>
+                      </Link>
+                    </div>
+                  </motion.div>
+                </>
+              )}
+            </AnimatePresence>
+          </div>
           <div className="relative shrink-0">
             <button
               className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-neutral-soft"

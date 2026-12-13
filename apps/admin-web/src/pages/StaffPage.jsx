@@ -4,7 +4,7 @@ import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { ASSIGNABLE_ROLES, isAllOutlet, roleLabel } from '../lib/roles.js';
-import { Badge, Card, EmptyState, Field, inputCls, Modal, PageHeader, Pagination, Skeleton, statusTone } from '../components/ui.jsx';
+import { Badge, Card, EmptyState, ErrorState, Field, inputCls, Modal, PageHeader, Pagination, Skeleton, statusTone } from '../components/ui.jsx';
 
 const EMPTY = { fullName: '', email: '', password: '', roles: [], storeIds: [], status: 'ACTIVE' };
 
@@ -12,18 +12,20 @@ export default function StaffPage() {
   const { stores } = useAuth();
   const { toast, error: toastError } = useToast();
   const [data, setData] = useState(null);
+  const [err, setErr] = useState(null);
   const [page, setPage] = useState({ number: 0, totalPages: 0 });
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
 
   function load(p = page.number) {
+    setErr(null);
     api('/admin/staff', { params: { page: p, size: 20 } })
       .then((res) => {
         setData(res.content || []);
         setPage({ number: res.page?.number ?? p, totalPages: res.page?.totalPages ?? 1 });
       })
-      .catch((e) => toastError(e.message));
+      .catch((e) => { setErr(e.message); toastError(e.message); });
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => load(0), []);
@@ -66,7 +68,9 @@ export default function StaffPage() {
   return (
     <div>
       <PageHeader title="Staff & permissions" subtitle="Accounts and outlet assignments" actions={<button className="btn-primary" onClick={openNew}>New staff</button>} />
-      {!data ? <Skeleton className="h-96" /> : data.length === 0 ? <EmptyState title="No staff" /> : (
+      {err ? <ErrorState message={err} onRetry={() => load(0)} /> : !data ? <Skeleton className="h-96" /> : data.length === 0 ? (
+        <EmptyState title="No staff" hint="Add staff accounts and assign outlet permissions." action={<button className="btn-primary" onClick={openNew}>New staff</button>} />
+      ) : (
         <Card className="overflow-x-auto">
           <table className="w-full min-w-[720px] text-sm">
             <thead>

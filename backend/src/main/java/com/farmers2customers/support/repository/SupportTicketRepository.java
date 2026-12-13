@@ -17,6 +17,10 @@ public interface SupportTicketRepository extends JpaRepository<SupportTicket, Lo
 
     Optional<SupportTicket> findByIdAndUserId(Long id, Long userId);
 
+    @Query("select count(t) from SupportTicket t where t.status in ('OPEN','IN_PROGRESS','WAITING_FOR_CUSTOMER') "
+            + "and (:storeIds is null or t.storeId is null or t.storeId in :storeIds)")
+    long countOpenByScope(@Param("storeIds") java.util.Collection<Long> storeIds);
+
     /** Staff inbox: status/category/priority/store/assignee filters plus a
      *  free-text search across ticket number, subject and order id. Ordered by
      *  latest activity. {@code scopeAll} bypasses outlet scoping (SUPER_ADMIN);

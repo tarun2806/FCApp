@@ -27,6 +27,7 @@ export function useDailyRevenue(stores, scopeStoreId, range) {
 
   const fromKey = range?.from ? dayKey(range.from) : null;
   const toKey = range?.to ? dayKey(range.to) : null;
+  const granularity = range?.granularity || 'DAILY';
 
   useEffect(() => {
     let cancelled = false;
@@ -40,6 +41,7 @@ export function useDailyRevenue(stores, scopeStoreId, range) {
             storeId: scopeStoreId || undefined,
             from: fromKey,
             to: toKey,
+            granularity,
           },
         });
         const days = Array.isArray(res?.days) ? res.days : [];
@@ -47,8 +49,8 @@ export function useDailyRevenue(stores, scopeStoreId, range) {
           setData(days.map((d, i) => ({
             key: d.date,
             label: days.length <= 8 || i === days.length - 1
-              ? dayLabel(d.date)
-              : (i % Math.ceil(days.length / 8) === 0 ? dayLabel(d.date) : ''),
+              ? (granularity === 'DAILY' ? dayLabel(d.date) : d.date)
+              : (i % Math.ceil(days.length / 8) === 0 ? (granularity === 'DAILY' ? dayLabel(d.date) : d.date) : ''),
             value: Number(d.revenue || 0),
           })));
         }
@@ -57,7 +59,7 @@ export function useDailyRevenue(stores, scopeStoreId, range) {
       }
     })();
     return () => { cancelled = true; };
-  }, [scopeStoreId, fromKey, toKey]);
+  }, [scopeStoreId, fromKey, toKey, granularity]);
 
   return { data, error };
 }

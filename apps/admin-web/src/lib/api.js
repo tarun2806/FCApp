@@ -185,8 +185,29 @@ function readCache(key) {
     const raw = sessionStorage.getItem(key);
     if (!raw) return null;
     const { data, ts } = JSON.parse(raw);
-    return Date.now() - ts <= CACHE_TTL_MS ? data : null;
+    return typeof ts === 'number' && Date.now() - ts <= CACHE_TTL_MS ? data : null;
   } catch { return null; }
+}
+
+export function clearAdminCache() {
+  try {
+    const keys = [];
+    for (let i = 0; i < sessionStorage.length; i += 1) {
+      const k = sessionStorage.key(i);
+      if (k && k.startsWith('f2c.adminCache.')) keys.push(k);
+    }
+    keys.forEach((k) => sessionStorage.removeItem(k));
+  } catch { /* ignore storage errors */ }
+}
+
+function friendlyHttpMessage(status) {
+  if (status === 401) return 'Session expired. Please sign in again.';
+  if (status === 403) return 'You do not have permission to perform this action.';
+  if (status === 404) return 'The requested record could not be found.';
+  if (status === 409) return 'This record changed elsewhere. Refresh and try again.';
+  if (status === 429) return 'Too many requests. Please wait a moment and try again.';
+  if (status >= 500) return 'Server error. Please try again shortly.';
+  return 'Could not complete your request. Please try again.';
 }
 
 function writeCache(key, data) {
@@ -296,9 +317,16 @@ export async function api(path, { method = 'GET', body, params, auth = true, ide
 
   if (res.status === 204) return null;
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
+  let data = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = null;
+    }
+  }
   if (!res.ok) {
-    throw new ApiError(res.status, data?.code, data?.message || data?.detail || `HTTP ${res.status}`, data);
+    throw new ApiError(res.status, data?.code, data?.message || data?.detail || friendlyHttpMessage(res.status), data);
   }
   if (ckey && data != null) writeCache(ckey, data);
   else if (!cacheable) invalidateAfterMutation(path);
@@ -319,8 +347,33 @@ export async function apiUpload(path, formData) {
   });
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    const err = new ApiError(res.status, data?.code, data?.message || data?.detail || `HTTP ${res.status}`, data);
+    const err = new ApiError(res.status, data?.code, data?.message || data?.detail || friendlyHttpMessage(res.status), data);
     throw err;
   }
   return data;
+}
+
+export async function downloadAdminCsv(path, filename, params) {
+  const url = new URL(`${API_BASE_URL}${path}`);
+  if (params) {
+    for (const [k, v] of Object.entries(params)) {
+      if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
+    }
+  }
+  const res = await fetch(url, {
+    headers: { Authorization: `Bearer ${getAccessToken()}` },
+    credentials: 'include',
+  });
+  if (!res.ok) {
+    throw new ApiError(res.status, null, friendlyHttpMessage(res.status));
+  }
+  const blob = await res.blob();
+  const href = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = href;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(href);
 }

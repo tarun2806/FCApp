@@ -84,7 +84,10 @@ export function MobileHeader() {
 const RECENT_KEY = 'f2c.recentSearches';
 
 function getRecent() {
-  try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch { return []; }
+  try {
+    const parsed = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
+  } catch { return []; }
 }
 function pushRecent(q) {
   if (!q) return;

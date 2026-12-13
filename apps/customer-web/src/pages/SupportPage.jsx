@@ -43,7 +43,7 @@ const STATUS_TABS = [
 const STATUS_STYLE = {
   OPEN: 'bg-amber-100 text-amber-800',
   IN_PROGRESS: 'bg-blue-100 text-blue-800',
-  WAITING_FOR_CUSTOMER: 'bg-purple-100 text-purple-800',
+  WAITING_FOR_CUSTOMER: 'bg-accent-soft text-accent-dark',
   RESOLVED: 'bg-green-100 text-green-800',
   CLOSED: 'bg-neutral-soft text-muted',
 };
@@ -362,7 +362,7 @@ function TicketChat({ id, onBack }) {
   const resolved = t.status === 'RESOLVED';
 
   return (
-    <div className="mx-auto flex h-[calc(100vh-8rem)] max-w-2xl flex-col">
+    <div className="mx-auto flex h-[calc(100dvh-8rem)] max-w-2xl flex-col">
       <button onClick={onBack} className="self-start text-sm font-medium text-brand hover:underline">← All tickets</button>
       <div className="mt-2 flex items-start justify-between gap-3 rounded-xl border border-black/[0.06] bg-white p-3.5 shadow-xs">
         <div className="min-w-0">

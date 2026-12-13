@@ -137,11 +137,28 @@ export async function api(path, { method = 'GET', body, params, auth = true, ide
     }
   }
 
+function friendlyHttpMessage(status) {
+  if (status === 401) return 'Session expired. Please sign in again.';
+  if (status === 403) return 'You do not have permission to perform this action.';
+  if (status === 404) return 'The requested item could not be found.';
+  if (status === 409) return 'This item changed elsewhere. Please refresh and try again.';
+  if (status === 429) return 'Too many requests. Please wait a moment and try again.';
+  if (status >= 500) return 'Something went wrong on our side. Please try again shortly.';
+  return 'Could not complete your request. Please try again.';
+}
+
   if (res.status === 204) return null;
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
+  let data = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = null;
+    }
+  }
   if (!res.ok) {
-    throw new ApiError(res.status, data?.code, data?.message || data?.detail || `HTTP ${res.status}`, data);
+    throw new ApiError(res.status, data?.code, data?.message || data?.detail || friendlyHttpMessage(res.status), data);
   }
   if (ckey && data != null) writeCache(ckey, data);
   return data;

@@ -77,9 +77,17 @@ export default function AccountPage() {
     finally { setVerifyBusy(false); }
   };
 
+  const [signingOut, setSigningOut] = useState(false);
+
   const signOut = async () => {
-    await logout();
-    navigate('/', { replace: true });
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await logout();
+      navigate('/', { replace: true });
+    } finally {
+      setSigningOut(false);
+    }
   };
 
   return (
@@ -138,8 +146,8 @@ export default function AccountPage() {
 
       <Section title="Account actions">
         <StaggerItem>
-        <button onClick={signOut} className="block w-full rounded-xl border border-black/[0.06] bg-white p-4 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-md">
-          <p className="font-semibold">Sign out</p>
+        <button type="button" onClick={signOut} disabled={signingOut} className="block w-full rounded-xl border border-black/[0.06] bg-white p-4 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-md disabled:opacity-50">
+          <p className="font-semibold">{signingOut ? 'Signing out…' : 'Sign out'}</p>
           <p className="mt-1 text-xs text-muted">Sign out of this device</p>
         </button>
         </StaggerItem>

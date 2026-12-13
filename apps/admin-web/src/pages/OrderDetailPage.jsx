@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { Package } from 'lucide-react';
 
 import { api, newIdempotencyKey } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
@@ -109,7 +110,14 @@ export default function OrderDetailPage() {
       <PageHeader
         title={o.orderNumber}
         subtitle={`${o.store?.name || ''} · placed ${formatDateTime(totals.placedAt)}`}
-        actions={<Badge tone={statusTone(o.status)}>{(o.status || '').replace(/_/g, ' ')}</Badge>}
+        actions={(
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => window.print()} className="btn-secondary !py-1 !text-xs print:hidden">
+              Print invoice
+            </button>
+            <Badge tone={statusTone(o.status)}>{(o.status || '').replace(/_/g, ' ')}</Badge>
+          </div>
+        )}
       />
       <Link to="/orders" className="mb-4 inline-block text-xs text-brand hover:underline">← Order queue</Link>
 
@@ -134,7 +142,7 @@ export default function OrderDetailPage() {
                       <div className="flex items-center gap-2.5">
                         {i.imageUrl
                           ? <img src={i.imageUrl} alt="" className="h-10 w-10 shrink-0 rounded-md object-cover" />
-                          : <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-gradient-to-br from-brand-soft to-canvas text-lg" aria-hidden>🥬</div>}
+                          : <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-brand-soft text-brand" aria-hidden><Package size={18} /></div>}
                         <div>
                           <div className="font-medium">{i.productName}</div>
                           <div className="text-xs text-muted">{i.variantName}{i.sku ? ` · ${i.sku}` : ''}</div>
@@ -147,11 +155,17 @@ export default function OrderDetailPage() {
                         value={packed[i.id] ?? ''} onChange={(e) => setPacked({ ...packed, [i.id]: e.target.value })} />
                     </td>
                     <td className="px-4 py-2.5">
-                      <select className={inputCls('!w-auto !py-1 text-xs')} value={i.fulfilmentStatus || ''}
+                      <select className={inputCls('!w-auto !py-1 text-xs')} disabled={busy} value={i.fulfilmentStatus || ''}
                         onChange={async (e) => {
-                          await api(`/admin/stores/${storeId}/orders/${orderId}/items/${i.id}`, {
-                            method: 'PUT', body: { packedQuantity: packed[i.id] === '' ? null : Number(packed[i.id]), fulfilmentStatus: e.target.value || null },
-                          }).then(load).catch((er) => toastError(er.message));
+                          if (busy) return;
+                          setBusy(true);
+                          try {
+                            await api(`/admin/stores/${storeId}/orders/${orderId}/items/${i.id}`, {
+                              method: 'PUT', body: { packedQuantity: packed[i.id] === '' ? null : Number(packed[i.id]), fulfilmentStatus: e.target.value || null },
+                            });
+                            load();
+                          } catch (er) { toastError(er.message); }
+                          finally { setBusy(false); }
                         }}>
                         {FULFILMENT.map((f) => <option key={f || 'd'} value={f}>{f ? f.replace(/_/g, ' ') : '—'}</option>)}
                       </select>

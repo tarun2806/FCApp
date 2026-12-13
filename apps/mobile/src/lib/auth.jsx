@@ -36,9 +36,17 @@ export function AuthProvider({ children }) {
         if (cancelled) return;
         if (rt) setTokens(null, rt);
         if (loc) {
-          try { setLocationState(JSON.parse(loc)); } catch { /* ignore corrupt persisted location */ }
+          try {
+            const parsedLoc = JSON.parse(loc);
+            if (parsedLoc && typeof parsedLoc === 'object' && !Array.isArray(parsedLoc)) {
+              setLocationState(parsedLoc);
+            }
+          } catch { /* ignore corrupt persisted location */ }
         }
-        if (addr) setAddressIdState(Number(addr));
+        if (addr) {
+          const n = Number(addr);
+          if (Number.isInteger(n) && n > 0) setAddressIdState(n);
+        }
         setOnboarded(ob === '1');
         if (rt) {
           const data = await refreshSession().catch(() => null);

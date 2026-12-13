@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 
-import { api } from '../lib/api.js';
+import { api, downloadAdminCsv } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { money, qty } from '../lib/format.js';
@@ -31,6 +32,7 @@ export default function InventoryPage() {
   const [adjusting, setAdjusting] = useState(null); // inventory row
   const [adjForm, setAdjForm] = useState({ type: 'RECEIPT', quantityDelta: '', reason: '' });
   const [busy, setBusy] = useState(false);
+  const [quickBusyId, setQuickBusyId] = useState(null);
   const [tab, setTab] = useState('stock');
   const [movements, setMovements] = useState(null);
   const [summary, setSummary] = useState(null);
@@ -162,6 +164,8 @@ export default function InventoryPage() {
 
   /** Quick inline adjustment (+10 / -1) — posts a signed ADJUSTMENT movement. */
   async function quickAdjust(r, delta) {
+    if (quickBusyId === r.id) return;
+    setQuickBusyId(r.id);
     try {
       await api(`/admin/stores/${storeId}/inventory/${r.id}/adjustments`, {
         method: 'POST',
@@ -170,6 +174,7 @@ export default function InventoryPage() {
       toast(`Stock ${delta > 0 ? 'increased' : 'decreased'} by ${Math.abs(delta)}`);
       load();
     } catch (e) { toastError(e.message); }
+    finally { setQuickBusyId((cur) => (cur === r.id ? null : cur)); }
   }
 
   async function submitAdjust(e) {
@@ -242,6 +247,13 @@ export default function InventoryPage() {
         subtitle={storeName}
         actions={(
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <button
+              type="button"
+              className="btn-secondary !py-1.5 text-xs"
+              onClick={() => downloadAdminCsv('/admin/exports/inventory.csv', `inventory-store-${storeId}.csv`, { storeId }).catch((e) => toastError(e.message))}
+            >
+              Export CSV
+            </button>
             <div className="flex rounded-md border border-line">
               {['stock', 'movements'].map((t) => (
                 <button key={t} onClick={() => setTab(t)}
@@ -266,7 +278,14 @@ export default function InventoryPage() {
                   ))}
                 </select>
                 <input className={inputCls('!w-full sm:!w-48')} placeholder="Search product or SKU" value={q} onChange={(e) => setQ(e.target.value)} />
-                <div className="flex rounded-md border border-line">
+                <button
+              type="button"
+              className="btn-secondary !py-1.5 text-xs"
+              onClick={() => downloadAdminCsv('/admin/exports/inventory.csv', `inventory-store-${storeId}.csv`, { storeId }).catch((e) => toastError(e.message))}
+            >
+              Export CSV
+            </button>
+            <div className="flex rounded-md border border-line">
                   {[['all', 'All'], ['low', 'Low stock'], ['low_or_out', 'Low or out']].map(([v, label]) => (
                     <button key={v} onClick={() => setStockFilter(v)}
                       className={`px-2.5 py-1.5 text-xs font-medium first:rounded-l-md last:rounded-r-md ${stockFilter === v ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-neutral-soft'}`}>
@@ -308,7 +327,9 @@ export default function InventoryPage() {
                         onClick={() => toggleCategoryCollapse(group.label)}
                       >
                         <td colSpan={8} className="px-4 py-2 text-xs font-semibold uppercase tracking-wide text-ink-soft">
-                          <span className="mr-2 inline-block w-3 text-muted">{isCollapsed ? '▸' : '▾'}</span>
+                          <span className="mr-2 inline-flex align-middle text-muted" aria-hidden>
+                            {isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+                          </span>
                           {group.label}
                           <span className="ml-2 font-normal text-muted">({group.items.length})</span>
                         </td>
@@ -331,9 +352,9 @@ export default function InventoryPage() {
                             <td className="px-4 py-2.5"><Badge tone={statusTone(out ? 'OUT_OF_STOCK' : low ? 'LOW_STOCK' : 'IN_STOCK')}>{out ? 'Out of stock' : low ? 'Low stock' : 'In stock'}</Badge></td>
                             <td className="px-4 py-2.5">
                               <div className="flex items-center justify-end gap-1.5">
-                                <button className="btn-secondary !px-2 !py-1 text-xs" onClick={() => quickAdjust(r, -1)} title="Decrease stock by 1" aria-label={`Decrease ${r.productName} stock by 1`}>−1</button>
-                                <button className="btn-secondary !px-2 !py-1 text-xs" onClick={() => quickAdjust(r, 10)} title="Increase stock by 10" aria-label={`Increase ${r.productName} stock by 10`}>+10</button>
-                                <button className="btn-secondary !px-2.5 !py-1 text-xs" onClick={() => openAdjust(r)}>Adjust</button>
+                                <button type="button" disabled={quickBusyId === r.id} className="btn-secondary !px-2 !py-1 text-xs disabled:opacity-50" onClick={() => quickAdjust(r, -1)} title="Decrease stock by 1" aria-label={`Decrease ${r.productName} stock by 1`}>−1</button>
+                                <button type="button" disabled={quickBusyId === r.id} className="btn-secondary !px-2 !py-1 text-xs disabled:opacity-50" onClick={() => quickAdjust(r, 10)} title="Increase stock by 10" aria-label={`Increase ${r.productName} stock by 10`}>+10</button>
+                                <button type="button" className="btn-secondary !px-2.5 !py-1 text-xs" onClick={() => openAdjust(r)}>Adjust</button>
                               </div>
                             </td>
                           </tr>

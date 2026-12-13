@@ -33,6 +33,7 @@ export default function CheckoutScreen() {
   const [state, setState] = useState('loading');
   const [error, setError] = useState(null);
   const [placing, setPlacing] = useState(false);
+  const [savingAddr, setSavingAddr] = useState(false);
   const [placeError, setPlaceError] = useState('');
   const [paying, setPaying] = useState(false);
 
@@ -73,6 +74,8 @@ export default function CheckoutScreen() {
   useEffect(() => { loadQuote(); }, [quoteBody]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const createAddress = async () => {
+    if (savingAddr) return;
+    setSavingAddr(true);
     try {
       const a = await api('/addresses', { method: 'POST', body: addrForm });
       if (a.matchedExisting) {
@@ -86,6 +89,7 @@ export default function CheckoutScreen() {
       }
       setShowNewAddr(false);
     } catch (e) { Alert.alert('Error', e.message); }
+    finally { setSavingAddr(false); }
   };
 
   // One idempotency key per checkout ATTEMPT, persisted in SecureStore before
@@ -115,6 +119,7 @@ export default function CheckoutScreen() {
   });
 
   const placeOrder = async () => {
+    if (placing || paying) return;
     // Never create an ONLINE order when the native SDK cannot launch — COD
     // stays available, and no pending-payment order is orphaned.
     if (paymentMethod !== 'COD' && !isRazorpayAvailable()) {
@@ -270,7 +275,7 @@ export default function CheckoutScreen() {
   const methods = quote?.paymentMethods || ['COD'];
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}>
     <ScrollView style={{ flex: 1, backgroundColor: COLORS.canvas }} contentContainerStyle={{ padding: 14, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
       {/* Address */}
       <Card>
@@ -296,7 +301,7 @@ export default function CheckoutScreen() {
               <Field label="Contact phone"><Input keyboardType="phone-pad" maxLength={10} value={addrForm.contactPhone.replace(/\D/g, '').slice(-10)} onChangeText={(v) => setAddrForm({ ...addrForm, contactPhone: v.replace(/\D/g, '').slice(0, 10) })} /></Field>
               <Field label="Address line"><Input value={addrForm.line1} onChangeText={(v) => setAddrForm({ ...addrForm, line1: v })} /></Field>
               <Field label="Area"><Input value={addrForm.area} onChangeText={(v) => setAddrForm({ ...addrForm, area: v })} /></Field>
-              <PrimaryButton title="Save address" onPress={createAddress} />
+              <PrimaryButton title={savingAddr ? 'Saving…' : 'Save address'} onPress={createAddress} loading={savingAddr} disabled={savingAddr} />
             </View>
           )}
           {!addressId && <Text style={{ color: COLORS.warning, fontSize: 12 }}>Select or add a delivery address to see pricing.</Text>}

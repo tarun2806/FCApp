@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Inbox as InboxIcon, RefreshCw, Search } from 'lucide-react';
+import { Inbox as InboxIcon, Paperclip, RefreshCw, Search } from 'lucide-react';
 
 import { api, newIdempotencyKey } from '../lib/api.js';
 import { useToast } from '../lib/toast.jsx';
@@ -20,7 +20,7 @@ export default function SupportPage() {
   useEffect(() => { if (id) setSelectedId(Number(id)); }, [id]);
 
   return (
-    <div className="flex h-[calc(100vh-8.5rem)] min-h-[540px] flex-col gap-4">
+    <div className="flex h-[calc(100dvh-8.5rem)] md:min-h-[540px] flex-col gap-4">
       <PageHeader title="Support inbox" subtitle="Two-way customer conversations" />
       <Inbox selectedId={selectedId} onSelect={setSelectedId} />
     </div>
@@ -291,8 +291,8 @@ function Conversation({ ticketId, toast, toastError, onChanged }) {
         {file && <p className="mb-2 text-xs text-muted">Attached: {file.name} <button type="button" className="text-red-600" onClick={() => setFile(null)}>remove</button></p>}
         <div className="flex gap-2">
           {!noteMode && (
-            <label className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-md border border-line text-lg" title="Attach image">
-              📎
+            <label className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-md border border-line text-ink-soft hover:text-ink" title="Attach image">
+              <Paperclip size={16} aria-hidden />
               <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
                 onChange={(e) => {
                   const f = e.target.files?.[0] || null;

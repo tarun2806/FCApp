@@ -206,6 +206,8 @@ resource "aws_elasticache_replication_group" "redis" {
   security_group_ids         = [aws_security_group.redis.id]
   transit_encryption_enabled = true
   at_rest_encryption_enabled = true
+  snapshot_retention_limit   = var.environment == "prod" ? 7 : 1
+  snapshot_window            = "03:30-04:30"
   auth_token                 = var.redis_auth_token != "" ? var.redis_auth_token : null
   apply_immediately          = true
   tags                       = { Name = "f2c-${var.environment}-redis" }
@@ -215,6 +217,13 @@ resource "aws_elasticache_replication_group" "redis" {
 
 resource "aws_s3_bucket" "images" {
   bucket = "f2c-${var.environment}-images-${data.aws_caller_identity.current.account_id}"
+}
+
+resource "aws_s3_bucket_versioning" "images" {
+  bucket = aws_s3_bucket.images.id
+  versioning_configuration {
+    status = "Enabled"
+  }
 }
 
 resource "aws_s3_bucket_public_access_block" "images" {
@@ -536,6 +545,7 @@ resource "aws_ecs_task_definition" "app" {
       { name = "PORT", value = "8080" },
       { name = "SPRING_PROFILES_ACTIVE", value = var.environment },
       { name = "F2C_RATE_LIMIT_BACKEND", value = "redis" },
+      { name = "F2C_REDIS_HEALTH_ENABLED", value = "true" },
       { name = "F2C_STORAGE_BACKEND", value = "s3" },
       { name = "F2C_S3_BUCKET", value = aws_s3_bucket.images.bucket },
       { name = "F2C_S3_PUBLIC_BASE_URL", value = "https://${aws_cloudfront_distribution.images.domain_name}" },
@@ -560,6 +570,7 @@ resource "aws_ecs_task_definition" "app" {
       { name = "F2C_SMS_SENDER_ID", valueFrom = "${aws_secretsmanager_secret.app.arn}:F2C_SMS_SENDER_ID::" },
       { name = "F2C_SMS_DLT_TEMPLATE_ID", valueFrom = "${aws_secretsmanager_secret.app.arn}:F2C_SMS_DLT_TEMPLATE_ID::" },
       { name = "F2C_SMS_AUTH_KEY", valueFrom = "${aws_secretsmanager_secret.app.arn}:F2C_SMS_AUTH_KEY::" },
+      { name = "F2C_TRUSTED_PROXIES", valueFrom = "${aws_secretsmanager_secret.app.arn}:F2C_TRUSTED_PROXIES::" },
     ]
     logConfiguration = {
       logDriver = "awslogs"
@@ -612,6 +623,10 @@ resource "aws_ecs_service" "app" {
 
 # ---------------- Monitoring ----------------
 
+resource "aws_sns_topic" "alerts" {
+  name = "f2c-${var.environment}-alerts"
+}
+
 resource "aws_cloudwatch_metric_alarm" "app_5xx" {
   alarm_name          = "f2c-${var.environment}-alb-5xx"
   comparison_operator = "GreaterThanThreshold"
@@ -622,6 +637,8 @@ resource "aws_cloudwatch_metric_alarm" "app_5xx" {
   statistic           = "Sum"
   threshold           = 10
   alarm_description   = "Backend 5xx errors"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  ok_actions          = [aws_sns_topic.alerts.arn]
   dimensions = {
     LoadBalancer = aws_lb.main.arn_suffix
     TargetGroup  = aws_lb_target_group.app.arn_suffix
@@ -638,6 +655,8 @@ resource "aws_cloudwatch_metric_alarm" "db_cpu" {
   statistic           = "Average"
   threshold           = 80
   alarm_description   = "RDS CPU high"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  ok_actions          = [aws_sns_topic.alerts.arn]
   dimensions = {
     DBInstanceIdentifier = aws_db_instance.mysql.id
   }
@@ -780,6 +799,8 @@ resource "aws_cloudwatch_metric_alarm" "alb_latency" {
   extended_statistic  = "p95"
   threshold           = 2
   alarm_description   = "Backend p95 response time above 2s"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  ok_actions          = [aws_sns_topic.alerts.arn]
   dimensions = {
     LoadBalancer = aws_lb.main.arn_suffix
     TargetGroup  = aws_lb_target_group.app.arn_suffix
@@ -796,6 +817,8 @@ resource "aws_cloudwatch_metric_alarm" "ecs_cpu" {
   statistic           = "Average"
   threshold           = 80
   alarm_description   = "ECS service CPU sustained high"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  ok_actions          = [aws_sns_topic.alerts.arn]
   dimensions = {
     ClusterName = aws_ecs_cluster.main.name
     ServiceName = aws_ecs_service.app.name

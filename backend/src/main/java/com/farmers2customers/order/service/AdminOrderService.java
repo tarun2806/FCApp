@@ -83,6 +83,18 @@ public class AdminOrderService {
     }
 
     @Transactional(readOnly = true)
+    public Page<OrderSummaryDto> queueAll(java.util.Collection<Long> storeIds, String status, Instant from, Instant to,
+                                          String query, String paymentStatus, Pageable pageable) {
+        String st = status == null || status.isBlank() ? null : status.toUpperCase();
+        String ps = paymentStatus == null || paymentStatus.isBlank() ? null : paymentStatus.toUpperCase();
+        String q = query == null || query.isBlank() ? null : query.trim();
+        Page<Order> page = orderRepository.queueAll(storeIds, st, from, to, q, ps, pageable);
+        Map<Long, OrderSummaryDto> byId = orderService.summaries(page.getContent()).stream()
+                .collect(java.util.stream.Collectors.toMap(OrderSummaryDto::id, d -> d));
+        return page.map(o -> byId.get(o.getId()));
+    }
+
+    @Transactional(readOnly = true)
     public OrderDetailDto detail(Long storeId, Long orderId) {
         return orderService.detailOf(orderService.byIdAndStore(storeId, orderId));
     }

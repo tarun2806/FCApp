@@ -4,7 +4,7 @@ import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { money } from '../lib/format.js';
-import { Badge, Card, EmptyState, Field, inputCls, Modal, PageHeader, Pagination, Skeleton, statusTone } from '../components/ui.jsx';
+import { Badge, Card, EmptyState, ErrorState, Field, inputCls, Modal, PageHeader, Pagination, Skeleton, statusTone } from '../components/ui.jsx';
 
 const EMPTY = {
   code: '', description: '', discountType: 'PERCENT', discountValue: '', maxDiscount: '',
@@ -15,18 +15,20 @@ export default function CouponsPage() {
   const { toast, error: toastError } = useToast();
   const { stores } = useAuth();
   const [data, setData] = useState(null);
+  const [err, setErr] = useState(null);
   const [page, setPage] = useState({ number: 0, totalPages: 0 });
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
 
   function load(p = page.number) {
+    setErr(null);
     api('/admin/coupons', { params: { page: p, size: 20 } })
       .then((res) => {
         setData(res.content || []);
         setPage({ number: res.page?.number ?? p, totalPages: res.page?.totalPages ?? 1 });
       })
-      .catch((e) => toastError(e.message));
+      .catch((e) => { setErr(e.message); toastError(e.message); });
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => load(0), []);
@@ -78,7 +80,9 @@ export default function CouponsPage() {
   return (
     <div>
       <PageHeader title="Coupons" subtitle="Discount codes for checkout" actions={<button className="btn-primary" onClick={openNew}>New coupon</button>} />
-      {!data ? <Skeleton className="h-96" /> : data.length === 0 ? <EmptyState title="No coupons" /> : (
+      {err ? <ErrorState message={err} onRetry={() => load(0)} /> : !data ? <Skeleton className="h-96" /> : data.length === 0 ? (
+        <EmptyState title="No coupons" hint="Create a discount code to offer promotions at checkout." action={<button className="btn-primary" onClick={openNew}>New coupon</button>} />
+      ) : (
         <Card className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-sm">
             <thead>

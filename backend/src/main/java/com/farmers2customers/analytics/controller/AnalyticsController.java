@@ -47,10 +47,11 @@ public class AnalyticsController {
                                             @RequestParam(required = false)
                                             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                             @RequestParam(required = false)
-                                            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+                                            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                                            @RequestParam(required = false, defaultValue = "DAILY") String granularity) {
         LocalDate f = from != null ? from : LocalDate.now().minusDays(30);
         LocalDate t = to != null ? to : LocalDate.now();
-        return analyticsService.dailyRevenue(principal.userId(), principal.roles(), storeId, f, t);
+        return analyticsService.revenueSeries(principal.userId(), principal.roles(), storeId, f, t, granularity);
     }
 
     @PreAuthorize("#storeId == null or @outletGuard.canAccess(authentication, #storeId)")

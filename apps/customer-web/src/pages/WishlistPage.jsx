@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { X } from 'lucide-react';
 
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
@@ -72,11 +73,15 @@ export default function WishlistPage() {
   };
 
   const remove = async (item) => {
+    if (busy === item.id) return;
+    setBusy(item.id);
     try {
       await api(`/wishlist/items/${item.productId}`, { method: 'DELETE' });
       setItems((x) => x.filter((i) => i.id !== item.id));
     } catch (e) {
       toast.error(e.message);
+    } finally {
+      setBusy((cur) => (cur === item.id ? null : cur));
     }
   };
 
@@ -168,10 +173,11 @@ export default function WishlistPage() {
                       <button
                         type="button"
                         onClick={() => remove(i)}
-                        className="h-8 rounded-lg border border-line px-2.5 text-xs text-muted hover:text-danger"
+                        disabled={busy === i.id}
+                        className="inline-flex h-8 items-center justify-center rounded-lg border border-line px-2.5 text-xs text-muted hover:text-danger disabled:opacity-50"
                         aria-label={`Remove ${i.productName || 'item'} from wishlist`}
                       >
-                        ✕
+                        <X className="h-3.5 w-3.5" aria-hidden />
                       </button>
                     </div>
                   </div>

@@ -112,12 +112,15 @@ export default function AddressesPage() {
   };
 
   const makeDefault = async (a) => {
+    if (busy) return;
+    setBusy(true);
     try {
       await api(`/addresses/${a.id}/default`, { method: 'POST', body: {} });
       setAddressId(a.id);
       toast.toast('Default address updated');
       load();
     } catch (e) { toast.error(e.message); }
+    finally { setBusy(false); }
   };
 
   const confirmDelete = async () => {
@@ -170,7 +173,7 @@ export default function AddressesPage() {
                 )}
               </div>
               <div className="flex shrink-0 flex-col gap-1 text-right text-xs">
-                {!a.isDefault && <button onClick={() => makeDefault(a)} className="font-medium text-brand hover:underline">Set default</button>}
+                {!a.isDefault && <button type="button" disabled={busy} onClick={() => makeDefault(a)} className="font-medium text-brand hover:underline disabled:opacity-50">Set default</button>}
                 <button onClick={() => openEdit(a)} className="font-medium text-brand hover:underline">Edit</button>
                 <button onClick={() => setPendingDelete(a)} className="font-medium text-danger hover:underline">Delete</button>
               </div>
@@ -236,7 +239,7 @@ export default function AddressesPage() {
               </span>
               <span className="text-xs text-muted">
                 {form.latitude != null && form.longitude != null
-                  ? `📍 ${Number(form.latitude).toFixed(4)}, ${Number(form.longitude).toFixed(4)}`
+                  ? `Pin: ${Number(form.latitude).toFixed(4)}, ${Number(form.longitude).toFixed(4)}`
                   : 'Recommended for faster delivery'}
               </span>
             </button>

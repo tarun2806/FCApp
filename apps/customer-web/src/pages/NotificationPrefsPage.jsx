@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useToast } from '../lib/toast.jsx';
+import { ErrorCard } from '../components/ui.jsx';
 import { FadeIn } from '../components/animate.jsx';
 
 const GROUPS = [
@@ -25,12 +26,18 @@ export default function NotificationPrefsPage() {
   const { isAuthed } = useAuth();
   const toast = useToast();
   const [prefs, setPrefs] = useState(null);
+  const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     if (!isAuthed) return;
-    api('/users/me/notification-preferences').then(setPrefs).catch((e) => toast.error(e.message));
+    setError(null);
+    api('/users/me/notification-preferences').then(setPrefs).catch((e) => setError(e));
   }, [isAuthed]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const save = async () => {
     setBusy(true);
@@ -48,6 +55,7 @@ export default function NotificationPrefsPage() {
       <Link to="/login?next=/profile/notifications" className="mt-4 inline-block rounded-md bg-brand px-5 py-2.5 font-semibold text-white">Sign in</Link>
     </div>;
   }
+  if (error) return <div className="mx-auto max-w-2xl"><ErrorCard error={error} onRetry={load} /></div>;
   if (!prefs) return <div className="mx-auto max-w-2xl animate-pulse space-y-3"><div className="h-8 w-48 rounded bg-line" /><div className="h-40 rounded bg-line" /></div>;
 
   const toggle = (k) => setPrefs({ ...prefs, [k]: !prefs[k] });

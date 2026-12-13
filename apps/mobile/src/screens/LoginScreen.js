@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -57,6 +57,7 @@ export default function LoginScreen() {
   };
 
   const verify = async (code) => {
+    if (busy) return;
     if (code.length !== 6) { setError('Enter the 6-digit code'); return; }
     setBusy(true); setError('');
     try {
@@ -71,7 +72,7 @@ export default function LoginScreen() {
   };
 
   const resend = async () => {
-    if (resendIn > 0) return;
+    if (busy || resendIn > 0) return;
     setBusy(true); setError('');
     try {
       await requestOtp(phone);
@@ -82,7 +83,8 @@ export default function LoginScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }} keyboardShouldPersistTaps="handled">
         <View style={styles.brand}>
           <Image source={require('../../assets/app-icon.png')} style={styles.logoImg} contentFit="contain" />
           <BrandWordmark />
@@ -135,7 +137,7 @@ export default function LoginScreen() {
                 {resendIn > 0 ? (
                   <Text style={styles.muted}>Resend OTP in {resendIn}s</Text>
                 ) : (
-                  <Pressable onPress={resend}><Text style={styles.link}>Resend OTP</Text></Pressable>
+                  <Pressable onPress={resend} disabled={busy}><Text style={styles.link}>Resend OTP</Text></Pressable>
                 )}
                 <Pressable onPress={() => { setStep('phone'); setOtp(['', '', '', '', '', '']); setError(''); }} style={{ marginTop: 8 }}>
                   <Text style={styles.link}>Change number</Text>
@@ -146,6 +148,7 @@ export default function LoginScreen() {
         </View>
 
         <Text style={styles.foot}>By continuing you agree to our Terms & Privacy Policy</Text>
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 
 import { api } from '../lib/api';
@@ -172,6 +172,7 @@ function TicketChatView({ ticketId, onBack }) {
   };
 
   const reopen = async () => {
+    if (busy) return;
     setBusy(true);
     try {
       const d = await api(`/support/tickets/${ticketId}/reopen`, { method: 'POST', body: {} });
@@ -189,6 +190,7 @@ function TicketChatView({ ticketId, onBack }) {
   const resolved = t.status === 'RESOLVED';
 
   return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}>
     <View style={{ flex: 1, padding: 14, gap: 10 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <Pressable onPress={onBack}><Text style={{ color: COLORS.brand, fontWeight: '700' }}>← All tickets</Text></Pressable>
@@ -197,6 +199,7 @@ function TicketChatView({ ticketId, onBack }) {
       <Text style={{ fontSize: 16, fontWeight: '800', color: COLORS.ink }} numberOfLines={2}>{t.ticketNumber} — {t.subject}</Text>
       <FlatList
         data={messages}
+        keyboardShouldPersistTaps="handled"
         keyExtractor={(m) => String(m.id)}
         contentContainerStyle={{ gap: 8, paddingVertical: 8 }}
         renderItem={({ item: m }) => (
@@ -208,7 +211,7 @@ function TicketChatView({ ticketId, onBack }) {
         )}
       />
       {resolved && (
-        <SecondaryButton title="Reopen ticket" onPress={reopen} disabled={busy} />
+        <SecondaryButton title="Reopen ticket" onPress={reopen} loading={busy} disabled={busy} />
       )}
       {!closed && (
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
@@ -224,6 +227,7 @@ function TicketChatView({ ticketId, onBack }) {
         </View>
       )}
     </View>
+    </KeyboardAvoidingView>
   );
 }
 

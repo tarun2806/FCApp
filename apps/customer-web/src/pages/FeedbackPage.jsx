@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { Star } from 'lucide-react';
 
 import { api, ApiError } from '../lib/api.js';
 import { useToast } from '../lib/toast.jsx';
@@ -84,7 +85,15 @@ export default function FeedbackPage() {
 
       {done ? (
         <div className="rounded-md border border-line bg-white p-6 text-center shadow-card">
-          <p className="text-4xl">{view.rating ? '★'.repeat(view.rating) + '☆'.repeat(5 - view.rating) : '⭐'}</p>
+          <div className="flex justify-center gap-1" aria-label={view.rating ? `${view.rating} out of 5 stars` : 'Rated'}>
+            {STARS.map((n) => (
+              <Star
+                key={n}
+                className={`h-7 w-7 ${(!view.rating || n <= view.rating) ? 'fill-amber-400 text-amber-400' : 'text-line'}`}
+                aria-hidden
+              />
+            ))}
+          </div>
           <p className="mt-3 font-semibold">Thank you for your feedback!</p>
           <p className="mt-1 text-sm text-muted">Your rating helps us serve you better.</p>
           <Link to="/" className="mt-4 inline-block rounded-md bg-brand px-5 py-2.5 text-sm font-semibold text-white">Continue shopping</Link>
@@ -99,8 +108,8 @@ export default function FeedbackPage() {
                   whileTap={{ scale: 1.25 }} transition={{ type: 'spring', stiffness: 500, damping: 18 }}
                   onClick={() => setRating(n)}
                   onMouseEnter={() => setHover(n)} onMouseLeave={() => setHover(0)}
-                  className={`text-3xl transition ${(hover || rating) >= n ? 'text-amber-400' : 'text-line'}`}>
-                  ★
+                  className={`p-1 transition ${(hover || rating) >= n ? 'text-amber-400' : 'text-line'}`}>
+                  <Star className={`h-7 w-7 ${(hover || rating) >= n ? 'fill-amber-400' : ''}`} aria-hidden />
                 </motion.button>
               ))}
             </div>

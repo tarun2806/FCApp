@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { api } from '../lib/api.js';
+import { api, downloadAdminCsv } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { formatDateTime, money, ORDER_STATUS_LABELS } from '../lib/format.js';
 import { Badge, Card, EmptyState, ErrorState, PageHeader, Pagination, Select, Skeleton, inputCls, statusTone } from '../components/ui.jsx';
-import OutletPicker from '../components/OutletPicker.jsx';
 
 const STATUSES = ['', 'PLACED', 'CONFIRMED', 'PICKING', 'PACKED', 'READY_FOR_DISPATCH', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED', 'FAILED'];
 const PAYMENT_STATUSES = [
@@ -37,9 +36,9 @@ export default function OrdersPage() {
   const debounce = useRef(null);
 
   const load = useCallback((p = 0, st = status, ps = payStatus, query = q, f = from, t = to) => {
-    if (!storeId) { setRows([]); return; }
     setErr(null); setLoading(true);
-    api(`/admin/stores/${storeId}/orders`, {
+    const endpoint = storeId ? `/admin/stores/${storeId}/orders` : '/admin/orders';
+    api(endpoint, {
       params: {
         status: st || undefined, paymentStatus: ps || undefined, q: query || undefined,
         from: f ? new Date(`${f}T00:00:00`).toISOString() : undefined,
@@ -64,19 +63,26 @@ export default function OrdersPage() {
 
   const resetFilters = () => { setQInput(''); setQ(''); setFrom(''); setTo(''); setStatus(''); setPayStatus(''); };
 
-  if (!storeId) {
-    return (
-      <div>
-        <PageHeader title="Orders" subtitle="Scope: All outlets — pick one to work its orders" />
-        <OutletPicker stores={stores} onPick={setStoreId}
-          hint="Orders are fulfilled per outlet. Pick an outlet to see its queue — the choice applies across the dashboard." />
-      </div>
-    );
-  }
+  const storeName = storeId ? (stores.find((s) => s.id === storeId)?.name || `Outlet ${storeId}`) : 'All permitted outlets';
 
   return (
     <div>
-      <PageHeader title="Orders" subtitle="Order management for the selected outlet" />
+      <PageHeader
+        title="Orders"
+        subtitle={`Order management — ${storeName}`}
+        actions={(
+          <button
+            type="button"
+            className="btn-secondary text-xs"
+            onClick={() => downloadAdminCsv('/admin/exports/orders.csv', 'orders.csv', {
+              storeId: storeId || undefined,
+              status: status || undefined,
+            }).catch((e) => setErr(e.message))}
+          >
+            Export CSV
+          </button>
+        )}
+      />
 
       {/* Filters */}
       <div className="mb-4 flex flex-wrap items-center gap-2">

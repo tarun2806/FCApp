@@ -9,6 +9,7 @@ import org.springframework.data.web.PagedModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -33,8 +34,10 @@ import com.farmers2customers.catalog.repository.ProductRepository;
 import com.farmers2customers.catalog.repository.ProductVariantRepository;
 import com.farmers2customers.catalog.service.CatalogAdminService;
 import com.farmers2customers.catalog.service.OutletCatalogService;
+import com.farmers2customers.common.audit.AuditService;
 import com.farmers2customers.common.error.ApiException;
 import com.farmers2customers.common.error.ErrorCode;
+import com.farmers2customers.common.security.AppUserPrincipal;
 
 import jakarta.validation.Valid;
 
@@ -49,13 +52,16 @@ public class AdminCatalogController {
     private final OutletCatalogService outletCatalog;
     private final ProductRepository productRepository;
     private final ProductVariantRepository variantRepository;
+    private final AuditService auditService;
 
     public AdminCatalogController(CatalogAdminService catalogAdmin, OutletCatalogService outletCatalog,
-                                  ProductRepository productRepository, ProductVariantRepository variantRepository) {
+                                  ProductRepository productRepository, ProductVariantRepository variantRepository,
+                                  AuditService auditService) {
         this.catalogAdmin = catalogAdmin;
         this.outletCatalog = outletCatalog;
         this.productRepository = productRepository;
         this.variantRepository = variantRepository;
+        this.auditService = auditService;
     }
 
     // ---------- categories ----------
@@ -67,21 +73,31 @@ public class AdminCatalogController {
 
     @PostMapping("/categories")
     @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER')")
-    public ResponseEntity<CategoryDto> createCategory(@Valid @RequestBody CategoryInput input) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(catalogAdmin.createCategory(input));
+    public ResponseEntity<CategoryDto> createCategory(@AuthenticationPrincipal AppUserPrincipal principal,
+                                                      @Valid @RequestBody CategoryInput input) {
+        CategoryDto created = catalogAdmin.createCategory(input);
+        auditService.recordChange(principal.userId(), "STAFF", "CATEGORY_CREATED",
+                "category", String.valueOf(created.id()), null, null, null, null);
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
     @PutMapping("/categories/{id}")
     @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER')")
-    public CategoryDto updateCategory(@PathVariable Long id, @Valid @RequestBody CategoryInput input) {
-        return catalogAdmin.updateCategory(id, input);
+    public CategoryDto updateCategory(@AuthenticationPrincipal AppUserPrincipal principal,
+                                      @PathVariable Long id, @Valid @RequestBody CategoryInput input) {
+        CategoryDto updated = catalogAdmin.updateCategory(id, input);
+        auditService.recordChange(principal.userId(), "STAFF", "CATEGORY_UPDATED",
+                "category", String.valueOf(id), null, null, null, null);
+        return updated;
     }
 
     @DeleteMapping("/categories/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER')")
-    public void deleteCategory(@PathVariable Long id) {
+    public void deleteCategory(@AuthenticationPrincipal AppUserPrincipal principal, @PathVariable Long id) {
         catalogAdmin.deactivateCategory(id);
+        auditService.recordChange(principal.userId(), "STAFF", "CATEGORY_DEACTIVATED",
+                "category", String.valueOf(id), null, null, null, null);
     }
 
     // ---------- products ----------
@@ -97,8 +113,12 @@ public class AdminCatalogController {
 
     @PostMapping("/products")
     @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
-    public ResponseEntity<Product> createProduct(@Valid @RequestBody ProductInput input) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(catalogAdmin.createProduct(input));
+    public ResponseEntity<Product> createProduct(@AuthenticationPrincipal AppUserPrincipal principal,
+                                                 @Valid @RequestBody ProductInput input) {
+        Product created = catalogAdmin.createProduct(input);
+        auditService.recordChange(principal.userId(), "STAFF", "PRODUCT_CREATED",
+                "product", String.valueOf(created.getId()), null, null, null, null);
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
     @GetMapping("/products/{id}")
@@ -118,43 +138,61 @@ public class AdminCatalogController {
 
     @PutMapping("/products/{id}")
     @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
-    public Product updateProduct(@PathVariable Long id, @Valid @RequestBody ProductInput input) {
-        return catalogAdmin.updateProduct(id, input);
+    public Product updateProduct(@AuthenticationPrincipal AppUserPrincipal principal,
+                                 @PathVariable Long id, @Valid @RequestBody ProductInput input) {
+        Product updated = catalogAdmin.updateProduct(id, input);
+        auditService.recordChange(principal.userId(), "STAFF", "PRODUCT_UPDATED",
+                "product", String.valueOf(id), null, null, null, null);
+        return updated;
     }
 
     // ---------- variants ----------
 
     @PostMapping("/products/{id}/variants")
     @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
-    public ResponseEntity<ProductVariant> createVariant(@PathVariable Long id,
-                                                         @Valid @RequestBody VariantInput input) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(catalogAdmin.createVariant(id, input));
+    public ResponseEntity<ProductVariant> createVariant(@AuthenticationPrincipal AppUserPrincipal principal,
+                                                        @PathVariable Long id,
+                                                        @Valid @RequestBody VariantInput input) {
+        ProductVariant created = catalogAdmin.createVariant(id, input);
+        auditService.recordChange(principal.userId(), "STAFF", "VARIANT_CREATED",
+                "product", String.valueOf(id), null, null, null, null);
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
     @PutMapping("/products/{id}/variants/{variantId}")
     @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
-    public ProductVariant updateVariant(@PathVariable Long id, @PathVariable Long variantId,
+    public ProductVariant updateVariant(@AuthenticationPrincipal AppUserPrincipal principal,
+                                        @PathVariable Long id, @PathVariable Long variantId,
                                         @Valid @RequestBody VariantInput input) {
-        return catalogAdmin.updateVariant(id, variantId, input);
+        ProductVariant updated = catalogAdmin.updateVariant(id, variantId, input);
+        auditService.recordChange(principal.userId(), "STAFF", "VARIANT_UPDATED",
+                "product", String.valueOf(id), null, null, null, null);
+        return updated;
     }
 
     @DeleteMapping("/products/{id}/variants/{variantId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
-    public void deactivateVariant(@PathVariable Long id, @PathVariable Long variantId) {
+    public void deactivateVariant(@AuthenticationPrincipal AppUserPrincipal principal,
+                                  @PathVariable Long id, @PathVariable Long variantId) {
         catalogAdmin.deactivateVariant(id, variantId);
+        auditService.recordChange(principal.userId(), "STAFF", "VARIANT_DEACTIVATED",
+                "product", String.valueOf(id), null, null, null, null);
     }
 
     // ---------- images ----------
 
     @PostMapping("/products/{id}/images")
     @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
-    public ResponseEntity<java.util.Map<String, Object>> addImage(@PathVariable Long id,
+    public ResponseEntity<java.util.Map<String, Object>> addImage(@AuthenticationPrincipal AppUserPrincipal principal,
+            @PathVariable Long id,
             @RequestParam("file") MultipartFile file,
             @RequestParam(required = false) String altText,
             @RequestParam(required = false) Integer sortOrder) throws java.io.IOException {
         ProductImage img = catalogAdmin.addImage(id, file.getBytes(), file.getOriginalFilename(),
                 file.getContentType(), altText, sortOrder);
+        auditService.recordChange(principal.userId(), "STAFF", "PRODUCT_IMAGE_UPLOADED",
+                "product", String.valueOf(id), null, null, null, null);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(java.util.Map.of("id", img.getId(), "imageUrl", img.getImageUrl(),
                         "altText", img.getAltText() == null ? "" : img.getAltText(),
@@ -164,7 +202,10 @@ public class AdminCatalogController {
     @DeleteMapping("/products/{id}/images/{imageId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('BUSINESS_OWNER') or hasRole('OUTLET_MANAGER')")
-    public void removeImage(@PathVariable Long id, @PathVariable Long imageId) {
+    public void removeImage(@AuthenticationPrincipal AppUserPrincipal principal,
+                            @PathVariable Long id, @PathVariable Long imageId) {
         catalogAdmin.removeImage(id, imageId);
+        auditService.recordChange(principal.userId(), "STAFF", "PRODUCT_IMAGE_REMOVED",
+                "product", String.valueOf(id), null, null, null, null);
     }
 }

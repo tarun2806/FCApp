@@ -63,6 +63,7 @@ export default function CategoryProductsScreen({ navigation }) {
       <FlatList
         style={styles.flex}
         data={state === 'ready' ? all : []}
+        keyboardShouldPersistTaps="handled"
         keyExtractor={(p) => String(p.productId || p.id)}
         numColumns={2}
         columnWrapperStyle={{ gap: 10 }}

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Check, MapPin } from 'lucide-react';
 
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
@@ -332,7 +333,10 @@ export default function LocationPage() {
         <FadeIn className="mt-5 rounded-2xl border border-black/[0.06] bg-white p-5 shadow-xs">
           {result.serviceable ? (
             <>
-              <p className="font-semibold text-success">✓ We deliver to you</p>
+              <p className="inline-flex items-center gap-1.5 font-semibold text-success">
+                <Check className="h-4 w-4" aria-hidden />
+                We deliver to you
+              </p>
               <div className="mt-3 flex flex-col gap-2">
                 {result.outlets.map((o) => (
                   <button key={o.storeId} onClick={() => pickOutlet(o)}
@@ -379,7 +383,9 @@ export default function LocationPage() {
             </div>
           ) : (
             <div className="text-center">
-              <p className="text-3xl">📍</p>
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-brand-soft text-brand" aria-hidden="true">
+                <MapPin className="h-6 w-6" />
+              </div>
               <p className="mt-2 font-semibold">We don't deliver to this address yet</p>
               <p className="mt-1 text-sm text-ink-soft">We're expanding soon. Leave your number and we'll let you know.</p>
               <NotifyForm />
@@ -400,18 +406,24 @@ export default function LocationPage() {
 function NotifyForm() {
   const [phone, setPhone] = useState('');
   const [done, setDone] = useState(false);
+  const [busy, setBusy] = useState(false);
   const toast = useToast();
   if (done) return <p className="mt-3 text-sm font-medium text-success">Thanks! We'll notify you.</p>;
   return (
     <form className="mx-auto mt-4 flex max-w-xs gap-2" onSubmit={async (e) => {
       e.preventDefault();
+      if (busy) return;
+      setBusy(true);
       try {
         await api('/support/tickets', { method: 'POST', body: { category: 'OTHER', subject: 'Notify me for new outlet', description: `Please notify ${phone} when delivery expands to my area.` } });
         setDone(true);
       } catch { toast.error('Could not submit. Try again.'); }
+      finally { setBusy(false); }
     }}>
       <input className={inputCls} inputMode="tel" placeholder="Mobile number" value={phone} onChange={(e) => setPhone(e.target.value)} required />
-      <button className="h-11 shrink-0 rounded-md bg-brand px-4 text-sm font-semibold text-white">Notify me</button>
+      <button type="submit" disabled={busy} className="h-11 shrink-0 rounded-md bg-brand px-4 text-sm font-semibold text-white disabled:opacity-50">
+        {busy ? 'Sending…' : 'Notify me'}
+      </button>
     </form>
   );
 }

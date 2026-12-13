@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
-import { api, isRefreshRateLimited, isRefreshTransient, refreshSession, resetSessionGate, setAccessToken, setSessionExpiredHandler } from './api.js';
+import { api, clearAdminCache, isRefreshRateLimited, isRefreshTransient, refreshSession, resetSessionGate, setAccessToken, setSessionExpiredHandler } from './api.js';
 
 const AuthContext = createContext(null);
 
@@ -10,8 +10,11 @@ const LS_STORE = 'f2c.admin.storeId';
 const RESTORE_DELAYS_MS = [0, 800, 1600, 3200];
 
 function loadStoreId() {
-  const v = localStorage.getItem(LS_STORE);
-  return v ? Number(v) : null;
+  try {
+    const v = localStorage.getItem(LS_STORE);
+    const n = v ? Number(v) : NaN;
+    return Number.isInteger(n) && n > 0 ? n : null;
+  } catch { return null; }
 }
 
 export function AuthProvider({ children }) {
@@ -86,7 +89,7 @@ export function AuthProvider({ children }) {
         setStores(arr);
         setStoreIdState((cur) => {
           if (cur && arr.some((s) => s.id === cur)) return cur;
-          return arr.length === 1 ? arr[0].id : (cur ?? null);
+          return arr.length === 1 ? arr[0].id : null;
         });
       })
       .catch(() => {});
@@ -103,7 +106,7 @@ export function AuthProvider({ children }) {
         setStores(arr);
         setStoreIdState((cur) => {
           if (cur && arr.some((s) => s.id === cur)) return cur;
-          return arr.length === 1 ? arr[0].id : (cur ?? null);
+          return arr.length === 1 ? arr[0].id : null;
         });
       })
       .catch(() => { if (!cancelled) setStores([]); });
@@ -115,6 +118,7 @@ export function AuthProvider({ children }) {
       setAccessToken(null);
       setUser(null);
       setStores([]);
+      clearAdminCache();
     });
     return () => setSessionExpiredHandler(null);
   }, []);
@@ -134,12 +138,17 @@ export function AuthProvider({ children }) {
     setAccessToken(null);
     setUser(null);
     setStores([]);
+    setStoreIdState(null);
+    clearAdminCache();
+    try { localStorage.removeItem(LS_STORE); } catch { /* ignore */ }
   }, []);
 
   const setStoreId = useCallback((id) => {
     setStoreIdState(id ?? null);
-    if (id) localStorage.setItem(LS_STORE, String(id));
-    else localStorage.removeItem(LS_STORE);
+    try {
+      if (id) localStorage.setItem(LS_STORE, String(id));
+      else localStorage.removeItem(LS_STORE);
+    } catch { /* ignore */ }
   }, []);
 
   const value = useMemo(() => ({

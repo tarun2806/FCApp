@@ -21,11 +21,17 @@ export function toE164Phone(dest) {
 }
 
 function loadLocation() {
-  try { return JSON.parse(localStorage.getItem(LS_LOCATION) || 'null'); } catch { return null; }
+  try {
+    const parsed = JSON.parse(localStorage.getItem(LS_LOCATION) || 'null');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+  } catch { return null; }
 }
 function loadAddressId() {
-  const v = localStorage.getItem(LS_ADDRESS);
-  return v ? Number(v) : null;
+  try {
+    const v = localStorage.getItem(LS_ADDRESS);
+    const n = v ? Number(v) : NaN;
+    return Number.isInteger(n) && n > 0 ? n : null;
+  } catch { return null; }
 }
 
 export function AuthProvider({ children }) {
@@ -144,14 +150,18 @@ export function AuthProvider({ children }) {
 
   const setLocation = useCallback((loc) => {
     setLocationState(loc);
-    if (loc) localStorage.setItem(LS_LOCATION, JSON.stringify(loc));
-    else localStorage.removeItem(LS_LOCATION);
+    try {
+      if (loc) localStorage.setItem(LS_LOCATION, JSON.stringify(loc));
+      else localStorage.removeItem(LS_LOCATION);
+    } catch { /* ignore storage errors */ }
   }, []);
 
   const setAddressId = useCallback((id) => {
     setAddressIdState(id ?? null);
-    if (id) localStorage.setItem(LS_ADDRESS, String(id));
-    else localStorage.removeItem(LS_ADDRESS);
+    try {
+      if (id) localStorage.setItem(LS_ADDRESS, String(id));
+      else localStorage.removeItem(LS_ADDRESS);
+    } catch { /* ignore storage errors */ }
   }, []);
 
   const value = useMemo(() => ({

@@ -172,10 +172,21 @@ function readCache(key, ttlMs) {
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return null;
-    const { data, ts } = JSON.parse(raw);
-    if (Date.now() - ts > (ttlMs ?? STATIC_TTL_MS)) return null;
-    return data;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || typeof parsed.ts !== 'number') return null;
+    if (Date.now() - parsed.ts > (ttlMs ?? STATIC_TTL_MS)) return null;
+    return parsed;
   } catch { return null; }
+}
+
+function friendlyHttpMessage(status) {
+  if (status === 401) return 'Please sign in to continue.';
+  if (status === 403) return 'You do not have permission to perform this action.';
+  if (status === 404) return 'The requested item could not be found.';
+  if (status === 409) return 'This item was updated elsewhere. Please refresh and try again.';
+  if (status === 429) return 'Too many requests. Please wait a moment and try again.';
+  if (status >= 500) return 'Something went wrong on our side. Please try again shortly.';
+  return 'Could not complete your request. Please try again.';
 }
 
 function writeCache(key, data) {
@@ -219,10 +230,10 @@ export async function api(path, { method = 'GET', body, params, auth = true, ide
     });
   } catch (e) {
     if (ckey) {
-      const cached = readCache(ckey, cttl);
-      if (cached != null) {
-        if (typeof cached === 'object') cached.__cachedAt = JSON.parse(localStorage.getItem(ckey)).ts;
-        return cached;
+      const entry = readCache(ckey, cttl);
+      if (entry && entry.data != null) {
+        if (typeof entry.data === 'object') entry.data.__cachedAt = entry.ts;
+        return entry.data;
       }
     }
     throw new ApiError(0, 'OFFLINE', 'No connection to the server. Check your network and try again.');
@@ -254,9 +265,21 @@ export async function api(path, { method = 'GET', body, params, auth = true, ide
 
   if (res.status === 204) return null;
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
+  let data = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = null;
+    }
+  }
   if (!res.ok) {
-    throw new ApiError(res.status, data?.code, data?.message || data?.detail || `HTTP ${res.status}`, data);
+    throw new ApiError(
+      res.status,
+      data?.code,
+      data?.message || data?.detail || friendlyHttpMessage(res.status),
+      data,
+    );
   }
   if (ckey && data != null) writeCache(ckey, data);
   return data;

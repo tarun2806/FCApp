@@ -4,7 +4,7 @@ import { api } from '../lib/api.js';
 import { useToast } from '../lib/toast.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { isAllOutlet } from '../lib/roles.js';
-import { Badge, Card, EmptyState, Field, inputCls, Modal, PageHeader, Skeleton, statusTone } from '../components/ui.jsx';
+import { Badge, Card, EmptyState, ErrorState, Field, inputCls, Modal, PageHeader, Skeleton, statusTone } from '../components/ui.jsx';
 
 const EMPTY = { parentId: '', name: '', imageUrl: '', sortOrder: '0', active: true };
 
@@ -13,12 +13,14 @@ export default function CategoriesPage() {
   const canManage = isAllOutlet(user?.roles || []);
   const { toast, error: toastError } = useToast();
   const [tree, setTree] = useState(null);
+  const [err, setErr] = useState(null);
   const [editing, setEditing] = useState(null); // null | 'new' | category
   const [form, setForm] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
 
   function load() {
-    api('/admin/categories', { params: { all: 'true' } }).then(setTree).catch((e) => toastError(e.message));
+    setErr(null);
+    api('/admin/categories', { params: { all: 'true' } }).then(setTree).catch((e) => { setErr(e.message); toastError(e.message); });
   }
   useEffect(load, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -91,8 +93,8 @@ export default function CategoriesPage() {
         subtitle="Organise products into main categories and optional sub-categories shown in the store"
         actions={canManage && <button className="btn-primary" onClick={() => openNew()}>New category</button>}
       />
-      {!tree ? <Skeleton className="h-64" /> : flat.length === 0 ? (
-        <EmptyState title="No categories" hint="Create categories to organise the catalogue." />
+      {err ? <ErrorState message={err} onRetry={load} /> : !tree ? <Skeleton className="h-64" /> : flat.length === 0 ? (
+        <EmptyState title="No categories" hint="Create categories to organise the catalogue." action={canManage && <button className="btn-primary" onClick={() => openNew()}>New category</button>} />
       ) : (
         <Card className="overflow-x-auto">
           <table className="w-full min-w-[560px] text-sm">

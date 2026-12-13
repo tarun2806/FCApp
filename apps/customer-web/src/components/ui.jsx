@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
-import { Bell, Heart, Minus, Plus, X } from 'lucide-react';
+import { Bell, Heart, Minus, Plus, ShoppingBasket, X } from 'lucide-react';
 
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
@@ -186,9 +186,11 @@ export function CategoryRowSkeleton({ count = 6 }) {
 
 export function EmptyState({ title, body, action }) {
   return (
-    <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-line bg-white px-6 py-14 text-center">
-      <div className="text-4xl" aria-hidden>🧺</div>
-      <h3 className="font-display text-lg font-semibold">{title}</h3>
+    <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-line bg-surface px-6 py-14 text-center">
+      <div className="flex h-14 w-14 items-center justify-center rounded-full bg-brand-soft text-brand" aria-hidden="true">
+        <ShoppingBasket className="h-7 w-7" strokeWidth={1.75} />
+      </div>
+      <h3 className="font-display text-lg font-semibold text-ink">{title}</h3>
       {body && <p className="max-w-sm text-sm text-ink-soft">{body}</p>}
       {action}
     </div>
@@ -197,10 +199,14 @@ export function EmptyState({ title, body, action }) {
 
 export function ErrorCard({ error, onRetry }) {
   const fields = error?.details?.errors;
+  const rawMsg = error?.message;
+  const safeMsg = rawMsg && !/^HTTP \d+$/.test(rawMsg) && !(error instanceof SyntaxError)
+    ? rawMsg
+    : 'Something went wrong. Please try again.';
   return (
     <div className="flex flex-col items-center gap-3 rounded-lg border border-danger/30 bg-danger-soft px-6 py-10 text-center">
       <h3 className="font-semibold text-danger">Something went wrong</h3>
-      <p className="text-sm text-ink-soft">{error?.message || 'Please try again.'}</p>
+      <p className="text-sm text-ink-soft">{safeMsg}</p>
       {Array.isArray(fields) && fields.length > 0 && (
         <ul className="text-sm text-danger">
           {fields.map((f, i) => <li key={i}>{f.field}: {f.message}</li>)}

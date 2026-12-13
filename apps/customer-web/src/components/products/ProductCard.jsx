@@ -109,8 +109,9 @@ export default function ProductCard({
                 >
                   <button
                     type="button"
+                    disabled={adding}
                     onClick={() => setQuantity(first.variantId, cartQty - 1, { productId: product.productId, name: product.name })}
-                    className="flex h-7 w-7 items-center justify-center rounded-l-lg hover:bg-brand-dark sm:h-8 sm:w-8"
+                    className="flex h-7 w-7 items-center justify-center rounded-l-lg hover:bg-brand-dark disabled:opacity-50 sm:h-8 sm:w-8"
                     aria-label={`Decrease ${product.name} quantity`}
                   >
                     <Minus size={13} />
@@ -118,8 +119,9 @@ export default function ProductCard({
                   <span className="w-6 text-center font-tabular text-xs font-bold">{qty(cartQty)}</span>
                   <button
                     type="button"
+                    disabled={adding}
                     onClick={() => setQuantity(first.variantId, cartQty + 1, { productId: product.productId, name: product.name })}
-                    className="flex h-7 w-7 items-center justify-center rounded-r-lg hover:bg-brand-dark sm:h-8 sm:w-8"
+                    className="flex h-7 w-7 items-center justify-center rounded-r-lg hover:bg-brand-dark disabled:opacity-50 sm:h-8 sm:w-8"
                     aria-label={`Increase ${product.name} quantity`}
                   >
                     <Plus size={13} />

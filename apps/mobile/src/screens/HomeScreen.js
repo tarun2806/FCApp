@@ -68,6 +68,7 @@ export default function HomeScreen() {
       numColumns={2}
       columnWrapperStyle={{ gap: 10 }}
       contentContainerStyle={{ padding: 14, paddingBottom: 32, gap: 10 }}
+      keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       ListHeaderComponent={
         <View style={{ gap: 12, marginBottom: 4 }}>
