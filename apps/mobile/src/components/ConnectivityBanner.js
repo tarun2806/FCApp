@@ -1,13 +1,15 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { COLORS } from '../lib/format';
 
-/** Floating connectivity banner — rendered above the navigator. */
+/** Floating connectivity banner — rendered above the navigator with safe-area top padding. */
 export function ConnectivityBanner({ online, checking, onRetry }) {
+  const insets = useSafeAreaInsets();
   if (online) return null;
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, { paddingTop: Math.max(insets.top, 6) }]}>
       <View style={styles.banner}>
         <Text style={styles.text}>
           {checking ? 'Checking connection…' : "You're offline — browsing may show saved data."}
@@ -23,7 +25,7 @@ export function ConnectivityBanner({ online, checking, onRetry }) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { paddingHorizontal: 12, paddingTop: 6 },
+  wrap: { paddingHorizontal: 12 },
   banner: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8,
     backgroundColor: COLORS.warningSoft, borderWidth: 1, borderColor: '#e5c07b',

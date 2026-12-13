@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useNavigation } from '@react-navigation/native';
 
 import { useAuth } from '../lib/auth';
 import BrandWordmark from '../components/BrandWordmark';
@@ -11,6 +12,7 @@ import { PrimaryButton, SecondaryButton, Input } from '../components/ui';
 const RESEND_SECS = 30;
 
 export default function LoginScreen() {
+  const navigation = useNavigation();
   const { requestOtp, verifyOtp } = useAuth();
   const [step, setStep] = useState('phone'); // phone | otp
   const [phone, setPhone] = useState('');
@@ -59,6 +61,8 @@ export default function LoginScreen() {
     setBusy(true); setError('');
     try {
       await verifyOtp(phone, code);
+      if (navigation.canGoBack()) navigation.goBack();
+      else navigation.navigate('Main');
     } catch (e) {
       setError(e.message || 'Invalid OTP');
       setOtp(['', '', '', '', '', '']);

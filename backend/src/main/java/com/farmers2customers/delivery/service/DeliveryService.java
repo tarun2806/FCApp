@@ -247,8 +247,7 @@ public class DeliveryService {
             we.markProcessed();
             webhookEventRepository.save(we);
         } catch (Exception e) {
-            we.markFailed(e.getMessage());
-            webhookEventRepository.save(we);
+            webhookDedup.markProcessingFailed(we.getId(), e.getMessage());
             throw e;
         }
     }

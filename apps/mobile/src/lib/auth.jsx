@@ -35,14 +35,15 @@ export function AuthProvider({ children }) {
         ]);
         if (cancelled) return;
         if (rt) setTokens(null, rt);
-        if (loc) setLocationState(JSON.parse(loc));
+        if (loc) {
+          try { setLocationState(JSON.parse(loc)); } catch { /* ignore corrupt persisted location */ }
+        }
         if (addr) setAddressIdState(Number(addr));
         setOnboarded(ob === '1');
         if (rt) {
           const data = await refreshSession().catch(() => null);
           if (data && !cancelled) {
-            if (data.refreshToken) SecureStore.setItemAsync(K_REFRESH, data.refreshToken).catch(() => {});
-            applySession(data);
+            await applySession(data);
           }
         }
       } finally {

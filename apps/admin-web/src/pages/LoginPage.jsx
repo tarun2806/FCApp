@@ -57,7 +57,7 @@ export default function LoginPage() {
       <FadeIn className="relative w-full max-w-sm"><form onSubmit={submit} className="w-full rounded-2xl border border-black/[0.05] bg-white p-7 shadow-md">
         <div className="mb-6 flex flex-col items-center text-center">
           <BrandMark className="mx-auto mb-3 h-12 w-14 shadow-sm" />
-          <h1 className="m-0"><BrandWordmark subtitle="Operations sign in" /></h1>
+          <h1 className="m-0"><BrandWordmark subtitle="Admin operations sign in" /></h1>
         </div>
         {notice && (
           <p className="mb-4 rounded-md bg-accent-soft px-3 py-2 text-sm text-warning">{notice}</p>

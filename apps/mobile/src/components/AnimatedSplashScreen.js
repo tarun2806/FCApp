@@ -7,7 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
  * Code-based native animated splash screen for Farmers2Customers mobile.
  * Uses native-driver Animated transforms/opacities so the UI thread stays smooth.
  */
-export default function AnimatedSplashScreen({ errorMessage = '', onRetry }) {
+export default function AnimatedSplashScreen({ errorMessage = '', onRetry, onComplete }) {
   const fSlide = useRef(new Animated.Value(-24)).current;
   const fOpacity = useRef(new Animated.Value(0)).current;
   const twoScale = useRef(new Animated.Value(0.6)).current;
@@ -42,6 +42,7 @@ export default function AnimatedSplashScreen({ errorMessage = '', onRetry }) {
         wordOpacity.setValue(1); wordY.setValue(0);
         tagOpacity.setValue(1);
         dot1.setValue(1); dot2.setValue(1); dot3.setValue(1);
+        onComplete?.();
         return;
       }
 
@@ -63,7 +64,9 @@ export default function AnimatedSplashScreen({ errorMessage = '', onRetry }) {
           Animated.timing(wordY, { toValue: 0, duration: 360, delay: 120, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
           Animated.timing(tagOpacity, { toValue: 1, duration: 360, delay: 260, useNativeDriver: true }),
         ]),
-      ]).start();
+      ]).start(({ finished }) => {
+        if (finished && mounted) onComplete?.();
+      });
 
       const pulse = (val, delay) => Animated.sequence([
         Animated.delay(delay),
@@ -77,7 +80,8 @@ export default function AnimatedSplashScreen({ errorMessage = '', onRetry }) {
     run();
 
     const sub = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') dotLoop?.stop();
+      if (state === 'active') dotLoop?.start();
+      else dotLoop?.stop();
     });
 
     return () => {

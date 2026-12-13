@@ -160,14 +160,16 @@ export function AdminShell() {
           >
             <Menu size={18} />
           </button>
-          <div className="flex items-center gap-2 lg:hidden">
-            <BrandMark className="h-8 w-10" />
-            <BrandWordmark compact subtitle="Admin" />
+          <div className="flex shrink-0 items-center gap-2 lg:hidden">
+            <BrandMark className="h-8 w-9" />
+            <span className="hidden sm:inline-flex">
+              <BrandWordmark compact subtitle="Admin" />
+            </span>
           </div>
           <div className="min-w-0 flex-1">
             {allOutlets || stores.length > 1 ? (
               <select
-                className="w-full max-w-full rounded-md border border-line bg-white px-2 py-1.5 text-sm sm:w-auto"
+                className="w-full min-w-0 max-w-full rounded-md border border-line bg-white px-2 py-1.5 text-sm sm:w-auto"
                 value={storeId ?? ''}
                 onChange={(e) => setStoreId(e.target.value ? Number(e.target.value) : null)}
                 aria-label="Outlet"

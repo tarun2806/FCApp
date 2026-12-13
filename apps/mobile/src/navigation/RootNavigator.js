@@ -3,7 +3,7 @@ import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets, SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import { useAuth } from '../lib/auth';
@@ -153,7 +153,7 @@ function OnboardingScreen() {
   const [idx, setIdx] = React.useState(0);
   const s = slides[idx];
   return (
-    <View style={styles.onboard}>
+    <SafeAreaView style={styles.onboard} edges={['top', 'bottom']}>
       <View style={styles.onboardCard}>
         <Text style={{ fontSize: 64 }}>{s[0]}</Text>
         <Text style={styles.onboardTitle}>{s[1]}</Text>
@@ -168,12 +168,13 @@ function OnboardingScreen() {
       <Pressable onPress={completeOnboarding} style={{ marginTop: 12 }}>
         <Text style={{ color: COLORS.muted, fontWeight: '600' }}>Skip</Text>
       </Pressable>
-    </View>
+    </SafeAreaView>
   );
 }
 
 export default function RootNavigator() {
   const { ready, isAuthed, onboarded } = useAuth();
+  const [splashDone, setSplashDone] = React.useState(false);
   const conn = useConnectivity();
 
   const banner = (
@@ -182,7 +183,9 @@ export default function RootNavigator() {
     </View>
   );
 
-  if (!ready) return <AnimatedSplashScreen />;
+  if (!ready || !splashDone) {
+    return <AnimatedSplashScreen onComplete={() => setSplashDone(true)} />;
+  }
   if (!onboarded) {
     return (
       <View style={{ flex: 1 }}>
@@ -210,8 +213,6 @@ export default function RootNavigator() {
 }
 
 const styles = StyleSheet.create({
-  splash: { flex: 1, backgroundColor: COLORS.brandSoft, alignItems: 'center', justifyContent: 'center' },
-  splashText: { fontSize: 24, fontWeight: '800', color: COLORS.brand },
   tabIconWrap: { alignItems: 'center', justifyContent: 'center', minWidth: 48, height: 28, borderRadius: 14 },
   tabIconOn: { backgroundColor: COLORS.brandSoft },
   badge: { position: 'absolute', top: -4, right: -10, backgroundColor: COLORS.danger, borderRadius: 8, minWidth: 16, height: 16, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },

@@ -8,13 +8,14 @@
     "splash": {
       "image": "./assets/splash-logo.png",
       "resizeMode": "contain",
-      "backgroundColor": "#FAF8F2"
+      "backgroundColor": "#FAF8F0"
     },
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true
     },
     "android": {
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#EAF5ED",
         "foregroundImage": "./assets/android-icon-foreground.png",

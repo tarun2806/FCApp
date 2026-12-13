@@ -126,21 +126,21 @@ export default function DashboardPage() {
             ].map((k) => <StaggerItem key={k.key}>{k}</StaggerItem>)}
           </Stagger>
 
-          <div className="mb-4 grid gap-4 lg:grid-cols-2">
-            <FadeIn><Card className="min-w-0 p-4">
+          <div className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <FadeIn className="min-w-0"><Card className="min-w-0 p-4">
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="text-sm font-semibold">Revenue trend ({days === 1 ? 'today' : `${days}d`})</h2>
                 <Link to="/reports" className="text-xs text-brand hover:underline">Full report</Link>
               </div>
               <RevenueAreaChart data={revenue.data} />
             </Card></FadeIn>
-            <FadeIn delay={0.08}><Card className="min-w-0 p-4">
+            <FadeIn delay={0.08} className="min-w-0"><Card className="min-w-0 p-4">
               <h2 className="mb-3 text-sm font-semibold">Order status ({days === 1 ? 'today' : `${days}d`})</h2>
               {!orders ? <Skeleton className="h-24" /> : <StatusBreakdown byStatus={orders.byStatus} />}
             </Card></FadeIn>
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <Card className="min-w-0 p-4">
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="text-sm font-semibold">Outlets</h2>
@@ -238,7 +238,7 @@ export default function DashboardPage() {
             </Card>
           </div>
 
-          <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
             <Card className="min-w-0 p-4">
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="text-sm font-semibold">Inventory snapshot</h2>
