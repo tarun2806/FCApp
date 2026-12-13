@@ -3,18 +3,22 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useSearchParams } from 'react-router-dom';
 
 import { useAuth } from '../../lib/auth.jsx';
-import F2CLogo from './F2CLogo.jsx';
-import FarmToHomeIllustration from './FarmToHomeIllustration.jsx';
-import AnimatedBrandReveal from './AnimatedBrandReveal.jsx';
+import F2CLogoReveal from './F2CLogoReveal.jsx';
 import SplashLoader from './SplashLoader.jsx';
 
-const SEEN_KEY = 'f2c.splash.seen';
+const FLOATING_LEAVES = [
+  { cls: '-left-4 top-20 h-14 w-14 rotate-[28deg] opacity-75 blur-[0.5px]', color: '#5BB324', dur: 5.5, x: 6, y: -12 },
+  { cls: 'right-12 top-12 h-9 w-9 -rotate-[35deg] opacity-55 blur-[1.5px]', color: '#75B843', dur: 6.2, x: -5, y: 9 },
+  { cls: 'left-12 bottom-28 h-10 w-10 rotate-[50deg] opacity-60 blur-[1px]', color: '#65A30D', dur: 5.8, x: 5, y: -9 },
+  { cls: 'right-6 bottom-20 h-14 w-14 -rotate-[22deg] opacity-70 blur-[0.5px]', color: '#4EA818', dur: 6.5, x: -6, y: 11 },
+  { cls: 'left-1/3 top-6 h-7 w-7 rotate-[15deg] opacity-35 blur-[2px]', color: '#84CC16', dur: 7, x: 4, y: -7 },
+];
 
 /**
  * Full-viewport code-based animated splash overlay for customer-web.
  * - Separates public browsing readiness from auth restoration: a transient
  *   auth outage (`unavailable`) never blocks public storefront browsing.
- * - Never blocks tests (`MODE === 'test'`) or subsequent route navigations.
+ * - Plays the full F2CLogoReveal animation and holds for 3s before entering the app.
  * - Supports `?splash=1` query param to replay on demand.
  */
 export default function SplashScreen() {
@@ -26,15 +30,7 @@ export default function SplashScreen() {
   const searchParamsRef = useRef(searchParams);
   searchParamsRef.current = searchParams;
 
-  const [minElapsed, setMinElapsed] = useState(() => {
-    if (isTestEnv) return true;
-    if (forcePreview) return false;
-    try {
-      return sessionStorage.getItem(SEEN_KEY) === '1';
-    } catch {
-      return true;
-    }
-  });
+  const [minElapsed, setMinElapsed] = useState(() => isTestEnv);
 
   const holdTimerRef = useRef(null);
 
@@ -49,9 +45,6 @@ export default function SplashScreen() {
       next.delete('splash');
       setSearchParams(next, { replace: true });
     }
-    try {
-      sessionStorage.setItem(SEEN_KEY, '1');
-    } catch { /* ignore storage errors */ }
   }, [setSearchParams]);
 
   useEffect(() => {
@@ -66,7 +59,7 @@ export default function SplashScreen() {
     let timer = null;
     const schedule = () => {
       if (document.visibilityState === 'hidden') return;
-      timer = setTimeout(finishSplash, reduce ? 450 : 7500);
+      timer = setTimeout(finishSplash, reduce ? 600 : 9000);
     };
     const onVisibility = () => {
       if (document.visibilityState === 'hidden' && timer) {
@@ -90,10 +83,9 @@ export default function SplashScreen() {
 
   const handleRevealComplete = useCallback(() => {
     if (minElapsed || holdTimerRef.current) return;
-    holdTimerRef.current = setTimeout(finishSplash, reduce ? 150 : 900);
+    holdTimerRef.current = setTimeout(finishSplash, reduce ? 300 : 3000);
   }, [minElapsed, reduce, finishSplash]);
 
-  // Never block public browsing indefinitely on auth refresh `unavailable`
   const show = !isTestEnv && (!ready || !minElapsed);
 
   return (
@@ -105,7 +97,7 @@ export default function SplashScreen() {
             initial={{ opacity: 1 }}
             exit={{ opacity: 0, scale: reduce ? 1 : 1.015 }}
             transition={{ duration: reduce ? 0.05 : 0.6, ease: [0.22, 1, 0.36, 1] }}
-            className="fixed inset-0 z-[120] flex flex-col items-center justify-center overflow-hidden bg-[radial-gradient(circle_at_50%_40%,#FFFFFF_0%,#FAF8F0_58%,#EEF5EA_100%)] px-6 py-8"
+            className="fixed inset-0 z-[120] flex flex-col items-center justify-center overflow-hidden bg-[radial-gradient(circle_at_50%_45%,#FFFFFF_0%,#FAF9F0_52%,#EBF5E5_100%)] px-6 py-8"
             aria-label="Farmers2Customers loading"
           >
             {ready && (
@@ -118,38 +110,32 @@ export default function SplashScreen() {
               </button>
             )}
 
-            {/* Ambient organic leaf accents */}
-            <motion.svg
-              aria-hidden="true"
-              className="pointer-events-none absolute -left-10 top-10 h-32 w-32 text-[#75B843]/15 sm:h-44 sm:w-44"
-              viewBox="0 0 120 120"
-              fill="currentColor"
-              animate={reduce ? undefined : { y: [0, -8, 0], rotate: [0, 4, 0] }}
-              transition={reduce ? undefined : { duration: 4.5, repeat: Infinity, ease: 'easeInOut' }}
-            >
-              <path d="M18 96 C18 46 56 18 104 22 C98 68 62 96 18 96 Z" />
-            </motion.svg>
-            <motion.svg
-              aria-hidden="true"
-              className="pointer-events-none absolute -right-10 bottom-10 h-36 w-36 text-[#176B3A]/10 sm:h-48 sm:w-48"
-              viewBox="0 0 120 120"
-              fill="currentColor"
-              animate={reduce ? undefined : { y: [0, 8, 0], rotate: [0, -4, 0] }}
-              transition={reduce ? undefined : { duration: 5, repeat: Infinity, ease: 'easeInOut' }}
-            >
-              <path d="M102 24 C102 74 64 102 16 98 C22 52 58 24 102 24 Z" />
-            </motion.svg>
+            {/* Drifting soft organic leaves */}
+            {FLOATING_LEAVES.map((leaf, i) => (
+              <motion.svg
+                key={i}
+                aria-hidden="true"
+                className={`pointer-events-none absolute ${leaf.cls}`}
+                viewBox="0 0 60 60"
+                fill={leaf.color}
+                animate={reduce ? undefined : { x: [0, leaf.x, 0], y: [0, leaf.y, 0], rotate: [0, 6, 0] }}
+                transition={reduce ? undefined : { duration: leaf.dur, repeat: Infinity, ease: 'easeInOut' }}
+              >
+                <path d="M10 48 C10 22 28 10 52 12 C48 34 32 48 10 48 Z" />
+              </motion.svg>
+            ))}
 
-            {/* Coordinated 9-scene Farm-to-Home reveal */}
-            <div className="relative z-10 flex w-full max-w-sm flex-col items-center gap-3">
-              <F2CLogo />
-              <FarmToHomeIllustration />
-              <AnimatedBrandReveal onRevealComplete={handleRevealComplete} />
-              <SplashLoader
-                errorMessage={unavailable ? 'Session restore failed — you can retry or browse as guest.' : ''}
-                retrying={retrying}
-                onRetry={retrySession}
-              />
+            {/* Center F2C orbital reveal */}
+            <div className="relative z-10 flex w-full max-w-sm flex-col items-center justify-center">
+              <F2CLogoReveal onRevealComplete={handleRevealComplete} />
+              <div className="mt-6">
+                <SplashLoader
+                  errorMessage={unavailable ? 'Session restore failed — you can retry or browse as guest.' : ''}
+                  retrying={retrying}
+                  onRetry={retrySession}
+                  label=""
+                />
+              </div>
             </div>
           </motion.div>
         )}

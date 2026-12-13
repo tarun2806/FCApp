@@ -4,20 +4,23 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 /**
- * Code-based native animated splash screen for Farmers2Customers mobile.
- * Uses native-driver Animated transforms/opacities so the UI thread stays smooth.
+ * Premium native animated splash screen for Farmers2Customers mobile:
+ * - Warm cream-mint aesthetic with floating organic leaves
+ * - Orbiting circular ring around italicized F2C with twin sprouting leaves & orange swoosh
+ * - 3-dot harvest loader & 3s post-animation hold before entering the app
  */
 export default function AnimatedSplashScreen({ errorMessage = '', onRetry, onComplete }) {
-  const fSlide = useRef(new Animated.Value(-24)).current;
+  const ringOpacity = useRef(new Animated.Value(0)).current;
+  const ringScale = useRef(new Animated.Value(0.85)).current;
+  const ringRotate = useRef(new Animated.Value(0)).current;
+  const fSlide = useRef(new Animated.Value(-28)).current;
   const fOpacity = useRef(new Animated.Value(0)).current;
   const twoScale = useRef(new Animated.Value(0.6)).current;
   const twoOpacity = useRef(new Animated.Value(0)).current;
-  const cSlide = useRef(new Animated.Value(24)).current;
+  const cSlide = useRef(new Animated.Value(28)).current;
   const cOpacity = useRef(new Animated.Value(0)).current;
   const leafScale = useRef(new Animated.Value(0)).current;
-  const lineScale = useRef(new Animated.Value(0)).current;
-  const basketX = useRef(new Animated.Value(-46)).current;
-  const basketOpacity = useRef(new Animated.Value(0)).current;
+  const swooshScale = useRef(new Animated.Value(0)).current;
   const wordOpacity = useRef(new Animated.Value(0)).current;
   const wordY = useRef(new Animated.Value(10)).current;
   const tagOpacity = useRef(new Animated.Value(0)).current;
@@ -27,6 +30,8 @@ export default function AnimatedSplashScreen({ errorMessage = '', onRetry, onCom
 
   useEffect(() => {
     let dotLoop = null;
+    let ringLoop = null;
+    let holdTimer = null;
     let mounted = true;
 
     const run = async () => {
@@ -34,45 +39,58 @@ export default function AnimatedSplashScreen({ errorMessage = '', onRetry, onCom
       if (!mounted) return;
 
       if (reduced) {
+        ringOpacity.setValue(1); ringScale.setValue(1);
         fSlide.setValue(0); fOpacity.setValue(1);
         twoScale.setValue(1); twoOpacity.setValue(1);
         cSlide.setValue(0); cOpacity.setValue(1);
-        leafScale.setValue(1); lineScale.setValue(1);
-        basketX.setValue(36); basketOpacity.setValue(1);
+        leafScale.setValue(1); swooshScale.setValue(1);
         wordOpacity.setValue(1); wordY.setValue(0);
         tagOpacity.setValue(1);
         dot1.setValue(1); dot2.setValue(1); dot3.setValue(1);
-        onComplete?.();
+        holdTimer = setTimeout(() => { if (mounted) onComplete?.(); }, 400);
         return;
       }
 
+      ringLoop = Animated.loop(
+        Animated.timing(ringRotate, {
+          toValue: 1,
+          duration: 14000,
+          easing: Easing.linear,
+          useNativeDriver: true,
+        }),
+      );
+      ringLoop.start();
+
       Animated.sequence([
         Animated.parallel([
-          Animated.timing(fSlide, { toValue: 0, duration: 380, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-          Animated.timing(fOpacity, { toValue: 1, duration: 360, useNativeDriver: true }),
-          Animated.timing(twoScale, { toValue: 1, duration: 380, delay: 90, easing: Easing.out(Easing.back(1.2)), useNativeDriver: true }),
-          Animated.timing(twoOpacity, { toValue: 1, duration: 340, delay: 90, useNativeDriver: true }),
-          Animated.timing(cSlide, { toValue: 0, duration: 380, delay: 60, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-          Animated.timing(cOpacity, { toValue: 1, duration: 360, delay: 60, useNativeDriver: true }),
-          Animated.spring(leafScale, { toValue: 1, friction: 6, tension: 80, useNativeDriver: true }),
+          Animated.timing(ringOpacity, { toValue: 1, duration: 550, useNativeDriver: true }),
+          Animated.timing(ringScale, { toValue: 1, duration: 650, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+          Animated.timing(fSlide, { toValue: 0, duration: 520, delay: 180, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+          Animated.timing(fOpacity, { toValue: 1, duration: 480, delay: 180, useNativeDriver: true }),
+          Animated.timing(twoScale, { toValue: 1, duration: 520, delay: 320, easing: Easing.out(Easing.back(1.25)), useNativeDriver: true }),
+          Animated.timing(twoOpacity, { toValue: 1, duration: 460, delay: 320, useNativeDriver: true }),
+          Animated.timing(cSlide, { toValue: 0, duration: 520, delay: 440, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+          Animated.timing(cOpacity, { toValue: 1, duration: 480, delay: 440, useNativeDriver: true }),
         ]),
         Animated.parallel([
-          Animated.timing(lineScale, { toValue: 1, duration: 340, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-          Animated.timing(basketOpacity, { toValue: 1, duration: 220, useNativeDriver: true }),
-          Animated.timing(basketX, { toValue: 38, duration: 750, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }),
-          Animated.timing(wordOpacity, { toValue: 1, duration: 360, delay: 120, useNativeDriver: true }),
-          Animated.timing(wordY, { toValue: 0, duration: 360, delay: 120, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-          Animated.timing(tagOpacity, { toValue: 1, duration: 360, delay: 260, useNativeDriver: true }),
+          Animated.spring(leafScale, { toValue: 1, friction: 6, tension: 80, useNativeDriver: true }),
+          Animated.timing(swooshScale, { toValue: 1, duration: 550, delay: 120, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+          Animated.timing(wordOpacity, { toValue: 1, duration: 500, delay: 220, useNativeDriver: true }),
+          Animated.timing(wordY, { toValue: 0, duration: 500, delay: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+          Animated.timing(tagOpacity, { toValue: 1, duration: 480, delay: 420, useNativeDriver: true }),
         ]),
       ]).start(({ finished }) => {
-        if (finished && mounted) onComplete?.();
+        if (finished && mounted) {
+          holdTimer = setTimeout(() => { if (mounted) onComplete?.(); }, 3000);
+        }
       });
 
-      const pulse = (val, delay) => Animated.sequence([
-        Animated.delay(delay),
-        Animated.timing(val, { toValue: 1, duration: 380, useNativeDriver: true }),
-        Animated.timing(val, { toValue: 0.35, duration: 380, useNativeDriver: true }),
-      ]);
+      const pulse = (val, delay) =>
+        Animated.sequence([
+          Animated.delay(delay),
+          Animated.timing(val, { toValue: 1, duration: 400, useNativeDriver: true }),
+          Animated.timing(val, { toValue: 0.35, duration: 400, useNativeDriver: true }),
+        ]);
       dotLoop = Animated.loop(Animated.parallel([pulse(dot1, 0), pulse(dot2, 160), pulse(dot3, 320)]));
       dotLoop.start();
     };
@@ -80,58 +98,73 @@ export default function AnimatedSplashScreen({ errorMessage = '', onRetry, onCom
     run();
 
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') dotLoop?.start();
-      else dotLoop?.stop();
+      if (state === 'active') {
+        dotLoop?.start();
+        ringLoop?.start();
+      } else {
+        dotLoop?.stop();
+        ringLoop?.stop();
+      }
     });
 
     return () => {
       mounted = false;
+      if (holdTimer) clearTimeout(holdTimer);
       dotLoop?.stop();
+      ringLoop?.stop();
       sub.remove();
     };
-  }, [basketOpacity, basketX, cOpacity, cSlide, dot1, dot2, dot3, fOpacity, fSlide, leafScale, lineScale, tagOpacity, twoOpacity, twoScale, wordOpacity, wordY]);
+  }, [cOpacity, cSlide, dot1, dot2, dot3, fOpacity, fSlide, leafScale, onComplete, ringOpacity, ringRotate, ringScale, swooshScale, tagOpacity, twoOpacity, twoScale, wordOpacity, wordY]);
+
+  const spin = ringRotate.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
-      {/* Scene 1: Decorative organic leaf shapes */}
+      {/* Soft floating organic leaves */}
       <View style={styles.leafTopLeft} pointerEvents="none">
-        <Ionicons name="leaf" size={92} color="rgba(117, 184, 67, 0.16)" />
+        <Ionicons name="leaf" size={64} color="rgba(91, 179, 36, 0.25)" />
+      </View>
+      <View style={styles.leafTopRight} pointerEvents="none">
+        <Ionicons name="leaf" size={44} color="rgba(117, 184, 67, 0.20)" />
+      </View>
+      <View style={styles.leafBottomLeft} pointerEvents="none">
+        <Ionicons name="leaf" size={48} color="rgba(101, 163, 13, 0.20)" />
       </View>
       <View style={styles.leafBottomRight} pointerEvents="none">
-        <Ionicons name="leaf" size={110} color="rgba(23, 107, 58, 0.10)" />
+        <Ionicons name="leaf" size={68} color="rgba(78, 168, 24, 0.24)" />
       </View>
 
-      {/* Scene 2: Animated F2C Vector Logo */}
-      <View style={styles.logoCard}>
-        <View style={styles.sunArc} />
-        <Animated.View style={[styles.leafAccent, { transform: [{ scale: leafScale }] }]}>
-          <Ionicons name="leaf" size={24} color="#75B843" />
+      {/* Orbital ring + F2C centerpiece */}
+      <View style={styles.orbitalWrap}>
+        <Animated.View
+          style={[
+            styles.orbitalRing,
+            { opacity: ringOpacity, transform: [{ scale: ringScale }, { rotate: spin }] },
+          ]}
+          pointerEvents="none"
+        >
+          <View style={styles.orbitalArrowDot} />
         </Animated.View>
-        <View style={styles.monogramRow}>
-          <Animated.Text style={[styles.letterGreen, { opacity: fOpacity, transform: [{ translateX: fSlide }] }]}>F</Animated.Text>
-          <Animated.Text style={[styles.letterOrange, { opacity: twoOpacity, transform: [{ scale: twoScale }] }]}>2</Animated.Text>
-          <Animated.Text style={[styles.letterGreen, { opacity: cOpacity, transform: [{ translateX: cSlide }] }]}>C</Animated.Text>
-        </View>
-        <Animated.View style={[styles.fieldLine, { transform: [{ scaleX: lineScale }] }]} />
-      </View>
 
-      {/* Scene 3: Farm-to-Home Story */}
-      <View style={styles.storyRow}>
-        <View style={styles.node}>
-          <Ionicons name="leaf-outline" size={22} color="#176B3A" />
-        </View>
-        <View style={styles.pathTrack}>
-          <View style={styles.pathLine} />
-          <Animated.View style={[styles.basketPill, { opacity: basketOpacity, transform: [{ translateX: basketX }] }]}>
-            <Ionicons name="basket" size={18} color="#FFFFFF" />
+        <View style={styles.logoCard}>
+          {/* Twin sprouting leaves above 2 */}
+          <Animated.View style={[styles.twinLeaves, { transform: [{ scale: leafScale }] }]}>
+            <Ionicons name="leaf" size={26} color="#4EA818" style={{ transform: [{ scaleX: -1 }, { rotate: '14deg' }] }} />
+            <Ionicons name="leaf" size={22} color="#228B55" style={{ transform: [{ rotate: '14deg' }], marginLeft: -4, marginTop: 3 }} />
           </Animated.View>
-        </View>
-        <View style={styles.node}>
-          <Ionicons name="home" size={22} color="#104D2C" />
+
+          <View style={styles.monogramRow}>
+            <Animated.Text style={[styles.letterGreen, { opacity: fOpacity, transform: [{ translateX: fSlide }, { skewX: '-10deg' }] }]}>F</Animated.Text>
+            <Animated.Text style={[styles.letterOrange, { opacity: twoOpacity, transform: [{ scale: twoScale }, { skewX: '-10deg' }] }]}>2</Animated.Text>
+            <Animated.Text style={[styles.letterGreen, { opacity: cOpacity, transform: [{ translateX: cSlide }, { skewX: '-10deg' }] }]}>C</Animated.Text>
+          </View>
+
+          {/* Curved orange swoosh */}
+          <Animated.View style={[styles.swoosh, { transform: [{ scaleX: swooshScale }] }]} />
         </View>
       </View>
 
-      {/* Scene 4 & 5: Brand Name & Tagline */}
+      {/* Wordmark & Tagline */}
       <Animated.Text style={[styles.brandName, { opacity: wordOpacity, transform: [{ translateY: wordY }] }]}>
         Farmers<Text style={styles.brandTwo}>2</Text>Customers
       </Animated.Text>
@@ -139,7 +172,7 @@ export default function AnimatedSplashScreen({ errorMessage = '', onRetry, onCom
         From Farmers to Your Doorstep
       </Animated.Text>
 
-      {/* Scene 6: Loader or Error Retry */}
+      {/* 3-dot harvest loader or error retry */}
       {errorMessage ? (
         <View style={styles.errorBox}>
           <Text style={styles.errorText}>{errorMessage}</Text>
@@ -151,9 +184,9 @@ export default function AnimatedSplashScreen({ errorMessage = '', onRetry, onCom
         </View>
       ) : (
         <View style={styles.loaderRow}>
-          <Animated.View style={[styles.dot, { backgroundColor: '#176B3A', opacity: dot1 }]} />
-          <Animated.View style={[styles.dot, { backgroundColor: '#75B843', opacity: dot2 }]} />
-          <Animated.View style={[styles.dot, { backgroundColor: '#F59A23', opacity: dot3 }]} />
+          <Animated.View style={[styles.dot, { backgroundColor: '#2E8B22', opacity: dot1 }]} />
+          <Animated.View style={[styles.dot, { backgroundColor: '#A3D633', opacity: dot2 }]} />
+          <Animated.View style={[styles.dot, { backgroundColor: '#D8E88C', opacity: dot3 }]} />
         </View>
       )}
     </SafeAreaView>
@@ -161,28 +194,44 @@ export default function AnimatedSplashScreen({ errorMessage = '', onRetry, onCom
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FAF8F0', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 },
-  leafTopLeft: { position: 'absolute', top: 32, left: -16, transform: [{ rotate: '18deg' }] },
-  leafBottomRight: { position: 'absolute', bottom: 28, right: -18, transform: [{ rotate: '-24deg' }] },
-  logoCard: { alignItems: 'center', paddingTop: 18, paddingBottom: 8 },
-  sunArc: { position: 'absolute', top: 0, width: 108, height: 54, borderTopLeftRadius: 54, borderTopRightRadius: 54, borderWidth: 4, borderBottomWidth: 0, borderColor: '#F59A23' },
-  leafAccent: { position: 'absolute', top: 8, left: -10, transform: [{ rotate: '-18deg' }] },
-  monogramRow: { flexDirection: 'row', alignItems: 'baseline', gap: 2, marginTop: 12 },
-  letterGreen: { fontSize: 48, fontWeight: '900', color: '#104D2C', letterSpacing: -1 },
-  letterOrange: { fontSize: 50, fontWeight: '900', color: '#F59A23' },
-  fieldLine: { width: 112, height: 4, borderRadius: 999, backgroundColor: '#176B3A', marginTop: 2 },
-  storyRow: { flexDirection: 'row', alignItems: 'center', width: 220, marginTop: 20, marginBottom: 18 },
-  node: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#EAF5ED', alignItems: 'center', justifyContent: 'center' },
-  pathTrack: { flex: 1, height: 28, justifyContent: 'center', alignItems: 'center' },
-  pathLine: { width: '100%', height: 2, borderStyle: 'dashed', borderWidth: 1, borderColor: 'rgba(23,107,58,0.35)' },
-  basketPill: { position: 'absolute', width: 28, height: 28, borderRadius: 14, backgroundColor: '#176B3A', alignItems: 'center', justifyContent: 'center' },
-  brandName: { fontSize: 24, fontWeight: '800', color: '#104D2C', letterSpacing: -0.3 },
-  brandTwo: { color: '#F59A23' },
-  tagline: { fontSize: 13, fontWeight: '600', color: '#176B3A', marginTop: 4 },
-  loaderRow: { flexDirection: 'row', gap: 8, marginTop: 24 },
-  dot: { width: 9, height: 9, borderRadius: 5 },
+  container: { flex: 1, backgroundColor: '#FAF9F0', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 },
+  leafTopLeft: { position: 'absolute', top: 72, left: -12, transform: [{ rotate: '28deg' }] },
+  leafTopRight: { position: 'absolute', top: 44, right: 32, transform: [{ rotate: '-35deg' }] },
+  leafBottomLeft: { position: 'absolute', bottom: 96, left: 32, transform: [{ rotate: '50deg' }] },
+  leafBottomRight: { position: 'absolute', bottom: 64, right: 16, transform: [{ rotate: '-22deg' }] },
+  orbitalWrap: { width: 224, height: 224, alignItems: 'center', justifyContent: 'center' },
+  orbitalRing: {
+    position: 'absolute',
+    width: 212,
+    height: 212,
+    borderRadius: 106,
+    borderWidth: 2,
+    borderColor: 'rgba(101, 163, 13, 0.45)',
+    borderRightColor: 'rgba(245, 158, 11, 0.35)',
+    borderBottomColor: 'rgba(101, 163, 13, 0.15)',
+  },
+  orbitalArrowDot: {
+    position: 'absolute',
+    right: -4,
+    top: '50%',
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#65A30D',
+  },
+  logoCard: { alignItems: 'center', justifyContent: 'center' },
+  twinLeaves: { flexDirection: 'row', alignItems: 'center', marginBottom: -8 },
+  monogramRow: { flexDirection: 'row', alignItems: 'baseline' },
+  letterGreen: { fontSize: 54, fontWeight: '900', color: '#1E7E22', letterSpacing: -2 },
+  letterOrange: { fontSize: 58, fontWeight: '900', color: '#F5820D', marginHorizontal: 1 },
+  swoosh: { marginTop: 2, width: 120, height: 4, borderRadius: 4, backgroundColor: '#F5820D' },
+  brandName: { marginTop: 8, fontSize: 23, fontWeight: '800', color: '#104D2C', letterSpacing: -0.4 },
+  brandTwo: { color: '#F5820D' },
+  tagline: { marginTop: 4, fontSize: 12.5, fontStyle: 'italic', fontWeight: '500', color: '#176B3A', letterSpacing: 0.3 },
+  loaderRow: { position: 'absolute', bottom: 48, flexDirection: 'row', gap: 10 },
+  dot: { width: 10, height: 10, borderRadius: 5 },
   errorBox: { marginTop: 20, alignItems: 'center', gap: 10 },
-  errorText: { fontSize: 13, color: '#D94B4B', textAlign: 'center' },
-  retryBtn: { backgroundColor: '#176B3A', borderRadius: 999, paddingHorizontal: 22, paddingVertical: 10 },
+  errorText: { fontSize: 13, color: '#D94B4B', textAlign: 'center', fontWeight: '600' },
+  retryBtn: { backgroundColor: '#176B3A', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 999 },
   retryText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
 });

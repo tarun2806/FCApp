@@ -33,9 +33,9 @@ export default function SplashLoader({
     <div className="mt-4 flex flex-col items-center gap-2" role="status" aria-live="polite">
       <div className="flex items-center gap-2">
         {[
-          { color: '#176B3A', delay: 0 },
-          { color: '#75B843', delay: 0.16 },
-          { color: '#F59A23', delay: 0.32 },
+          { color: '#2E8B22', delay: 0 },
+          { color: '#A3D633', delay: 0.16 },
+          { color: '#D8E88C', delay: 0.32 },
         ].map((dot, idx) => (
           <motion.span
             key={idx}
