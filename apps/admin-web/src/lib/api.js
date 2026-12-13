@@ -90,7 +90,7 @@ async function refreshOnce() {
   const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
     method: 'POST',
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-Client-Platform': 'web' },
     body: '{}',
     signal: requestSignal(REFRESH_TIMEOUT_MS),
   });
@@ -259,7 +259,7 @@ export async function api(path, { method = 'GET', body, params, auth = true, ide
     }
   }
   const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
-  const headers = { Accept: 'application/json' };
+  const headers = { Accept: 'application/json', 'X-Client-Platform': 'web' };
   if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
   if (auth && accessToken) headers.Authorization = `Bearer ${accessToken}`;
   if (idemKey) headers['Idempotency-Key'] = idemKey;

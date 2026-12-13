@@ -44,7 +44,7 @@ public class AdminPaymentController {
     }
 
     @GetMapping("/payments")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN','BUSINESS_OWNER','FINANCE_STAFF') and (#storeId == null or @outletGuard.canAccess(authentication, #storeId))")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','BUSINESS_OWNER','FINANCE_STAFF') and (hasRole('FINANCE_STAFF') or #storeId == null or @outletGuard.canAccess(authentication, #storeId))")
     public Object payments(@RequestParam(required = false) Long storeId,
                            @RequestParam(required = false) String status,
                            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
@@ -90,7 +90,7 @@ public class AdminPaymentController {
     }
 
     @GetMapping("/reconciliation/cod")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN','BUSINESS_OWNER','FINANCE_STAFF') and (#storeId == null or @outletGuard.canAccess(authentication, #storeId))")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','BUSINESS_OWNER','FINANCE_STAFF') and (hasRole('FINANCE_STAFF') or #storeId == null or @outletGuard.canAccess(authentication, #storeId))")
     public Object codReconciliation(@RequestParam(required = false) Long storeId,
                                     @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                     @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {

@@ -78,7 +78,8 @@ public class AuthController {
         var user = userAccountService.findOrCreateCustomerByPhone(destination);
         TokenService.IssuedTokens tokens = tokenService.issuePair(user, userAgent(request), clientIp(request));
         setRefreshCookie(response, tokens.refreshToken());
-        return ResponseEntity.ok(TokenResponse.of(tokens.accessToken(), tokens.refreshToken(),
+        String bodyRefresh = isWebClient(request) ? null : tokens.refreshToken();
+        return ResponseEntity.ok(TokenResponse.of(tokens.accessToken(), bodyRefresh,
                 tokens.expiresInSeconds(), profileAssembler.toProfile(user)));
     }
 
@@ -87,7 +88,8 @@ public class AuthController {
                                                     HttpServletRequest request, HttpServletResponse response) {
         var result = staffAuthService.login(dto.email(), dto.password(), userAgent(request), clientIp(request));
         setRefreshCookie(response, result.tokens().refreshToken());
-        return ResponseEntity.ok(TokenResponse.of(result.tokens().accessToken(), result.tokens().refreshToken(),
+        String bodyRefresh = isWebClient(request) ? null : result.tokens().refreshToken();
+        return ResponseEntity.ok(TokenResponse.of(result.tokens().accessToken(), bodyRefresh,
                 result.tokens().expiresInSeconds(), profileAssembler.toProfile(result.user())));
     }
 
@@ -95,8 +97,11 @@ public class AuthController {
     public ResponseEntity<TokenResponse> refresh(@RequestBody(required = false) RefreshTokenDto dto,
                                                  @CookieValue(value = REFRESH_COOKIE, required = false) String cookieToken,
                                                  HttpServletRequest request, HttpServletResponse response) {
-        String presented = dto != null && dto.refreshToken() != null && !dto.refreshToken().isBlank()
-                ? dto.refreshToken() : cookieToken;
+        boolean hasBodyToken = dto != null && dto.refreshToken() != null && !dto.refreshToken().isBlank();
+        if (!hasBodyToken) {
+            requireTrustedOriginForCookieAuth(request);
+        }
+        String presented = hasBodyToken ? dto.refreshToken() : cookieToken;
         if (presented == null || presented.isBlank()) {
             throw com.farmers2customers.common.error.ApiException
                     .badRequest(com.farmers2customers.common.error.ErrorCode.VALIDATION_ERROR,
@@ -106,7 +111,8 @@ public class AuthController {
         // Rotate the cookie too — otherwise the stale cookie triggers reuse
         // detection and revokes the whole session on the next refresh.
         setRefreshCookie(response, result.tokens().refreshToken());
-        return ResponseEntity.ok(TokenResponse.of(result.tokens().accessToken(), result.tokens().refreshToken(),
+        String bodyRefresh = isWebClient(request) ? null : result.tokens().refreshToken();
+        return ResponseEntity.ok(TokenResponse.of(result.tokens().accessToken(), bodyRefresh,
                 result.tokens().expiresInSeconds(), profileAssembler.toProfile(result.user())));
     }
 
@@ -114,13 +120,30 @@ public class AuthController {
     public ResponseEntity<Void> logout(@RequestBody(required = false) RefreshTokenDto dto,
                                        @CookieValue(value = REFRESH_COOKIE, required = false) String cookieToken,
                                        HttpServletRequest request, HttpServletResponse response) {
-        String presented = dto != null && dto.refreshToken() != null && !dto.refreshToken().isBlank()
-                ? dto.refreshToken() : cookieToken;
+        boolean hasBodyToken = dto != null && dto.refreshToken() != null && !dto.refreshToken().isBlank();
+        if (!hasBodyToken && cookieToken != null && !cookieToken.isBlank()) {
+            requireTrustedOriginForCookieAuth(request);
+        }
+        String presented = hasBodyToken ? dto.refreshToken() : cookieToken;
         if (presented != null && !presented.isBlank()) {
             tokenService.logout(presented, clientIp(request), userAgent(request));
         }
         clearRefreshCookie(response);
         return ResponseEntity.noContent().build();
+    }
+
+    private static boolean isWebClient(HttpServletRequest request) {
+        return "web".equalsIgnoreCase(request.getHeader("X-Client-Platform"));
+    }
+
+    private void requireTrustedOriginForCookieAuth(HttpServletRequest request) {
+        String origin = request.getHeader("Origin");
+        if (origin != null && !origin.isBlank()
+                && !securityProperties.getCors().getAllowedOrigins().contains(origin)) {
+            throw com.farmers2customers.common.error.ApiException
+                    .forbidden(com.farmers2customers.common.error.ErrorCode.FORBIDDEN,
+                            "Untrusted request origin");
+        }
     }
 
     private void setRefreshCookie(HttpServletResponse response, String token) {
