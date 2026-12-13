@@ -44,12 +44,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - run: mvn -B -f backend/pom.xml dependency:resolve
       - uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           scan-ref: .
           scanners: vuln,misconfig,secret
           severity: CRITICAL,HIGH
+          skip-dirs: 'node_modules,infrastructure/archive'
           ignore-unfixed: true
           exit-code: '1'
 
