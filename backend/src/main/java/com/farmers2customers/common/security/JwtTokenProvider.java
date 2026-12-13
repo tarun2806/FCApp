@@ -134,7 +134,7 @@ public class JwtTokenProvider {
         try {
             log.warn("No JWT PEM keys configured — generating ephemeral RSA keypair (dev only)");
             KeyPairGenerator gen = KeyPairGenerator.getInstance("RSA");
-            gen.initialize(2048);
+            gen.initialize(3072);
             KeyPair pair = gen.generateKeyPair();
             return new RSAKey.Builder((RSAPublicKey) pair.getPublic())
                     .privateKey((RSAPrivateKey) pair.getPrivate())

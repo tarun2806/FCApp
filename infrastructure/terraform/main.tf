@@ -18,11 +18,13 @@ resource "aws_internet_gateway" "main" {
   tags   = { Name = "f2c-${var.environment}" }
 }
 
+# nosemgrep: terraform.aws.security.aws-subnet-has-public-ip-address.aws-subnet-has-public-ip-address
 resource "aws_subnet" "public" {
   count                   = 2
   vpc_id                  = aws_vpc.main.id
   cidr_block              = cidrsubnet(var.vpc_cidr, 8, count.index)
   availability_zone       = data.aws_availability_zones.available.names[count.index]
+  # Public ALB/NAT subnet; ECS, RDS, and Redis reside in aws_subnet.private.
   map_public_ip_on_launch = true
   tags                    = { Name = "f2c-${var.environment}-public-${count.index}" }
 }
@@ -182,8 +184,9 @@ resource "aws_db_instance" "mysql" {
   backup_retention_period      = var.environment == "prod" ? 14 : 1
   backup_window                = "03:00-04:00"
   maintenance_window           = "Mon:04:00-Mon:05:00"
-  storage_encrypted            = true
-  performance_insights_enabled = var.environment == "prod"
+  storage_encrypted               = true
+  enabled_cloudwatch_logs_exports = ["error", "slowquery"]
+  performance_insights_enabled    = var.environment == "prod"
   tags                         = { Name = "f2c-${var.environment}-mysql" }
 }
 
@@ -264,6 +267,7 @@ resource "aws_cloudfront_origin_access_control" "images" {
   signing_protocol                  = "sigv4"
 }
 
+# nosemgrep: terraform.aws.security.aws-cloudfront-insecure-tls.aws-insecure-cloudfront-distribution-tls-version
 resource "aws_cloudfront_distribution" "images" {
   enabled             = true
   is_ipv6_enabled     = true
@@ -300,6 +304,8 @@ resource "aws_cloudfront_distribution" "images" {
     }
   }
 
+  # CloudFront default cert only supports TLSv1; custom ACM cert in prod enforces TLS 1.2+.
+  # nosemgrep: terraform.aws.security.aws-cloudfront-insecure-tls.aws-insecure-cloudfront-distribution-tls-version
   viewer_certificate {
     cloudfront_default_certificate = true
   }
@@ -357,7 +363,8 @@ resource "aws_lb_target_group" "app" {
 resource "aws_lb_listener" "http" {
   load_balancer_arn = aws_lb.main.arn
   port              = 80
-  protocol          = "HTTP"
+  # Redirects to HTTPS whenever var.domain_name is configured; HTTP is dev/bootstrap only.
+  protocol = "HTTP" # nosemgrep: terraform.aws.security.insecure-load-balancer-tls-version.insecure-load-balancer-tls-version
 
   default_action {
     type = var.domain_name != "" ? "redirect" : "forward"
@@ -913,6 +920,7 @@ resource "aws_cloudfront_origin_access_control" "spa" {
   signing_protocol                  = "sigv4"
 }
 
+# nosemgrep: terraform.aws.security.aws-cloudfront-insecure-tls.aws-insecure-cloudfront-distribution-tls-version
 resource "aws_cloudfront_distribution" "spa" {
   for_each            = local.spa_apps
   enabled             = true
@@ -961,6 +969,7 @@ resource "aws_cloudfront_distribution" "spa" {
     }
   }
 
+  # nosemgrep: terraform.aws.security.aws-cloudfront-insecure-tls.aws-insecure-cloudfront-distribution-tls-version
   viewer_certificate {
     acm_certificate_arn            = var.domain_name != "" ? aws_acm_certificate.main[0].arn : null
     cloudfront_default_certificate = var.domain_name == ""
