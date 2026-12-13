@@ -458,6 +458,7 @@ resource "aws_secretsmanager_secret_version" "app" {
     F2C_SMS_SENDER_ID       = var.sms_sender_id
     F2C_SMS_DLT_TEMPLATE_ID = var.sms_dlt_template_id
     F2C_SMS_AUTH_KEY        = var.sms_auth_key
+    F2C_MFA_ENCRYPTION_KEY  = var.mfa_encryption_key
   })
 }
 
@@ -571,6 +572,7 @@ resource "aws_ecs_task_definition" "app" {
       { name = "F2C_SMS_DLT_TEMPLATE_ID", valueFrom = "${aws_secretsmanager_secret.app.arn}:F2C_SMS_DLT_TEMPLATE_ID::" },
       { name = "F2C_SMS_AUTH_KEY", valueFrom = "${aws_secretsmanager_secret.app.arn}:F2C_SMS_AUTH_KEY::" },
       { name = "F2C_TRUSTED_PROXIES", valueFrom = "${aws_secretsmanager_secret.app.arn}:F2C_TRUSTED_PROXIES::" },
+      { name = "F2C_MFA_ENCRYPTION_KEY", valueFrom = "${aws_secretsmanager_secret.app.arn}:F2C_MFA_ENCRYPTION_KEY::" },
     ]
     logConfiguration = {
       logDriver = "awslogs"
@@ -823,4 +825,166 @@ resource "aws_cloudwatch_metric_alarm" "ecs_cpu" {
     ClusterName = aws_ecs_cluster.main.name
     ServiceName = aws_ecs_service.app.name
   }
+}
+
+# --- ECR repository for backend images ---
+resource "aws_ecr_repository" "backend" {
+  name                 = "f2c-${var.environment}-backend"
+  image_tag_mutability = "IMMUTABLE"
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+
+  encryption_configuration {
+    encryption_type = "AES256"
+  }
+}
+
+resource "aws_ecr_lifecycle_policy" "backend" {
+  repository = aws_ecr_repository.backend.name
+  policy = jsonencode({
+    rules = [{
+      rulePriority = 1
+      description  = "Keep last 20 tagged images"
+      selection = {
+        tagStatus   = "any"
+        countType   = "imageCountMoreThan"
+        countNumber = 20
+      }
+      action = { type = "expire" }
+    }]
+  })
+}
+
+# --- SNS alert subscriptions ---
+resource "aws_sns_topic_subscription" "alert_emails" {
+  count     = length(var.alert_email_endpoints)
+  topic_arn = aws_sns_topic.alerts.arn
+  protocol  = "email"
+  endpoint  = var.alert_email_endpoints[count.index]
+}
+
+# --- Frontend SPA hosting (customer-web & admin-web) ---
+locals {
+  spa_apps = merge(
+    var.customer_app_domain != "" ? { customer = var.customer_app_domain } : {},
+    var.admin_app_domain != "" ? { admin = var.admin_app_domain } : {}
+  )
+}
+
+resource "aws_s3_bucket" "spa" {
+  for_each = local.spa_apps
+  bucket   = "f2c-${var.environment}-${each.key}-web-${data.aws_caller_identity.current.account_id}"
+}
+
+resource "aws_s3_bucket_public_access_block" "spa" {
+  for_each                = aws_s3_bucket.spa
+  bucket                  = each.value.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_versioning" "spa" {
+  for_each = aws_s3_bucket.spa
+  bucket   = each.value.id
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "spa" {
+  for_each = aws_s3_bucket.spa
+  bucket   = each.value.id
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+}
+
+resource "aws_cloudfront_origin_access_control" "spa" {
+  for_each                          = local.spa_apps
+  name                              = "f2c-${var.environment}-${each.key}-web-oac"
+  origin_access_control_origin_type = "s3"
+  signing_behavior                  = "always"
+  signing_protocol                  = "sigv4"
+}
+
+resource "aws_cloudfront_distribution" "spa" {
+  for_each            = local.spa_apps
+  enabled             = true
+  is_ipv6_enabled     = true
+  default_root_object = "index.html"
+  aliases             = [each.value]
+
+  origin {
+    domain_name              = aws_s3_bucket.spa[each.key].bucket_regional_domain_name
+    origin_id                = "s3-spa-${each.key}"
+    origin_access_control_id = aws_cloudfront_origin_access_control.spa[each.key].id
+  }
+
+  default_cache_behavior {
+    allowed_methods        = ["GET", "HEAD", "OPTIONS"]
+    cached_methods         = ["GET", "HEAD"]
+    target_origin_id       = "s3-spa-${each.key}"
+    viewer_protocol_policy = "redirect-to-https"
+    compress               = true
+
+    forwarded_values {
+      query_string = false
+      cookies {
+        forward = "none"
+      }
+    }
+  }
+
+  custom_error_response {
+    error_code            = 403
+    response_code         = 200
+    response_page_path    = "/index.html"
+    error_caching_min_ttl = 10
+  }
+
+  custom_error_response {
+    error_code            = 404
+    response_code         = 200
+    response_page_path    = "/index.html"
+    error_caching_min_ttl = 10
+  }
+
+  restrictions {
+    geo_restriction {
+      restriction_type = "none"
+    }
+  }
+
+  viewer_certificate {
+    acm_certificate_arn            = var.domain_name != "" ? aws_acm_certificate.main[0].arn : null
+    cloudfront_default_certificate = var.domain_name == ""
+    ssl_support_method             = var.domain_name != "" ? "sni-only" : null
+    minimum_protocol_version       = var.domain_name != "" ? "TLSv1.2_2021" : "TLSv1"
+  }
+}
+
+resource "aws_s3_bucket_policy" "spa" {
+  for_each = aws_s3_bucket.spa
+  bucket   = each.value.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "AllowCloudFrontOAC"
+      Effect    = "Allow"
+      Principal = { Service = "cloudfront.amazonaws.com" }
+      Action    = "s3:GetObject"
+      Resource  = "${each.value.arn}/*"
+      Condition = {
+        StringEquals = {
+          "AWS:SourceArn" = aws_cloudfront_distribution.spa[each.key].arn
+        }
+      }
+    }]
+  })
 }

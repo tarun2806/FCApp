@@ -29,6 +29,8 @@ public class SecurityProperties {
      * recovery). 0 disables — rotated-token reuse immediately revokes the family.
      */
     private Duration refreshRotationGrace = Duration.ofSeconds(30);
+    /** Base64 or raw passphrase for AES-256-GCM encryption of staff TOTP secrets at rest. */
+    private String mfaEncryptionKey = "";
 
     public Jwt getJwt() { return jwt; }
     public Otp getOtp() { return otp; }
@@ -46,6 +48,8 @@ public class SecurityProperties {
     public void setLoginLockoutWindow(Duration loginLockoutWindow) { this.loginLockoutWindow = loginLockoutWindow; }
     public Duration getRefreshRotationGrace() { return refreshRotationGrace; }
     public void setRefreshRotationGrace(Duration refreshRotationGrace) { this.refreshRotationGrace = refreshRotationGrace; }
+    public String getMfaEncryptionKey() { return mfaEncryptionKey; }
+    public void setMfaEncryptionKey(String mfaEncryptionKey) { this.mfaEncryptionKey = mfaEncryptionKey; }
 
     public static class Jwt {
         private String issuer = "f2c-api";

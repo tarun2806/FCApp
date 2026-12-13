@@ -18,14 +18,14 @@ public interface SupportTicketRepository extends JpaRepository<SupportTicket, Lo
     Optional<SupportTicket> findByIdAndUserId(Long id, Long userId);
 
     @Query("select count(t) from SupportTicket t where t.status in ('OPEN','IN_PROGRESS','WAITING_FOR_CUSTOMER') "
-            + "and (:storeIds is null or t.storeId is null or t.storeId in :storeIds)")
+            + "and (:storeIds is null or t.storeId in :storeIds)")
     long countOpenByScope(@Param("storeIds") java.util.Collection<Long> storeIds);
 
     /** Staff inbox: status/category/priority/store/assignee filters plus a
      *  free-text search across ticket number, subject and order id. Ordered by
-     *  latest activity. {@code scopeAll} bypasses outlet scoping (SUPER_ADMIN);
-     *  otherwise a staff member sees tickets assigned to them, tickets at their
-     *  stores, and tickets with no store linkage. */
+     *  latest activity. {@code scopeAll} bypasses outlet scoping (SUPER_ADMIN,
+     *  BUSINESS_OWNER, SUPPORT_STAFF); otherwise a staff member sees only
+     *  tickets assigned to them or linked to their assigned stores. */
     @Query("select t from SupportTicket t where "
             + "(:status is null or t.status = :status) "
             + "and (:category is null or t.category = :category) "
@@ -33,8 +33,7 @@ public interface SupportTicketRepository extends JpaRepository<SupportTicket, Lo
             + "and (:storeId is null or t.storeId = :storeId) "
             + "and (:assignedTo is null or t.assignedTo = :assignedTo) "
             + "and (:unassignedOnly = false or t.assignedTo is null) "
-            + "and (:scopeAll = true or t.assignedTo = :selfId or t.storeId is null "
-            + "     or t.storeId in :scopeStoreIds) "
+            + "and (:scopeAll = true or t.assignedTo = :selfId or t.storeId in :scopeStoreIds) "
             + "and (:search is null or lower(t.ticketNumber) like lower(concat('%', :search, '%')) "
             + "     or lower(t.subject) like lower(concat('%', :search, '%')) "
             + "     or cast(t.orderId as string) like concat('%', :search, '%')) "

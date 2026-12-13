@@ -1,0 +1,64 @@
+name: Security Scanners
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+    inputs:
+      zap_target_url:
+        description: 'Optional staging URL for OWASP ZAP baseline scan'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  gitleaks:
+    name: Gitleaks Secret Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  semgrep:
+    name: Semgrep SAST
+    runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep
+    steps:
+      - uses: actions/checkout@v4
+      - run: semgrep scan --config p/java --config p/javascript --config p/typescript --config p/owasp-top-ten --error
+
+  trivy:
+    name: Trivy Vulnerability & IaC Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aquasecurity/trivy-action@0.29.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,misconfig,secret
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+
+  owasp-zap:
+    name: OWASP ZAP Baseline Scan (Staging)
+    runs-on: ubuntu-latest
+    if: ${{ inputs.zap_target_url != '' || vars.ZAP_STAGING_URL != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: zaproxy/action-baseline@v0.12.0
+        with:
+          target: ${{ inputs.zap_target_url || vars.ZAP_STAGING_URL }}
+          fail_action: true

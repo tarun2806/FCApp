@@ -216,10 +216,12 @@ public class TicketService {
         if (pr != null && !PRIORITIES.contains(pr)) {
             throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR, "Unknown priority: " + priority);
         }
-        // SUPER_ADMIN and SUPPORT_STAFF are global roles; outlet-scoped roles
-        // (OUTLET_MANAGER, BUSINESS_OWNER, ORDER_STAFF) only see tickets
-        // assigned to them, at their stores, or with no store linkage.
-        boolean scopeAll = principal.hasRole("SUPER_ADMIN") || principal.hasRole("SUPPORT_STAFF");
+        // SUPER_ADMIN, BUSINESS_OWNER, and SUPPORT_STAFF have business-wide access;
+        // outlet-scoped roles (OUTLET_MANAGER, ORDER_STAFF, SUPPORT_AGENT) only see
+        // tickets assigned to them or linked to their assigned stores (not unlinked null-store tickets).
+        boolean scopeAll = principal.hasRole("SUPER_ADMIN")
+                || principal.hasRole("BUSINESS_OWNER")
+                || principal.hasRole("SUPPORT_STAFF");
         List<Long> scopeStoreIds = scopeStoreIds(principal.userId());
         if (!scopeAll && scopeStoreIds.isEmpty()) scopeStoreIds = List.of(-1L);
         Page<SupportTicket> page = ticketRepository.staffQueue(
@@ -306,10 +308,11 @@ public class TicketService {
     private SupportTicket staffTicket(AppUserPrincipal principal, Long ticketId) {
         SupportTicket t = ticketRepository.findById(ticketId)
                 .orElseThrow(() -> ApiException.notFound(ErrorCode.NOT_FOUND, "Ticket not found"));
-        if (!principal.hasRole("SUPER_ADMIN") && !principal.hasRole("SUPPORT_STAFF")) {
+        if (!principal.hasRole("SUPER_ADMIN")
+                && !principal.hasRole("BUSINESS_OWNER")
+                && !principal.hasRole("SUPPORT_STAFF")) {
             List<Long> scope = scopeStoreIds(principal.userId());
             boolean allowed = Objects.equals(t.getAssignedTo(), principal.userId())
-                    || t.getStoreId() == null
                     || (t.getStoreId() != null && scope.contains(t.getStoreId()));
             if (!allowed) {
                 throw ApiException.notFound(ErrorCode.NOT_FOUND, "Ticket not found");

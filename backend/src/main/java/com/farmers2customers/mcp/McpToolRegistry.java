@@ -34,10 +34,14 @@ public class McpToolRegistry {
 
     public record ToolDef(String name, String description, Map<String, Object> inputSchema, boolean readOnly) {}
 
+    private static final Set<String> OVERVIEW_ROLES = Set.of(
+            "SUPER_ADMIN", "BUSINESS_OWNER", "OUTLET_MANAGER", "FINANCE_STAFF");
+    private static final Set<String> OUTLET_LIST_ROLES = Set.of(
+            "SUPER_ADMIN", "BUSINESS_OWNER", "OUTLET_MANAGER", "ORDER_STAFF", "INVENTORY_STAFF", "FINANCE_STAFF");
     private static final Set<String> CATALOG_READ_ROLES = Set.of(
-            "SUPER_ADMIN", "BUSINESS_OWNER", "OUTLET_MANAGER", "INVENTORY_STAFF", "ORDER_STAFF");
+            "SUPER_ADMIN", "BUSINESS_OWNER", "OUTLET_MANAGER", "INVENTORY_STAFF");
     private static final Set<String> ORDER_READ_ROLES = Set.of(
-            "SUPER_ADMIN", "BUSINESS_OWNER", "OUTLET_MANAGER", "ORDER_STAFF", "DISPATCHER");
+            "SUPER_ADMIN", "BUSINESS_OWNER", "OUTLET_MANAGER", "ORDER_STAFF");
     private static final Set<String> ORDER_WRITE_ROLES = Set.of(
             "SUPER_ADMIN", "BUSINESS_OWNER", "OUTLET_MANAGER", "ORDER_STAFF");
     private static final Set<String> SUPPORT_ROLES = Set.of(
@@ -178,6 +182,34 @@ public class McpToolRegistry {
         );
     }
 
+    public List<ToolDef> listToolsFor(AppUserPrincipal principal) {
+        return listTools().stream()
+                .filter(t -> hasAnyRole(principal, allowedRolesForTool(t.name())))
+                .toList();
+    }
+
+    public List<Map<String, Object>> listResourcesFor(AppUserPrincipal principal) {
+        return listResources().stream()
+                .filter(r -> {
+                    String uri = String.valueOf(r.get("uri"));
+                    return hasAnyRole(principal, "f2c://overview".equals(uri) ? OVERVIEW_ROLES : OUTLET_LIST_ROLES);
+                })
+                .toList();
+    }
+
+    private static Set<String> allowedRolesForTool(String name) {
+        return switch (name) {
+            case "f2c_business_overview" -> OVERVIEW_ROLES;
+            case "f2c_list_outlets" -> OUTLET_LIST_ROLES;
+            case "f2c_list_products", "f2c_list_categories" -> CATALOG_READ_ROLES;
+            case "f2c_list_orders" -> ORDER_READ_ROLES;
+            case "f2c_update_order_status" -> ORDER_WRITE_ROLES;
+            case "f2c_list_support_tickets", "f2c_reply_support_ticket" -> SUPPORT_ROLES;
+            case "f2c_list_audit_logs" -> AUDIT_ROLES;
+            default -> Set.of();
+        };
+    }
+
     public Object readResource(AppUserPrincipal principal, String uri) {
         return switch (uri) {
             case "f2c://outlets" -> listOutlets(principal);
@@ -193,8 +225,8 @@ public class McpToolRegistry {
             case "f2c_list_outlets" -> listOutlets(principal);
             case "f2c_list_products" -> {
                 requireAnyRole(principal, CATALOG_READ_ROLES);
-                String q = optString(safeArgs, "q");
-                Long categoryId = optLong(safeArgs, "categoryId");
+                String q = optString(safeArgs, "q", 120);
+                Long categoryId = optPositiveLong(safeArgs, "categoryId");
                 yield productRepository.search(categoryId, q, pageable(safeArgs));
             }
             case "f2c_list_categories" -> {
@@ -204,26 +236,26 @@ public class McpToolRegistry {
             }
             case "f2c_list_orders" -> {
                 requireAnyRole(principal, ORDER_READ_ROLES);
-                Long storeId = reqLong(safeArgs, "storeId");
+                Long storeId = reqPositiveLong(safeArgs, "storeId");
                 requireOutletAccess(principal, storeId);
                 yield adminOrderService.queue(
                         storeId,
-                        optString(safeArgs, "status"),
+                        optString(safeArgs, "status", 40),
                         null,
                         null,
-                        optString(safeArgs, "q"),
+                        optString(safeArgs, "q", 120),
                         null,
                         pageable(safeArgs));
             }
             case "f2c_list_support_tickets" -> {
                 requireAnyRole(principal, SUPPORT_ROLES);
-                Long storeId = optLong(safeArgs, "storeId");
+                Long storeId = optPositiveLong(safeArgs, "storeId");
                 if (storeId != null) {
                     requireOutletAccess(principal, storeId);
                 }
                 yield ticketService.staffQueue(
                         principal,
-                        optString(safeArgs, "status"),
+                        optString(safeArgs, "status", 40),
                         null,
                         null,
                         storeId,
@@ -234,7 +266,7 @@ public class McpToolRegistry {
             }
             case "f2c_list_audit_logs" -> {
                 requireAnyRole(principal, AUDIT_ROLES);
-                Long storeId = optLong(safeArgs, "storeId");
+                Long storeId = optPositiveLong(safeArgs, "storeId");
                 if (!OutletScopeService.isAllOutlet(principal.roles())) {
                     if (storeId == null) {
                         throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
@@ -243,16 +275,16 @@ public class McpToolRegistry {
                     requireOutletAccess(principal, storeId);
                 }
                 yield auditLogMapper.toPage(auditLogRepository.search(
-                        optString(safeArgs, "entityType"), null, storeId, null, pageable(safeArgs)));
+                        optString(safeArgs, "entityType", 64), null, storeId, null, pageable(safeArgs)));
             }
             case "f2c_reply_support_ticket" -> {
                 requireAnyRole(principal, SUPPORT_ROLES);
                 requireConfirmed(safeArgs, "f2c_reply_support_ticket");
-                Long ticketId = reqLong(safeArgs, "ticketId");
+                Long ticketId = reqPositiveLong(safeArgs, "ticketId");
                 String body = reqString(safeArgs, "body");
                 var msg = ticketService.staffReply(principal, ticketId, body, null, null, null);
                 auditService.record(new AuditService.AuditEntry(
-                        principal.userId(), "USER", "MCP_SUPPORT_REPLY", "support_ticket",
+                        principal.userId(), "STAFF", "MCP_SUPPORT_REPLY", "support_ticket",
                         String.valueOf(ticketId), null, null, null,
                         "{\"messageId\":" + msg.id() + "}"));
                 yield msg;
@@ -260,14 +292,14 @@ public class McpToolRegistry {
             case "f2c_update_order_status" -> {
                 requireAnyRole(principal, ORDER_WRITE_ROLES);
                 requireConfirmed(safeArgs, "f2c_update_order_status");
-                Long storeId = reqLong(safeArgs, "storeId");
-                Long orderId = reqLong(safeArgs, "orderId");
+                Long storeId = reqPositiveLong(safeArgs, "storeId");
+                Long orderId = reqPositiveLong(safeArgs, "orderId");
                 String toStatus = reqString(safeArgs, "toStatus");
-                String note = optString(safeArgs, "note");
+                String note = optString(safeArgs, "note", 255);
                 requireOutletAccess(principal, storeId);
                 var updated = adminOrderService.transition(storeId, orderId, toStatus, note, principal.userId());
                 auditService.record(new AuditService.AuditEntry(
-                        principal.userId(), "USER", "MCP_ORDER_STATUS_UPDATED", "order",
+                        principal.userId(), "STAFF", "MCP_ORDER_STATUS_UPDATED", "order",
                         String.valueOf(orderId), storeId, null, null,
                         "{\"toStatus\":\"" + toStatus.replace("\"", "") + "\"}"));
                 yield updated;
@@ -277,15 +309,23 @@ public class McpToolRegistry {
     }
 
     private Map<String, Object> businessOverview(AppUserPrincipal principal, Long storeId) {
+        requireAnyRole(principal, OVERVIEW_ROLES);
         if (storeId != null) {
-            requireOutletAccess(principal, storeId);
+            if (storeId <= 0) {
+                throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR, "storeId must be positive");
+            }
+            if (!principal.roles().contains("FINANCE_STAFF")) {
+                requireOutletAccess(principal, storeId);
+            }
         }
         LocalDate to = LocalDate.now();
         LocalDate from = to.minusDays(30);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("from", from.toString());
         out.put("to", to.toString());
-        out.put("outlets", listOutlets(principal));
+        out.put("outlets", storeService.listForStaff(
+                outletScope.storeIdsForUser(principal.userId(), principal.roles()),
+                OutletScopeService.isAllOutlet(principal.roles()) || principal.roles().contains("FINANCE_STAFF")));
         out.put("sales", analyticsService.sales(principal.userId(), principal.roles(), storeId, from, to));
         out.put("orders", analyticsService.orders(principal.userId(), principal.roles(), storeId, from, to));
         out.put("inventory", analyticsService.inventory(principal.userId(), principal.roles(), storeId));
@@ -293,13 +333,19 @@ public class McpToolRegistry {
     }
 
     private Object listOutlets(AppUserPrincipal principal) {
-        boolean all = OutletScopeService.isAllOutlet(principal.roles());
+        requireAnyRole(principal, OUTLET_LIST_ROLES);
+        boolean all = OutletScopeService.isAllOutlet(principal.roles()) || principal.roles().contains("FINANCE_STAFF");
         return storeService.listForStaff(outletScope.storeIdsForUser(principal.userId(), principal.roles()), all);
     }
 
+    private static boolean hasAnyRole(AppUserPrincipal principal, Set<String> allowed) {
+        return principal != null
+                && !"CUSTOMER".equalsIgnoreCase(principal.userType())
+                && principal.roles().stream().anyMatch(allowed::contains);
+    }
+
     private void requireAnyRole(AppUserPrincipal principal, Set<String> allowed) {
-        boolean ok = principal != null && principal.roles().stream().anyMatch(allowed::contains);
-        if (!ok) {
+        if (!hasAnyRole(principal, allowed)) {
             throw ApiException.forbidden(ErrorCode.FORBIDDEN, "Insufficient role for MCP tool");
         }
     }
@@ -352,11 +398,36 @@ public class McpToolRegistry {
         return val;
     }
 
+    private static Long optPositiveLong(Map<String, Object> args, String key) {
+        Long val = optLong(args, key);
+        if (val != null && val <= 0) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR, key + " must be a positive integer");
+        }
+        return val;
+    }
+
+    private static Long reqPositiveLong(Map<String, Object> args, String key) {
+        Long val = reqLong(args, key);
+        if (val <= 0) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR, key + " must be a positive integer");
+        }
+        return val;
+    }
+
     private static String optString(Map<String, Object> args, String key) {
         Object v = args.get(key);
         if (v == null) return null;
         String s = v.toString().trim();
         return s.isEmpty() ? null : s;
+    }
+
+    private static String optString(Map<String, Object> args, String key, int maxLen) {
+        String s = optString(args, key);
+        if (s != null && s.length() > maxLen) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
+                    key + " must be at most " + maxLen + " characters");
+        }
+        return s;
     }
 
     private static String reqString(Map<String, Object> args, String key) {

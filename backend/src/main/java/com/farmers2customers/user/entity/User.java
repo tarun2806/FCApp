@@ -57,6 +57,21 @@ public class User {
     @Column(name = "password_hash", length = 255)
     private String passwordHash;
 
+    @Column(name = "mfa_enabled", nullable = false)
+    private boolean mfaEnabled = false;
+
+    @Column(name = "mfa_secret_enc", length = 512)
+    private String mfaSecretEnc;
+
+    @Column(name = "mfa_pending_secret_enc", length = 512)
+    private String mfaPendingSecretEnc;
+
+    @Column(name = "mfa_last_used_step")
+    private Long mfaLastUsedStep;
+
+    @Column(name = "mfa_enrolled_at")
+    private Instant mfaEnrolledAt;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private UserStatus status = UserStatus.ACTIVE;
@@ -125,6 +140,16 @@ public class User {
     public void setEmailVerifiedAt(Instant emailVerifiedAt) { this.emailVerifiedAt = emailVerifiedAt; }
     public String getPasswordHash() { return passwordHash; }
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
+    public boolean isMfaEnabled() { return mfaEnabled; }
+    public void setMfaEnabled(boolean mfaEnabled) { this.mfaEnabled = mfaEnabled; }
+    public String getMfaSecretEnc() { return mfaSecretEnc; }
+    public void setMfaSecretEnc(String mfaSecretEnc) { this.mfaSecretEnc = mfaSecretEnc; }
+    public String getMfaPendingSecretEnc() { return mfaPendingSecretEnc; }
+    public void setMfaPendingSecretEnc(String mfaPendingSecretEnc) { this.mfaPendingSecretEnc = mfaPendingSecretEnc; }
+    public Long getMfaLastUsedStep() { return mfaLastUsedStep; }
+    public void setMfaLastUsedStep(Long mfaLastUsedStep) { this.mfaLastUsedStep = mfaLastUsedStep; }
+    public Instant getMfaEnrolledAt() { return mfaEnrolledAt; }
+    public void setMfaEnrolledAt(Instant mfaEnrolledAt) { this.mfaEnrolledAt = mfaEnrolledAt; }
     public UserStatus getStatus() { return status; }
     public void setStatus(UserStatus status) { this.status = status; }
     public boolean isMarketingConsent() { return marketingConsent; }

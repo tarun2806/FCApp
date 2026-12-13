@@ -123,4 +123,74 @@ class McpServerServiceTest {
         assertEquals(1, auditEntries.size());
         assertEquals("MCP_ORDER_STATUS_UPDATED", auditEntries.get(0).action());
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void enforcesRoleMatrixAndCustomerIsolation() {
+        // Customer principal is rejected even if holding a role string
+        var customer = new AppUserPrincipal(10L, "CUSTOMER", Set.of("SUPER_ADMIN"));
+        Map<String, Object> custErr = (Map<String, Object>) server.handle(customer, Map.of(
+                "jsonrpc", "2.0", "id", 7, "method", "tools/list")).get("error");
+        assertNotNull(custErr);
+
+        // DISPATCHER cannot read orders or business overview
+        var dispatcher = new AppUserPrincipal(11L, "STAFF", Set.of("DISPATCHER"));
+        Map<String, Object> dispOverview = (Map<String, Object>) server.handle(dispatcher, Map.of(
+                "jsonrpc", "2.0", "id", 8, "method", "tools/call",
+                "params", Map.of("name", "f2c_business_overview"))).get("result");
+        assertTrue(Boolean.TRUE.equals(dispOverview.get("isError")));
+        Map<String, Object> dispOrders = (Map<String, Object>) server.handle(dispatcher, Map.of(
+                "jsonrpc", "2.0", "id", 9, "method", "tools/call",
+                "params", Map.of("name", "f2c_list_orders", "arguments", Map.of("storeId", 1)))).get("result");
+        assertTrue(Boolean.TRUE.equals(dispOrders.get("isError")));
+
+        // ORDER_STAFF cannot read catalog products
+        var orderStaff = new AppUserPrincipal(12L, "STAFF", Set.of("ORDER_STAFF"));
+        Map<String, Object> prodDenied = (Map<String, Object>) server.handle(orderStaff, Map.of(
+                "jsonrpc", "2.0", "id", 10, "method", "tools/call",
+                "params", Map.of("name", "f2c_list_products"))).get("result");
+        assertTrue(Boolean.TRUE.equals(prodDenied.get("isError")));
+
+        // Oversized note > 255 chars is rejected
+        Map<String, Object> longNote = (Map<String, Object>) server.handle(orderStaff, Map.of(
+                "jsonrpc", "2.0", "id", 11, "method", "tools/call",
+                "params", Map.of("name", "f2c_update_order_status",
+                        "arguments", Map.of("storeId", 1, "orderId", 10, "toStatus", "CONFIRMED",
+                                "note", "x".repeat(256), "confirmed", true)))).get("result");
+        assertTrue(Boolean.TRUE.equals(longNote.get("isError")));
+
+        // Negative storeId is rejected
+        Map<String, Object> badId = (Map<String, Object>) server.handle(orderStaff, Map.of(
+                "jsonrpc", "2.0", "id", 12, "method", "tools/call",
+                "params", Map.of("name", "f2c_list_orders", "arguments", Map.of("storeId", -5)))).get("result");
+        assertTrue(Boolean.TRUE.equals(badId.get("isError")));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void sanitizesUnhandledExceptionMessages() {
+        AdminOrderService exploding = new AdminOrderService(
+                null, null, null, null, null, null, null, null, null) {
+            @Override
+            public OrderSummaryDto transition(Long storeId, Long orderId, String toStatus,
+                                              String note, Long actorUserId) {
+                throw new RuntimeException("SQL connection secret_db_host failed");
+            }
+        };
+        OutletScopeService scope = new OutletScopeService(null, null) {
+            @Override
+            public boolean hasAccess(Long userId, Set<String> roles, Long storeId) { return true; }
+        };
+        McpServerService explodingServer = new McpServerService(
+                new McpToolRegistry(null, null, scope, null, null, exploding, null, null, null, null),
+                new ObjectMapper());
+        var owner = new AppUserPrincipal(1L, "STAFF", Set.of("SUPER_ADMIN"));
+        Map<String, Object> resp = explodingServer.handle(owner, Map.of(
+                "jsonrpc", "2.0", "id", 13, "method", "tools/call",
+                "params", Map.of("name", "f2c_update_order_status",
+                        "arguments", Map.of("storeId", 1, "orderId", 10, "toStatus", "CONFIRMED", "confirmed", true))));
+        Map<String, Object> err = (Map<String, Object>) resp.get("error");
+        assertNotNull(err);
+        assertEquals("Internal MCP error", err.get("message"));
+    }
 }

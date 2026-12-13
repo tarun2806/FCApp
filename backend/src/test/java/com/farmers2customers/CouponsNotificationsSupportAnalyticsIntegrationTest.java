@@ -523,6 +523,61 @@ class CouponsNotificationsSupportAnalyticsIntegrationTest {
                 .andExpect(status().isOk());
     }
 
+    @Test
+    void support_nullStoreTicket_blocksOutletScopedStaffUnlessAssigned_allowsBusinessOwnerAndSupport() throws Exception {
+        JsonNode ctxNode = readyCart("+919700000299", new BigDecimal("80.00"), new BigDecimal("10"), 2);
+        String customerToken = ctxNode.get("token").asText();
+        long storeId = ctxNode.get("storeId").asLong();
+
+        // Create unlinked ticket (no orderId -> storeId is null)
+        MvcResult r = mvc.perform(post("/api/v1/support/tickets").header(H, "Bearer " + customerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"category\":\"ACCOUNT\",\"subject\":\"Account question\",\"description\":\"No store linked\"}"))
+                .andExpect(status().isCreated()).andReturn();
+        long unlinkedId = objectMapper.readTree(r.getResponse().getContentAsString())
+                .get("ticket").get("id").asLong();
+
+        // OUTLET_MANAGER and ORDER_STAFF (even with a store) must NOT access unlinked tickets
+        String mgrToken = staffTokenWithStores("OUTLET_MANAGER", java.util.List.of(storeId));
+        String orderStaffToken = staffTokenWithStores("ORDER_STAFF", java.util.List.of(storeId));
+        mvc.perform(get("/api/v1/admin/support/tickets/" + unlinkedId).header(H, "Bearer " + mgrToken))
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/api/v1/admin/support/tickets/" + unlinkedId + "/messages")
+                        .header(H, "Bearer " + mgrToken).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"body\":\"unauthorized\"}"))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/admin/support/tickets/" + unlinkedId).header(H, "Bearer " + orderStaffToken))
+                .andExpect(status().isNotFound());
+
+        // BUSINESS_OWNER, SUPPORT_STAFF, and SUPER_ADMIN CAN access unlinked tickets
+        String ownerToken = staffToken("BUSINESS_OWNER");
+        String supportToken = staffToken("SUPPORT_STAFF");
+        String superAdminToken = staffToken("SUPER_ADMIN");
+        mvc.perform(get("/api/v1/admin/support/tickets/" + unlinkedId).header(H, "Bearer " + ownerToken))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/admin/support/tickets/" + unlinkedId).header(H, "Bearer " + superAdminToken))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/admin/support/tickets/" + unlinkedId).header(H, "Bearer " + supportToken))
+                .andExpect(status().isOk());
+
+        // Once explicitly assigned to the OUTLET_MANAGER, they CAN access it
+        String assigneeEmail = "g7mgr_assigned@test.local";
+        var mgrUser = userAccountService.createStaffUser(
+                assigneeEmail, passwordEncoder.encode("Passw0rd!"), "Assigned Mgr", "OUTLET_MANAGER");
+        mvc.perform(put("/api/v1/admin/support/tickets/" + unlinkedId).header(H, "Bearer " + supportToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"assignedTo\":" + mgrUser.getId() + "}"))
+                .andExpect(status().isOk());
+        MvcResult assignedLogin = mvc.perform(post("/api/v1/auth/staff/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + assigneeEmail + "\",\"password\":\"Passw0rd!\"}"))
+                .andExpect(status().isOk()).andReturn();
+        String assignedMgrToken = objectMapper.readTree(assignedLogin.getResponse().getContentAsString())
+                .get("accessToken").asText();
+        mvc.perform(get("/api/v1/admin/support/tickets/" + unlinkedId).header(H, "Bearer " + assignedMgrToken))
+                .andExpect(status().isOk());
+    }
+
     private JsonNode findTicket(JsonNode page, long id) {
         for (JsonNode t : page.get("content")) {
             if (t.get("id").asLong() == id) return t;

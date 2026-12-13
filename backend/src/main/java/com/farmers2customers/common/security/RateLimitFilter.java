@@ -55,7 +55,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (uri.startsWith(GEO_PREFIX)) {
             return false;
         }
-        if (uri.equals(STORE_DISCOVERY_PATH)) {
+        if (uri.equals(STORE_DISCOVERY_PATH) || uri.equals("/api/v1/admin/mcp")) {
             return false;
         }
         // Guest carts are unauthenticated (X-Guest-Token capability) — throttle
@@ -73,6 +73,14 @@ public class RateLimitFilter extends OncePerRequestFilter {
             // minute stays well under this; scripted abuse does not.
             Limit geoLimit = new Limit("geo-search", 300, 60);
             if (!allow(request, response, geoLimit)) {
+                return;
+            }
+            chain.doFilter(request, response);
+            return;
+        }
+        if (uri.equals("/api/v1/admin/mcp")) {
+            Limit mcpLimit = new Limit("admin-mcp", 60, 60);
+            if (!allow(request, response, mcpLimit)) {
                 return;
             }
             chain.doFilter(request, response);
@@ -106,6 +114,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             case "otp/request" -> new Limit("otp-request", 10, 3600);
             case "otp/verify" -> new Limit("otp-verify", 5, 60);
             case "staff/login" -> new Limit("staff-login", 5, 60);
+            case "staff/mfa/verify", "staff/mfa/confirm" -> new Limit("staff-mfa-verify", 10, 60);
             case "refresh", "logout" -> new Limit("auth-refresh", 60, 3600);
             default -> null;
         };

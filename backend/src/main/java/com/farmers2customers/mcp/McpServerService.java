@@ -4,9 +4,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import com.farmers2customers.common.error.ApiException;
+import com.farmers2customers.common.error.ErrorCode;
 import com.farmers2customers.common.security.AppUserPrincipal;
 
 import tools.jackson.databind.ObjectMapper;
@@ -17,6 +20,7 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class McpServerService {
 
+    private static final Logger log = LoggerFactory.getLogger(McpServerService.class);
     private static final String PROTOCOL_VERSION = "2025-03-26";
 
     private final McpToolRegistry registry;
@@ -37,6 +41,9 @@ public class McpServerService {
                 : Map.of();
 
         try {
+            if (principal == null || principal.userId() == null || "CUSTOMER".equalsIgnoreCase(principal.userType())) {
+                throw ApiException.forbidden(ErrorCode.FORBIDDEN, "Staff access required");
+            }
             Object result;
             switch (method) {
                 case "initialize" -> result = Map.of(
@@ -49,7 +56,7 @@ public class McpServerService {
                                 "version", "1.0.0"));
                 case "notifications/initialized", "ping" -> result = Map.of();
                 case "tools/list" -> result = Map.of(
-                        "tools", registry.listTools().stream()
+                        "tools", registry.listToolsFor(principal).stream()
                                 .map(t -> Map.of(
                                         "name", t.name(),
                                         "description", t.description(),
@@ -57,7 +64,7 @@ public class McpServerService {
                                         "annotations", Map.of("readOnlyHint", t.readOnly())))
                                 .toList());
                 case "tools/call" -> result = callTool(principal, params);
-                case "resources/list" -> result = Map.of("resources", registry.listResources());
+                case "resources/list" -> result = Map.of("resources", registry.listResourcesFor(principal));
                 case "resources/read" -> result = readResource(principal, params);
                 default -> {
                     return errorResponse(id, -32601, "Method not found: " + method);
@@ -72,7 +79,8 @@ public class McpServerService {
             }
             return errorResponse(id, -32602, e.getMessage());
         } catch (Exception e) {
-            return errorResponse(id, -32603, "Internal MCP error: " + e.getMessage());
+            log.error("MCP execution failed for method={}", method, e);
+            return errorResponse(id, -32603, "Internal MCP error");
         }
     }
 

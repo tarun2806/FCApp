@@ -46,4 +46,29 @@ class RateLimitFilterTest {
         assertThat(deniedRes.getHeader("RateLimit-Remaining")).isEqualTo("0");
         assertThat(deniedRes.getContentAsString()).contains("RATE_LIMITED");
     }
+
+    @Test
+    void adminMcp_throttlesAfterLimit() throws Exception {
+        RateLimitFilter filter = newFilter();
+
+        for (int i = 0; i < 60; i++) {
+            MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/v1/admin/mcp");
+            req.setRemoteAddr("10.0.0.99");
+            req.addHeader("Authorization", "Bearer staff-token");
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            filter.doFilter(req, res, new MockFilterChain());
+            assertThat(res.getStatus()).isEqualTo(200);
+            assertThat(res.getHeader("RateLimit-Limit")).isEqualTo("60");
+        }
+
+        MockHttpServletRequest throttled = new MockHttpServletRequest("POST", "/api/v1/admin/mcp");
+        throttled.setRemoteAddr("10.0.0.99");
+        throttled.addHeader("Authorization", "Bearer staff-token");
+        MockHttpServletResponse deniedRes = new MockHttpServletResponse();
+        filter.doFilter(throttled, deniedRes, new MockFilterChain());
+
+        assertThat(deniedRes.getStatus()).isEqualTo(429);
+        assertThat(deniedRes.getHeader("RateLimit-Remaining")).isEqualTo("0");
+        assertThat(deniedRes.getContentAsString()).contains("RATE_LIMITED");
+    }
 }

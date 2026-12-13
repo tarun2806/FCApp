@@ -52,11 +52,12 @@ public class StaffAuthService {
     private final LoginThrottle loginThrottle;
     private final SecurityProperties properties;
     private final MeterRegistry meters;
+    private final StaffMfaService staffMfaService;
 
     public StaffAuthService(UserAccountService userAccountService, PasswordEncoder passwordEncoder,
                             TokenService tokenService, AuditService auditService,
                             LoginThrottle loginThrottle, SecurityProperties properties,
-                            MeterRegistry meters) {
+                            MeterRegistry meters, StaffMfaService staffMfaService) {
         this.userAccountService = userAccountService;
         this.passwordEncoder = passwordEncoder;
         this.tokenService = tokenService;
@@ -64,9 +65,15 @@ public class StaffAuthService {
         this.loginThrottle = loginThrottle;
         this.properties = properties;
         this.meters = meters;
+        this.staffMfaService = staffMfaService;
     }
 
-    public record LoginResult(TokenService.IssuedTokens tokens, UserAccount user) {}
+    public record LoginResult(TokenService.IssuedTokens tokens, UserAccount user,
+                              boolean mfaRequired, String challengeToken, long challengeExpiresIn) {
+        public LoginResult(TokenService.IssuedTokens tokens, UserAccount user) {
+            this(tokens, user, false, null, 0L);
+        }
+    }
 
     public LoginResult login(String email, String password, String userAgent, String ipAddress) {
         UserAccount account = userAccountService.findByEmail(email)
@@ -106,6 +113,11 @@ public class StaffAuthService {
         }
         loginThrottle.reset(key);
         Counter.builder("f2c.auth.staff.login.success").register(meters).increment();
+        if (staffMfaService.isMfaEnabled(account.id())) {
+            var challenge = staffMfaService.createChallenge(account.id());
+            auditService.recordAuth("STAFF_LOGIN_MFA_CHALLENGE", account.id(), ipAddress, userAgent, null);
+            return new LoginResult(null, account, true, challenge.challengeToken(), challenge.expiresInSeconds());
+        }
         TokenService.IssuedTokens tokens = tokenService.issuePair(account, userAgent, ipAddress);
         return new LoginResult(tokens, account);
     }

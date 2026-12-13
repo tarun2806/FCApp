@@ -220,6 +220,19 @@ variable "ses_domain" {
   default     = "farmers2customers.co.in"
 }
 
+variable "alert_email_endpoints" {
+  description = "Email addresses subscribed to the CloudWatch alerts SNS topic"
+  type        = list(string)
+  default     = []
+}
+
+variable "mfa_encryption_key" {
+  description = "Passphrase/key for AES-256-GCM encryption of staff TOTP secrets (sensitive)"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
 locals {
   # Production Redis must run primary+replica for automatic failover.
   redis_clusters = var.environment == "prod" ? max(var.redis_num_cache_clusters, 2) : var.redis_num_cache_clusters

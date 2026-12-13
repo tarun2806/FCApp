@@ -4,6 +4,8 @@ import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -18,7 +20,9 @@ import com.farmers2customers.auth.dto.TokenResponse;
 import com.farmers2customers.auth.service.OtpService;
 import com.farmers2customers.auth.service.ProfileAssembler;
 import com.farmers2customers.auth.service.StaffAuthService;
+import com.farmers2customers.auth.service.StaffMfaService;
 import com.farmers2customers.auth.service.TokenService;
+import com.farmers2customers.common.security.AppUserPrincipal;
 import com.farmers2customers.common.security.SecurityProperties;
 import com.farmers2customers.user.service.UserAccountService;
 
@@ -40,6 +44,7 @@ public class AuthController {
     private final UserAccountService userAccountService;
     private final ProfileAssembler profileAssembler;
     private final SecurityProperties securityProperties;
+    private final StaffMfaService staffMfaService;
 
     /** Refresh cookie: path-scoped to auth endpoints only, never readable by JS. */
     static final String REFRESH_COOKIE = "f2c_refresh";
@@ -47,13 +52,15 @@ public class AuthController {
 
     public AuthController(OtpService otpService, StaffAuthService staffAuthService,
                           TokenService tokenService, UserAccountService userAccountService,
-                          ProfileAssembler profileAssembler, SecurityProperties securityProperties) {
+                          ProfileAssembler profileAssembler, SecurityProperties securityProperties,
+                          StaffMfaService staffMfaService) {
         this.otpService = otpService;
         this.staffAuthService = staffAuthService;
         this.tokenService = tokenService;
         this.userAccountService = userAccountService;
         this.profileAssembler = profileAssembler;
         this.securityProperties = securityProperties;
+        this.staffMfaService = staffMfaService;
     }
 
 
@@ -87,10 +94,58 @@ public class AuthController {
     public ResponseEntity<TokenResponse> staffLogin(@Valid @RequestBody StaffLoginDto dto,
                                                     HttpServletRequest request, HttpServletResponse response) {
         var result = staffAuthService.login(dto.email(), dto.password(), userAgent(request), clientIp(request));
+        if (result.mfaRequired()) {
+            return ResponseEntity.ok(TokenResponse.mfaChallenge(
+                    result.challengeToken(), result.challengeExpiresIn()));
+        }
         setRefreshCookie(response, result.tokens().refreshToken());
         String bodyRefresh = isWebClient(request) ? null : result.tokens().refreshToken();
         return ResponseEntity.ok(TokenResponse.of(result.tokens().accessToken(), bodyRefresh,
                 result.tokens().expiresInSeconds(), profileAssembler.toProfile(result.user())));
+    }
+
+    @PostMapping("/staff/mfa/enroll")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','BUSINESS_OWNER')")
+    public ResponseEntity<StaffMfaService.EnrollResult> enrollStaffMfa(
+            @AuthenticationPrincipal AppUserPrincipal principal,
+            HttpServletRequest request) {
+        return ResponseEntity.ok(staffMfaService.enroll(
+                principal.userId(), clientIp(request), userAgent(request)));
+    }
+
+    @PostMapping("/staff/mfa/confirm")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','BUSINESS_OWNER')")
+    public ResponseEntity<StaffMfaService.ConfirmResult> confirmStaffMfa(
+            @AuthenticationPrincipal AppUserPrincipal principal,
+            @RequestBody Map<String, String> body,
+            HttpServletRequest request) {
+        return ResponseEntity.ok(staffMfaService.confirm(
+                principal.userId(), body.get("code"), clientIp(request), userAgent(request)));
+    }
+
+    @PostMapping("/staff/mfa/verify")
+    public ResponseEntity<TokenResponse> verifyStaffMfa(
+            @RequestBody Map<String, String> body,
+            HttpServletRequest request, HttpServletResponse response) {
+        var result = staffMfaService.verifyChallenge(
+                body.get("challengeToken"), body.get("code"), body.get("recoveryCode"),
+                clientIp(request), userAgent(request));
+        setRefreshCookie(response, result.tokens().refreshToken());
+        String bodyRefresh = isWebClient(request) ? null : result.tokens().refreshToken();
+        return ResponseEntity.ok(TokenResponse.of(result.tokens().accessToken(), bodyRefresh,
+                result.tokens().expiresInSeconds(), profileAssembler.toProfile(result.user())));
+    }
+
+    @PostMapping("/staff/mfa/disable")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','BUSINESS_OWNER')")
+    public ResponseEntity<Map<String, Object>> disableStaffMfa(
+            @AuthenticationPrincipal AppUserPrincipal principal,
+            @RequestBody Map<String, String> body,
+            HttpServletRequest request) {
+        staffMfaService.disable(
+                principal.userId(), body.get("password"), body.get("code"), body.get("recoveryCode"),
+                clientIp(request), userAgent(request));
+        return ResponseEntity.ok(Map.of("mfaEnabled", false));
     }
 
     @PostMapping("/refresh")
