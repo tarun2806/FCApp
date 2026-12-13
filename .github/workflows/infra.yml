@@ -3,23 +3,27 @@ name: infrastructure
 on:
   push:
     branches: [main]
-    paths: ["infrastructure/**", ".github/workflows/infra.yml"]
+    paths: ["infrastructure/**", "docker-compose*.yml", ".github/workflows/infra.yml"]
   pull_request:
-    paths: ["infrastructure/**", ".github/workflows/infra.yml"]
+    paths: ["infrastructure/**", "docker-compose*.yml", ".github/workflows/infra.yml"]
 
 jobs:
-  validate:
+  validate-vps-infra:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: infrastructure/terraform
     steps:
       - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: "1.10.5"
-      - run: terraform fmt -check -recursive
-      - run: terraform init -backend=false
-      - run: terraform validate
-      # terraform plan requires AWS credentials — intentionally not run in CI.
-      # Run plan/apply locally or via a protected deploy workflow with OIDC.
+
+      - name: Validate local dev Docker Compose config
+        run: docker compose -f docker-compose.yml config -q
+
+      - name: Validate Hostinger VPS Docker Compose config
+        env:
+          F2C_DB_PASSWORD: placeholder-ci-db-password
+          F2C_DB_ROOT_PASSWORD: placeholder-ci-root-password
+          F2C_JWT_PRIVATE_KEY: placeholder-ci-private-key
+          F2C_JWT_PUBLIC_KEY: placeholder-ci-public-key
+          F2C_CORS_ORIGINS: https://example.com
+        run: docker compose -f docker-compose.vps.yml config -q
+
+      - name: Validate shell scripts syntax
+        run: bash -n infrastructure/scripts/backup-vps.sh infrastructure/scripts/restore-vps.sh

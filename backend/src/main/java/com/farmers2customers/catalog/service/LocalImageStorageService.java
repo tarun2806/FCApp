@@ -63,7 +63,10 @@ public class LocalImageStorageService implements ImageStorageService {
             return;
         }
         try {
-            Path p = root.resolve(storedUrl.substring("/uploads/".length()));
+            Path p = root.resolve(storedUrl.substring("/uploads/".length())).normalize();
+            if (!p.startsWith(root)) {
+                return;
+            }
             Files.deleteIfExists(p);
         } catch (IOException ignored) {
             // best-effort cleanup

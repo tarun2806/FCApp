@@ -25,7 +25,7 @@ apps/*/package-lock.json
 .DS_Store
 
 # Terraform
-infrastructure/terraform/.terraform/
+**/.terraform/
 *.tfstate
 *.tfstate.*
 *.tfvars

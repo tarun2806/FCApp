@@ -1,0 +1,89 @@
+name: deploy-hostinger-vps
+
+on:
+  workflow_dispatch:
+    inputs:
+      git_ref:
+        description: "Git branch, tag, or commit SHA to deploy (or rollback to)"
+        required: true
+        default: "main"
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.git_ref }}
+
+      - name: Verify Compose and backup scripts
+        env:
+          F2C_DB_PASSWORD: placeholder-ci-db-password
+          F2C_DB_ROOT_PASSWORD: placeholder-ci-root-password
+          F2C_JWT_PRIVATE_KEY: placeholder-ci-private-key
+          F2C_JWT_PUBLIC_KEY: placeholder-ci-public-key
+          F2C_CORS_ORIGINS: https://example.com
+        run: |
+          docker compose -f docker-compose.vps.yml config -q
+          bash -n infrastructure/scripts/backup-vps.sh infrastructure/scripts/restore-vps.sh
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Build & test backend (targeted smoke)
+        working-directory: backend
+        run: mvn -B -Dtest=RoadIsochroneServiceTest test
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Build customer and admin web bundles
+        run: |
+          npm ci
+          npm run build --workspace apps/customer-web
+          npm run build --workspace apps/admin-web
+
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: production
+    if: ${{ vars.VPS_DEPLOY_ENABLED == 'true' }}
+    steps:
+      - name: Check required deployment secrets
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          VPS_APP_DIR: ${{ secrets.VPS_APP_DIR }}
+        run: |
+          for v in VPS_HOST VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS VPS_APP_DIR; do
+            if [ -z "${!v}" ]; then
+              echo "::error::Missing required secret: $v"
+              exit 1
+            fi
+          done
+
+      - name: Deploy to Hostinger VPS over verified SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          VPS_APP_DIR: ${{ secrets.VPS_APP_DIR }}
+          DEPLOY_REF: ${{ inputs.git_ref }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+          ssh -i ~/.ssh/id_deploy -p "$VPS_PORT" -o StrictHostKeyChecking=yes "${VPS_USER}@${VPS_HOST}" \
+            "cd '$VPS_APP_DIR' && git fetch --all --tags && git checkout '$DEPLOY_REF' && git pull --ff-only origin '$DEPLOY_REF' || true && docker compose -f docker-compose.vps.yml build && docker compose -f docker-compose.vps.yml up -d --remove-orphans && curl -fsS http://127.0.0.1:8080/actuator/health"
+          rm -f ~/.ssh/id_deploy

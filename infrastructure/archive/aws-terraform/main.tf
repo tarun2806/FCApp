@@ -20,12 +20,12 @@ resource "aws_internet_gateway" "main" {
 
 # nosemgrep: terraform.aws.security.aws-subnet-has-public-ip-address.aws-subnet-has-public-ip-address
 resource "aws_subnet" "public" {
-  count                   = 2
-  vpc_id                  = aws_vpc.main.id
-  cidr_block              = cidrsubnet(var.vpc_cidr, 8, count.index)
-  availability_zone       = data.aws_availability_zones.available.names[count.index]
+  count             = 2
+  vpc_id            = aws_vpc.main.id
+  cidr_block        = cidrsubnet(var.vpc_cidr, 8, count.index)
+  availability_zone = data.aws_availability_zones.available.names[count.index]
   # Public ALB/NAT subnet; ECS, RDS, and Redis reside in aws_subnet.private.
-  map_public_ip_on_launch = true
+  map_public_ip_on_launch = false
   tags                    = { Name = "f2c-${var.environment}-public-${count.index}" }
 }
 
@@ -99,10 +99,10 @@ resource "aws_security_group" "alb" {
     cidr_blocks = ["0.0.0.0/0"]
   }
   egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
+    from_port   = 8080
+    to_port     = 8080
+    protocol    = "tcp"
+    cidr_blocks = [var.vpc_cidr]
   }
 }
 
@@ -119,7 +119,7 @@ resource "aws_security_group" "app" {
     from_port   = 0
     to_port     = 0
     protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
+    cidr_blocks = [var.vpc_cidr]
   }
 }
 
@@ -133,10 +133,10 @@ resource "aws_security_group" "db" {
     security_groups = [aws_security_group.app.id]
   }
   egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
+    from_port   = 3306
+    to_port     = 3306
+    protocol    = "tcp"
+    cidr_blocks = [var.vpc_cidr]
   }
 }
 
@@ -150,10 +150,10 @@ resource "aws_security_group" "redis" {
     security_groups = [aws_security_group.app.id]
   }
   egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
+    from_port   = 6379
+    to_port     = 6379
+    protocol    = "tcp"
+    cidr_blocks = [var.vpc_cidr]
   }
 }
 
@@ -165,29 +165,29 @@ resource "aws_db_subnet_group" "main" {
 }
 
 resource "aws_db_instance" "mysql" {
-  identifier                   = "f2c-${var.environment}"
-  engine                       = "mysql"
-  engine_version               = "8.0"
-  instance_class               = var.db_instance_class
-  allocated_storage            = 20
-  storage_type                 = "gp3"
-  db_name                      = var.db_name
-  username                     = var.db_username
-  password                     = var.db_password
-  db_subnet_group_name         = aws_db_subnet_group.main.name
-  vpc_security_group_ids       = [aws_security_group.db.id]
-  multi_az                     = var.environment == "prod"
-  publicly_accessible          = false
-  deletion_protection          = var.environment == "prod"
-  skip_final_snapshot          = var.environment != "prod"
-  final_snapshot_identifier    = var.environment == "prod" ? "f2c-${var.environment}-final" : null
-  backup_retention_period      = var.environment == "prod" ? 14 : 1
-  backup_window                = "03:00-04:00"
-  maintenance_window           = "Mon:04:00-Mon:05:00"
+  identifier                      = "f2c-${var.environment}"
+  engine                          = "mysql"
+  engine_version                  = "8.0"
+  instance_class                  = var.db_instance_class
+  allocated_storage               = 20
+  storage_type                    = "gp3"
+  db_name                         = var.db_name
+  username                        = var.db_username
+  password                        = var.db_password
+  db_subnet_group_name            = aws_db_subnet_group.main.name
+  vpc_security_group_ids          = [aws_security_group.db.id]
+  multi_az                        = var.environment == "prod"
+  publicly_accessible             = false
+  deletion_protection             = var.environment == "prod"
+  skip_final_snapshot             = var.environment != "prod"
+  final_snapshot_identifier       = var.environment == "prod" ? "f2c-${var.environment}-final" : null
+  backup_retention_period         = var.environment == "prod" ? 14 : 1
+  backup_window                   = "03:00-04:00"
+  maintenance_window              = "Mon:04:00-Mon:05:00"
   storage_encrypted               = true
   enabled_cloudwatch_logs_exports = ["error", "slowquery"]
   performance_insights_enabled    = var.environment == "prod"
-  tags                         = { Name = "f2c-${var.environment}-mysql" }
+  tags                            = { Name = "f2c-${var.environment}-mysql" }
 }
 
 resource "aws_elasticache_subnet_group" "main" {
@@ -237,11 +237,17 @@ resource "aws_s3_bucket_public_access_block" "images" {
   restrict_public_buckets = true
 }
 
+resource "aws_kms_key" "images" {
+  description         = "KMS key for F2C ${var.environment} S3 images bucket"
+  enable_key_rotation = true
+}
+
 resource "aws_s3_bucket_server_side_encryption_configuration" "images" {
   bucket = aws_s3_bucket.images.id
   rule {
     apply_server_side_encryption_by_default {
-      sse_algorithm = "AES256"
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.images.arn
     }
   }
 }
@@ -267,6 +273,22 @@ resource "aws_cloudfront_origin_access_control" "images" {
   signing_protocol                  = "sigv4"
 }
 
+resource "aws_wafv2_web_acl" "cloudfront" {
+  name        = "f2c-${var.environment}-cloudfront-waf"
+  scope       = "CLOUDFRONT"
+  description = "WAF for F2C product images CloudFront distribution"
+
+  default_action {
+    allow {}
+  }
+
+  visibility_config {
+    cloudwatch_metrics_enabled = true
+    metric_name                = "f2c-${var.environment}-cf-waf"
+    sampled_requests_enabled   = true
+  }
+}
+
 # nosemgrep: terraform.aws.security.aws-cloudfront-insecure-tls.aws-insecure-cloudfront-distribution-tls-version
 resource "aws_cloudfront_distribution" "images" {
   enabled             = true
@@ -274,6 +296,7 @@ resource "aws_cloudfront_distribution" "images" {
   comment             = "F2C ${var.environment} product images"
   default_root_object = ""
   price_class         = "PriceClass_200"
+  web_acl_id          = aws_wafv2_web_acl.cloudfront.arn
 
   origin {
     domain_name              = aws_s3_bucket.images.bucket_regional_domain_name
@@ -333,11 +356,12 @@ resource "aws_s3_bucket_policy" "images_cf" {
 # ---------------- ALB + ACM + ECS ----------------
 
 resource "aws_lb" "main" {
-  name               = "f2c-${var.environment}"
-  internal           = false
-  load_balancer_type = "application"
-  security_groups    = [aws_security_group.alb.id]
-  subnets            = aws_subnet.public[*].id
+  name                       = "f2c-${var.environment}"
+  internal                   = true
+  load_balancer_type         = "application"
+  drop_invalid_header_fields = true
+  security_groups            = [aws_security_group.alb.id]
+  subnets                    = aws_subnet.private[*].id
 }
 
 resource "aws_lb_target_group" "app" {
@@ -363,26 +387,14 @@ resource "aws_lb_target_group" "app" {
 resource "aws_lb_listener" "http" {
   load_balancer_arn = aws_lb.main.arn
   port              = 80
-  # Redirects to HTTPS whenever var.domain_name is configured; HTTP is dev/bootstrap only.
-  protocol = "HTTP" # nosemgrep: terraform.aws.security.insecure-load-balancer-tls-version.insecure-load-balancer-tls-version
+  protocol          = "HTTP"
 
   default_action {
-    type = var.domain_name != "" ? "redirect" : "forward"
-    dynamic "redirect" {
-      for_each = var.domain_name != "" ? [1] : []
-      content {
-        port        = "443"
-        protocol    = "HTTPS"
-        status_code = "HTTP_301"
-      }
-    }
-    dynamic "forward" {
-      for_each = var.domain_name != "" ? [] : [1]
-      content {
-        target_group {
-          arn = aws_lb_target_group.app.arn
-        }
-      }
+    type = "redirect"
+    redirect {
+      port        = "443"
+      protocol    = "HTTPS"
+      status_code = "HTTP_301"
     }
   }
 }
@@ -633,7 +645,8 @@ resource "aws_ecs_service" "app" {
 # ---------------- Monitoring ----------------
 
 resource "aws_sns_topic" "alerts" {
-  name = "f2c-${var.environment}-alerts"
+  name              = "f2c-${var.environment}-alerts"
+  kms_master_key_id = "alias/aws/sns"
 }
 
 resource "aws_cloudwatch_metric_alarm" "app_5xx" {

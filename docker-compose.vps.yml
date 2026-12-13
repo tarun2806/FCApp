@@ -1,0 +1,122 @@
+# Hostinger VPS production/staging Compose stack.
+# Local development continues to use docker-compose.yml.
+
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${F2C_DB_ROOT_PASSWORD:?F2C_DB_ROOT_PASSWORD must be set}
+      MYSQL_DATABASE: ${F2C_DB_NAME:-f2c}
+      MYSQL_USER: ${F2C_DB_USERNAME:-f2c}
+      MYSQL_PASSWORD: ${F2C_DB_PASSWORD:?F2C_DB_PASSWORD must be set}
+    volumes:
+      - f2c-vps-mysql-data:/var/lib/mysql
+    networks:
+      - f2c-internal
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysql -uroot -e 'SELECT 1' >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 20s
+    mem_limit: 1024m
+
+  # Optional: start only when F2C_RATE_LIMIT_BACKEND=redis (`docker compose --profile redis up -d`).
+  redis:
+    image: redis:7-alpine
+    profiles: ["redis"]
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - f2c-vps-redis-data:/data
+    networks:
+      - f2c-internal
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    mem_limit: 256m
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      F2C_DB_URL: jdbc:mysql://mysql:3306/${F2C_DB_NAME:-f2c}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      F2C_DB_USERNAME: ${F2C_DB_USERNAME:-f2c}
+      F2C_DB_PASSWORD: ${F2C_DB_PASSWORD:?F2C_DB_PASSWORD must be set}
+      F2C_JWT_PRIVATE_KEY: ${F2C_JWT_PRIVATE_KEY:?F2C_JWT_PRIVATE_KEY must be set}
+      F2C_JWT_PUBLIC_KEY: ${F2C_JWT_PUBLIC_KEY:?F2C_JWT_PUBLIC_KEY must be set}
+      F2C_BOOTSTRAP_ADMIN_EMAIL: ${F2C_BOOTSTRAP_ADMIN_EMAIL:-}
+      F2C_BOOTSTRAP_ADMIN_PASSWORD: ${F2C_BOOTSTRAP_ADMIN_PASSWORD:-}
+      F2C_CORS_ORIGINS: ${F2C_CORS_ORIGINS:?F2C_CORS_ORIGINS must be set}
+      F2C_COOKIE_SECURE: ${F2C_COOKIE_SECURE:-true}
+      F2C_TRUSTED_PROXIES: ${F2C_TRUSTED_PROXIES:-127.0.0.1,172.16.0.0/12}
+      F2C_STORAGE_BACKEND: local
+      F2C_UPLOAD_DIR: /data/uploads
+      F2C_RATE_LIMIT_BACKEND: ${F2C_RATE_LIMIT_BACKEND:-local}
+      F2C_REDIS_HOST: redis
+      F2C_REDIS_PORT: ${F2C_REDIS_PORT:-6379}
+      F2C_REDIS_HEALTH_ENABLED: ${F2C_REDIS_HEALTH_ENABLED:-false}
+      F2C_PAYMENTS_ONLINE_ENABLED: ${F2C_PAYMENTS_ONLINE_ENABLED:-false}
+      F2C_RAZORPAY_KEY_ID: ${F2C_RAZORPAY_KEY_ID:-}
+      F2C_RAZORPAY_KEY_SECRET: ${F2C_RAZORPAY_KEY_SECRET:-}
+      F2C_RAZORPAY_WEBHOOK_SECRET: ${F2C_RAZORPAY_WEBHOOK_SECRET:-}
+      F2C_GEO_PROVIDER: ${F2C_GEO_PROVIDER:-auto}
+      F2C_GEO_GOOGLE_API_KEY: ${F2C_GEO_GOOGLE_API_KEY:-}
+      F2C_SMS_PROVIDER: ${F2C_SMS_PROVIDER:-unavailable}
+      F2C_EMAIL_PROVIDER: ${F2C_EMAIL_PROVIDER:-unavailable}
+    volumes:
+      - ${F2C_HOST_UPLOADS_DIR:-/data/f2c/uploads}:/data/uploads
+    networks:
+      - f2c-internal
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 45s
+    mem_limit: 1024m
+
+  customer-web:
+    build:
+      context: .
+      dockerfile: apps/customer-web/Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_CUSTOMER_API_BASE_URL:-https://api.example.com/api/v1}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3001:80"
+    networks:
+      - f2c-internal
+    mem_limit: 128m
+
+  admin-web:
+    build:
+      context: .
+      dockerfile: apps/admin-web/Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_ADMIN_API_BASE_URL:-https://api.example.com/api/v1}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3002:80"
+    networks:
+      - f2c-internal
+    mem_limit: 128m
+
+volumes:
+  f2c-vps-mysql-data:
+  f2c-vps-redis-data:
+
+networks:
+  f2c-internal:
+    driver: bridge
