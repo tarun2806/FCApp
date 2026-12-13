@@ -9,7 +9,7 @@ import BrandWordmark from '../components/BrandWordmark.jsx';
 import { FadeIn } from '../components/animate.jsx';
 
 export default function LoginPage() {
-  const { staffLogin, isAuthed, ready } = useAuth();
+  const { staffLogin, verifyStaffMfa, isAuthed, ready } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   // Post-login destination — only same-app paths are honored.
@@ -19,6 +19,9 @@ export default function LoginPage() {
   const { error } = useToast();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [challengeToken, setChallengeToken] = useState(null);
+  const [mfaCode, setMfaCode] = useState('');
+  const [useRecovery, setUseRecovery] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
 
@@ -41,7 +44,17 @@ export default function LoginPage() {
     e.preventDefault();
     setBusy(true);
     try {
-      await staffLogin(email.trim(), password);
+      if (challengeToken) {
+        await verifyStaffMfa(challengeToken, useRecovery ? { recoveryCode: mfaCode.trim() } : { code: mfaCode.trim() });
+        navigate(next, { replace: true });
+        return;
+      }
+      const res = await staffLogin(email.trim(), password);
+      if (res?.mfaRequired && res?.challengeToken) {
+        setChallengeToken(res.challengeToken);
+        setMfaCode('');
+        return;
+      }
       navigate(next, { replace: true });
     } catch (err) {
       error(err.message || 'Sign-in failed');
@@ -62,18 +75,53 @@ export default function LoginPage() {
         {notice && (
           <p className="mb-4 rounded-md bg-accent-soft px-3 py-2 text-sm text-warning">{notice}</p>
         )}
-        <label className="mb-3 block">
-          <span className="mb-1 block text-xs font-medium text-ink-soft">Email</span>
-          <input type="email" required autoComplete="email" className="w-full rounded-md border border-line px-3 py-2 text-sm focus:border-brand focus:outline-none"
-            value={email} onChange={(e) => setEmail(e.target.value)} />
-        </label>
-        <label className="mb-4 block">
-          <span className="mb-1 block text-xs font-medium text-ink-soft">Password</span>
-          <input type="password" required autoComplete="current-password" className="w-full rounded-md border border-line px-3 py-2 text-sm focus:border-brand focus:outline-none"
-            value={password} onChange={(e) => setPassword(e.target.value)} />
-        </label>
+        {!challengeToken ? (
+          <>
+            <label className="mb-3 block">
+              <span className="mb-1 block text-xs font-medium text-ink-soft">Email</span>
+              <input type="email" required autoComplete="email" className="w-full rounded-md border border-line px-3 py-2 text-sm focus:border-brand focus:outline-none"
+                value={email} onChange={(e) => setEmail(e.target.value)} />
+            </label>
+            <label className="mb-4 block">
+              <span className="mb-1 block text-xs font-medium text-ink-soft">Password</span>
+              <input type="password" required autoComplete="current-password" className="w-full rounded-md border border-line px-3 py-2 text-sm focus:border-brand focus:outline-none"
+                value={password} onChange={(e) => setPassword(e.target.value)} />
+            </label>
+          </>
+        ) : (
+          <div className="mb-4 space-y-3">
+            <p className="rounded-md bg-brand-soft px-3 py-2 text-xs text-brand-dark">
+              Enter the {useRecovery ? 'single-use recovery code' : '6-digit code from your authenticator app'}.
+            </p>
+            <label className="block">
+              <span className="mb-1 block text-xs font-medium text-ink-soft">
+                {useRecovery ? 'Recovery code' : 'Authenticator code'}
+              </span>
+              <input
+                type="text"
+                required
+                autoFocus
+                autoComplete="one-time-code"
+                placeholder={useRecovery ? 'XXXXX-XXXXX' : '000000'}
+                className="w-full rounded-md border border-line px-3 py-2 font-mono text-sm tracking-wider focus:border-brand focus:outline-none"
+                value={mfaCode}
+                onChange={(e) => setMfaCode(e.target.value)}
+              />
+            </label>
+            <div className="flex items-center justify-between text-xs">
+              <button type="button" className="font-medium text-brand hover:underline"
+                onClick={() => { setUseRecovery((v) => !v); setMfaCode(''); }}>
+                {useRecovery ? 'Use authenticator code' : 'Use a recovery code'}
+              </button>
+              <button type="button" className="text-muted hover:text-ink"
+                onClick={() => { setChallengeToken(null); setMfaCode(''); setUseRecovery(false); }}>
+                Back
+              </button>
+            </div>
+          </div>
+        )}
         <button type="submit" disabled={busy} className="btn-primary w-full">
-          {busy ? 'Signing in…' : 'Sign in'}
+          {busy ? 'Verifying…' : challengeToken ? 'Verify & sign in' : 'Sign in'}
         </button>
       </form></FadeIn>
     </div>

@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.farmers2customers.common.audit.AuditService;
 import com.farmers2customers.common.security.AppUserPrincipal;
 import com.farmers2customers.suggestion.service.SuggestionService;
 
@@ -30,9 +31,11 @@ public class AdminSuggestionController {
     public record ReviewRequest(@NotBlank String status, @Size(max = 500) String adminNote) {}
 
     private final SuggestionService service;
+    private final AuditService auditService;
 
-    public AdminSuggestionController(SuggestionService service) {
+    public AdminSuggestionController(SuggestionService service, AuditService auditService) {
         this.service = service;
+        this.auditService = auditService;
     }
 
     @GetMapping
@@ -47,6 +50,9 @@ public class AdminSuggestionController {
             @AuthenticationPrincipal AppUserPrincipal principal,
             @PathVariable Long id,
             @RequestBody ReviewRequest req) {
-        return service.adminReview(id, req.status(), req.adminNote(), principal.userId());
+        var view = service.adminReview(id, req.status(), req.adminNote(), principal.userId());
+        auditService.recordChange(principal.userId(), "STAFF", "SUGGESTION_REVIEWED",
+                "product_suggestion", String.valueOf(id), null, null, null, null);
+        return view;
     }
 }

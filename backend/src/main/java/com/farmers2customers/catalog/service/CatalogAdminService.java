@@ -33,10 +33,14 @@ import com.farmers2customers.store.repository.StoreRepository;
 import com.farmers2customers.common.error.ApiException;
 import com.farmers2customers.common.error.ErrorCode;
 
+import tools.jackson.databind.ObjectMapper;
+
 /** Admin catalogue management: categories, products, variants, images. */
 @Service
 @Transactional(readOnly = true)
 public class CatalogAdminService {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final CategoryRepository categoryRepository;
     private final ProductRepository productRepository;
@@ -166,6 +170,7 @@ public class CatalogAdminService {
         p.setCustomUnitLabel(in.customUnitLabel());
         p.setTrackByVariant("PER_VARIANT".equals(in.stockTracking()));
         p.setActive(in.active() == null || in.active());
+        applyRichMetadata(p, in);
         return productRepository.save(p);
     }
 
@@ -192,7 +197,43 @@ public class CatalogAdminService {
             p.setTrackByVariant("PER_VARIANT".equals(in.stockTracking()));
         }
         if (in.active() != null) p.setActive(in.active());
+        applyRichMetadata(p, in);
         return productRepository.save(p);
+    }
+
+    private static String trimOrNull(String v) {
+        return v == null || v.isBlank() ? null : v.trim();
+    }
+
+    private void applyRichMetadata(Product p, ProductInput in) {
+        if (in.brand() != null) p.setBrand(trimOrNull(in.brand()));
+        if (in.productType() != null) p.setProductType(trimOrNull(in.productType()));
+        if (in.originCountry() != null) p.setOriginCountry(trimOrNull(in.originCountry()));
+        if (in.dietaryPreference() != null) p.setDietaryPreference(trimOrNull(in.dietaryPreference()));
+        if (in.shelfLife() != null) p.setShelfLife(trimOrNull(in.shelfLife()));
+        if (in.storageType() != null) p.setStorageType(trimOrNull(in.storageType()));
+        if (in.storageInstructions() != null) p.setStorageInstructions(trimOrNull(in.storageInstructions()));
+        if (in.usageInstructions() != null) p.setUsageInstructions(trimOrNull(in.usageInstructions()));
+        if (in.ingredients() != null) p.setIngredients(trimOrNull(in.ingredients()));
+        if (in.nutritionalInfo() != null) p.setNutritionalInfo(trimOrNull(in.nutritionalInfo()));
+        if (in.healthBenefits() != null) p.setHealthBenefits(trimOrNull(in.healthBenefits()));
+        if (in.badgeText() != null) p.setBadgeText(trimOrNull(in.badgeText()));
+        if (in.highlightsJson() != null) {
+            String clean = trimOrNull(in.highlightsJson());
+            if (clean != null) {
+                try {
+                    var node = JSON.readTree(clean);
+                    if (!node.isObject()) {
+                        throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR, "highlightsJson must be a JSON object");
+                    }
+                } catch (ApiException e) {
+                    throw e;
+                } catch (Exception e) {
+                    throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR, "highlightsJson must be valid JSON");
+                }
+            }
+            p.setHighlightsJson(clean);
+        }
     }
 
     private void validateCategory(Long categoryId) {

@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.farmers2customers.common.audit.AuditService;
 import com.farmers2customers.common.error.ApiException;
 import com.farmers2customers.common.error.ErrorCode;
 import com.farmers2customers.common.security.AppUserPrincipal;
@@ -35,11 +36,14 @@ public class AdminDeliveryController {
 
     private final DeliveryService deliveryService;
     private final OutletScopeService outletScope;
+    private final AuditService auditService;
 
     public AdminDeliveryController(DeliveryService deliveryService,
-                                   OutletScopeService outletScope) {
+                                   OutletScopeService outletScope,
+                                   AuditService auditService) {
         this.deliveryService = deliveryService;
         this.outletScope = outletScope;
+        this.auditService = auditService;
     }
 
     private void requireOutletAccess(AppUserPrincipal principal, Long storeId) {
@@ -82,8 +86,11 @@ public class AdminDeliveryController {
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @RequestBody BookRequest req) {
         requireOutletAccess(principal, storeId);
-        return ResponseEntity.ok(deliveryService.book(storeId, orderId, req.providerCode(),
-                req.deliveryCharge(), idempotencyKey));
+        var booking = deliveryService.book(storeId, orderId, req.providerCode(),
+                req.deliveryCharge(), idempotencyKey);
+        auditService.recordChange(principal.userId(), "STAFF", "DELIVERY_BOOKED",
+                "order", String.valueOf(orderId), storeId, null, null, null);
+        return ResponseEntity.ok(booking);
     }
 
     @PostMapping("/stores/{storeId}/orders/{orderId}/delivery/cancel")
@@ -92,6 +99,9 @@ public class AdminDeliveryController {
     public DeliveryService.BookingDto cancel(@AuthenticationPrincipal AppUserPrincipal principal,
                                              @PathVariable Long storeId, @PathVariable Long orderId) {
         requireOutletAccess(principal, storeId);
-        return deliveryService.cancel(storeId, orderId);
+        var booking = deliveryService.cancel(storeId, orderId);
+        auditService.recordChange(principal.userId(), "STAFF", "DELIVERY_CANCELLED",
+                "order", String.valueOf(orderId), storeId, null, null, null);
+        return booking;
     }
 }

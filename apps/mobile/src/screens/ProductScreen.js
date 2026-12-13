@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -92,13 +93,38 @@ export default function ProductScreen({ navigation }) {
   const price = variant?.unitPrice ?? variant?.price;
   const discount = mrp && price && Number(mrp) > Number(price) ? Math.round((1 - Number(price) / Number(mrp)) * 100) : null;
 
+  const detailItems = [
+    { label: 'Brand', value: product.brand },
+    { label: 'Product Type', value: product.productType || product.category?.name },
+    { label: 'Origin', value: product.originCountry },
+    { label: 'Dietary', value: product.dietaryPreference },
+    { label: 'Shelf Life', value: product.shelfLife },
+    { label: 'Storage', value: product.storageType },
+  ].filter((x) => x.value != null && String(x.value).trim() !== '');
+
+  const infoSections = [
+    { label: 'About the Product', value: product.description },
+    { label: 'Ingredients', value: product.ingredients },
+    { label: 'Nutritional Information', value: product.nutritionalInfo },
+    { label: 'Health Benefits', value: product.healthBenefits },
+    { label: 'How to Use', value: product.usageInstructions },
+    { label: 'Storage Instructions', value: product.storageInstructions },
+    { label: 'Seller', value: product.sellerName },
+  ].filter((x) => x.value != null && String(x.value).trim() !== '');
+
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.canvas }}>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }}>
         {img ? <Image source={{ uri: img }} style={styles.img} contentFit="contain" transition={200} cachePolicy="memory-disk" />
-          : <View style={[styles.img, styles.imgPlaceholder]}><Text style={{ fontSize: 64 }}>📦</Text></View>}
+          : <View style={[styles.img, styles.imgPlaceholder]}><Ionicons name="leaf-outline" size={64} color={COLORS.brand} /></View>}
 
-        <Text style={styles.name}>{product.name}</Text>
+        {(product.badgeText || product.brand) && (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 12 }}>
+            {product.badgeText ? <Badge tone="brand">{product.badgeText}</Badge> : null}
+            {product.brand ? <Text style={styles.brandLabel}>{product.brand}</Text> : null}
+          </View>
+        )}
+        <Text style={[styles.name, (product.badgeText || product.brand) && { marginTop: 6 }]}>{product.name}</Text>
         {product.nameKn ? <Text style={styles.nameKn}>{product.nameKn}</Text> : null}
         {!!product.description && <Muted style={{ marginTop: 4 }}>{product.description}</Muted>}
 
@@ -161,10 +187,36 @@ export default function ProductScreen({ navigation }) {
               <SecondaryButton title={variant?.availabilityStatus === 'OUT_OF_STOCK' ? 'Out of Stock' : 'Not available at this outlet'} disabled />
             </View>
           )}
-          <Pressable onPress={toggleWishlist} style={styles.wishBtn}>
-            <Text style={{ fontSize: 20 }}>{wishlisted ? '❤️' : '🤍'}</Text>
+          <Pressable onPress={toggleWishlist} style={styles.wishBtn} accessibilityLabel={wishlisted ? 'Remove from wishlist' : 'Save to wishlist'}>
+            <Ionicons name={wishlisted ? 'heart' : 'heart-outline'} size={22} color={wishlisted ? COLORS.danger : COLORS.inkSoft} />
           </Pressable>
         </View>
+
+        {detailItems.length > 0 && (
+          <View style={styles.infoCard}>
+            <Text style={styles.sectionTitle}>Key Details</Text>
+            <View style={styles.detailGrid}>
+              {detailItems.map((item) => (
+                <View key={item.label} style={styles.detailCell}>
+                  <Text style={styles.detailLabel}>{item.label}</Text>
+                  <Text style={styles.detailValue}>{item.value}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
+
+        {infoSections.length > 0 && (
+          <View style={styles.infoCard}>
+            <Text style={styles.sectionTitle}>Product Information</Text>
+            {infoSections.map((sec, idx) => (
+              <View key={sec.label} style={[styles.infoRow, idx > 0 && styles.infoRowBorder]}>
+                <Text style={styles.infoLabel}>{sec.label}</Text>
+                <Text style={styles.infoValue}>{sec.value}</Text>
+              </View>
+            ))}
+          </View>
+        )}
 
         {related.length > 0 && (
           <View style={{ marginTop: 24 }}>
@@ -212,7 +264,17 @@ export default function ProductScreen({ navigation }) {
 const styles = StyleSheet.create({
   img: { width: '100%', aspectRatio: 1, borderRadius: 14, backgroundColor: COLORS.neutralSoft },
   imgPlaceholder: { alignItems: 'center', justifyContent: 'center' },
+  brandLabel: { fontSize: 12, fontWeight: '700', color: COLORS.brand, textTransform: 'uppercase', letterSpacing: 0.6 },
   name: { fontSize: 22, fontWeight: '800', color: COLORS.ink, marginTop: 14 },
+  infoCard: { marginTop: 18, backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: COLORS.line, padding: 14 },
+  detailGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  detailCell: { width: '48%', backgroundColor: COLORS.canvas, borderRadius: 10, padding: 10 },
+  detailLabel: { fontSize: 10, fontWeight: '700', color: COLORS.muted, textTransform: 'uppercase' },
+  detailValue: { fontSize: 13, fontWeight: '600', color: COLORS.ink, marginTop: 2 },
+  infoRow: { paddingVertical: 10 },
+  infoRowBorder: { borderTopWidth: 1, borderTopColor: COLORS.line },
+  infoLabel: { fontSize: 12, fontWeight: '700', color: COLORS.muted },
+  infoValue: { fontSize: 13, color: COLORS.inkSoft, marginTop: 3, lineHeight: 19 },
   nameKn: { fontSize: 17, color: COLORS.muted, marginTop: 4 },
   label: { fontSize: 13, fontWeight: '600', color: COLORS.inkSoft, marginBottom: 8 },
   variantRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

@@ -125,6 +125,23 @@ export function AuthProvider({ children }) {
 
   const staffLogin = useCallback(async (email, password) => {
     const data = await api('/auth/staff/login', { method: 'POST', body: { email, password }, auth: false });
+    if (data?.mfaRequired && data?.challengeToken) {
+      return { mfaRequired: true, challengeToken: data.challengeToken, expiresIn: data.expiresIn };
+    }
+    if (!applySession(data)) {
+      const e = new Error('This account does not have admin access.');
+      e.code = 'NOT_STAFF';
+      throw e;
+    }
+    return data.user;
+  }, [applySession]);
+
+  const verifyStaffMfa = useCallback(async (challengeToken, { code, recoveryCode }) => {
+    const data = await api('/auth/staff/mfa/verify', {
+      method: 'POST',
+      body: { challengeToken, code: code || null, recoveryCode: recoveryCode || null },
+      auth: false,
+    });
     if (!applySession(data)) {
       const e = new Error('This account does not have admin access.');
       e.code = 'NOT_STAFF';
@@ -154,8 +171,8 @@ export function AuthProvider({ children }) {
   const value = useMemo(() => ({
     user, ready, isAuthed: !!user, bootFailed, recovering, retryBoot,
     stores, storeId, setStoreId, refreshStores,
-    staffLogin, logout,
-  }), [user, ready, bootFailed, recovering, retryBoot, stores, storeId, staffLogin, logout, setStoreId, refreshStores]);
+    staffLogin, verifyStaffMfa, logout,
+  }), [user, ready, bootFailed, recovering, retryBoot, stores, storeId, staffLogin, verifyStaffMfa, logout, setStoreId, refreshStores]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.farmers2customers.common.audit.AuditService;
 import com.farmers2customers.common.security.AppUserPrincipal;
 import com.farmers2customers.support.entity.SupportTicket;
 import com.farmers2customers.support.service.TicketService;
@@ -39,9 +40,11 @@ import jakarta.validation.constraints.NotBlank;
 public class AdminSupportController {
 
     private final TicketService ticketService;
+    private final AuditService auditService;
 
-    public AdminSupportController(TicketService ticketService) {
+    public AdminSupportController(TicketService ticketService, AuditService auditService) {
         this.ticketService = ticketService;
+        this.auditService = auditService;
     }
 
     public record UpdateRequest(String status, String priority, Long assignedTo) {}
@@ -80,15 +83,21 @@ public class AdminSupportController {
     public SupportTicket update(@AuthenticationPrincipal AppUserPrincipal principal,
                                 @PathVariable Long id,
                                 @Valid @RequestBody UpdateRequest req) {
-        return ticketService.staffUpdate(principal, id, req.status(), req.priority(), req.assignedTo());
+        SupportTicket updated = ticketService.staffUpdate(principal, id, req.status(), req.priority(), req.assignedTo());
+        auditService.recordChange(principal.userId(), "STAFF", "SUPPORT_TICKET_UPDATED",
+                "support_ticket", String.valueOf(id), updated.getStoreId(), null, null, null);
+        return updated;
     }
 
     @PostMapping(value = "/{id}/messages", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<MessageDto> reply(@AuthenticationPrincipal AppUserPrincipal principal,
                                             @PathVariable Long id,
                                             @Valid @RequestBody ReplyRequest req) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(ticketService.staffReply(
-                principal, id, req.body(), null, null, null));
+        MessageDto reply = ticketService.staffReply(
+                principal, id, req.body(), null, null, null);
+        auditService.recordChange(principal.userId(), "STAFF", "SUPPORT_REPLIED",
+                "support_ticket", String.valueOf(id), null, null, null, null);
+        return ResponseEntity.status(HttpStatus.CREATED).body(reply);
     }
 
     @PostMapping(value = "/{id}/messages", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -101,6 +110,8 @@ public class AdminSupportController {
                 file == null ? null : file.getBytes(),
                 file == null ? null : file.getOriginalFilename(),
                 file == null ? null : file.getContentType());
+        auditService.recordChange(principal.userId(), "STAFF", "SUPPORT_REPLIED",
+                "support_ticket", String.valueOf(id), null, null, null, null);
         return ResponseEntity.status(HttpStatus.CREATED).body(reply);
     }
 
@@ -109,7 +120,9 @@ public class AdminSupportController {
     public ResponseEntity<MessageDto> note(@AuthenticationPrincipal AppUserPrincipal principal,
                                            @PathVariable Long id,
                                            @Valid @RequestBody NoteRequest req) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ticketService.staffNote(principal, id, req.body()));
+        MessageDto note = ticketService.staffNote(principal, id, req.body());
+        auditService.recordChange(principal.userId(), "STAFF", "SUPPORT_NOTE_ADDED",
+                "support_ticket", String.valueOf(id), null, null, null, null);
+        return ResponseEntity.status(HttpStatus.CREATED).body(note);
     }
 }

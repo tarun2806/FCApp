@@ -60,7 +60,13 @@ export default function SettingsPage() {
   const { user, stores, storeId, setStoreId } = useAuth();
   const { toast, error: toastError } = useToast();
   const isAdmin = isAllOutlet(user?.roles || []);
+  const canMfa = (user?.roles || []).some((r) => r === 'SUPER_ADMIN' || r === 'BUSINESS_OWNER');
   const [tab, setTab] = useState(isAdmin ? 'global' : 'outlet');
+  const [mfaEnroll, setMfaEnroll] = useState(null);
+  const [mfaCode, setMfaCode] = useState('');
+  const [recoveryCodes, setRecoveryCodes] = useState(null);
+  const [disableForm, setDisableForm] = useState({ password: '', code: '' });
+  const [mfaBusy, setMfaBusy] = useState(false);
   const [global, setGlobal] = useState(null);
   const [outlet, setOutlet] = useState(null);
   const [brand, setBrand] = useState({});
@@ -139,7 +145,47 @@ export default function SettingsPage() {
   const tabs = [
     ...(isAdmin ? ['global', 'brand'] : []),
     'outlet',
+    ...(canMfa ? ['security'] : []),
   ];
+
+  async function startMfaEnroll() {
+    setMfaBusy(true);
+    try {
+      const res = await api('/auth/staff/mfa/enroll', { method: 'POST' });
+      setMfaEnroll(res);
+      setRecoveryCodes(null);
+      setMfaCode('');
+    } catch (err) { toastError(err.message); }
+    finally { setMfaBusy(false); }
+  }
+
+  async function confirmMfa(e) {
+    e.preventDefault();
+    setMfaBusy(true);
+    try {
+      const res = await api('/auth/staff/mfa/confirm', { method: 'POST', body: { code: mfaCode.trim() } });
+      setRecoveryCodes(res.recoveryCodes || []);
+      setMfaEnroll(null);
+      setMfaCode('');
+      toast('Two-factor authentication enabled');
+    } catch (err) { toastError(err.message); }
+    finally { setMfaBusy(false); }
+  }
+
+  async function disableMfa(e) {
+    e.preventDefault();
+    setMfaBusy(true);
+    try {
+      await api('/auth/staff/mfa/disable', {
+        method: 'POST',
+        body: { password: disableForm.password, code: disableForm.code.trim() },
+      });
+      setDisableForm({ password: '', code: '' });
+      setRecoveryCodes(null);
+      toast('Two-factor authentication disabled');
+    } catch (err) { toastError(err.message); }
+    finally { setMfaBusy(false); }
+  }
 
   const outletKeys = [
     ...GLOBAL_FIELDS.map((f) => f.key),
@@ -153,7 +199,7 @@ export default function SettingsPage() {
         {tabs.map((t) => (
           <button key={t} onClick={() => setTab(t)}
             className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${tab === t ? 'bg-brand text-white shadow-xs' : 'bg-white text-ink-soft ring-1 ring-line hover:text-ink'}`}>
-            {t === 'global' ? 'Global business' : t === 'outlet' ? 'Outlet overrides' : 'Brand'}
+            {t === 'global' ? 'Global business' : t === 'outlet' ? 'Outlet overrides' : t === 'security' ? 'Security & MFA' : 'Brand'}
           </button>
         ))}
       </div>
@@ -277,6 +323,88 @@ export default function SettingsPage() {
               </div>
             </form>
           )}
+        </Card>
+      )}
+
+      {tab === 'security' && canMfa && (
+        <Card className="max-w-3xl space-y-6 p-6">
+          <div className="border-b border-line pb-3">
+            <h2 className="text-base font-semibold text-ink">Two-Factor Authentication (TOTP)</h2>
+            <p className="mt-0.5 text-xs text-muted">
+              Protect SUPER_ADMIN and BUSINESS_OWNER accounts with an authenticator app and single-use recovery codes.
+            </p>
+          </div>
+
+          {!mfaEnroll && !recoveryCodes && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-canvas p-4">
+              <div>
+                <p className="text-sm font-semibold text-ink">Authenticator app setup</p>
+                <p className="text-xs text-muted">Generate a TOTP secret and 8 single-use recovery codes.</p>
+              </div>
+              <button type="button" className="btn-primary" disabled={mfaBusy} onClick={startMfaEnroll}>
+                {mfaBusy ? 'Generating…' : 'Set up / Rotate TOTP'}
+              </button>
+            </div>
+          )}
+
+          {mfaEnroll && (
+            <form onSubmit={confirmMfa} className="space-y-4 rounded-lg border border-line p-4">
+              <p className="text-sm font-semibold text-ink">1. Add secret to your authenticator app</p>
+              <div className="rounded-md bg-canvas p-3 text-xs">
+                <p className="font-medium text-muted">Manual Base32 Secret</p>
+                <p className="mt-1 select-all font-mono text-sm font-bold text-ink">{mfaEnroll.secret}</p>
+                <p className="mt-2 font-medium text-muted">Provisioning URI (otpauth)</p>
+                <p className="mt-0.5 break-all select-all font-mono text-[11px] text-ink-soft">{mfaEnroll.otpauthUri}</p>
+              </div>
+              <Field label="2. Enter 6-digit verification code">
+                <input
+                  required
+                  className={inputCls()}
+                  placeholder="000000"
+                  value={mfaCode}
+                  onChange={(e) => setMfaCode(e.target.value)}
+                />
+              </Field>
+              <div className="flex gap-2">
+                <button type="submit" className="btn-primary" disabled={mfaBusy}>
+                  {mfaBusy ? 'Confirming…' : 'Confirm & Enable MFA'}
+                </button>
+                <button type="button" className="btn-secondary" onClick={() => setMfaEnroll(null)}>Cancel</button>
+              </div>
+            </form>
+          )}
+
+          {recoveryCodes && (
+            <div className="space-y-3 rounded-lg border border-brand/30 bg-brand-soft/40 p-4">
+              <p className="text-sm font-semibold text-brand-dark">Save your single-use recovery codes</p>
+              <p className="text-xs text-ink-soft">Each code can be used once if you lose access to your authenticator app. Store them safely now — they will not be shown again.</p>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {recoveryCodes.map((c) => (
+                  <code key={c} className="rounded bg-white px-2.5 py-1.5 text-center font-mono text-xs font-semibold text-ink ring-1 ring-line">
+                    {c}
+                  </code>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <form onSubmit={disableMfa} className="space-y-3 border-t border-line pt-4">
+            <h3 className="text-sm font-semibold text-ink">Disable Two-Factor Authentication</h3>
+            <p className="text-xs text-muted">Requires your current password and a valid authenticator code.</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Current password">
+                <input type="password" required className={inputCls()} value={disableForm.password}
+                  onChange={(e) => setDisableForm({ ...disableForm, password: e.target.value })} />
+              </Field>
+              <Field label="Authenticator code">
+                <input type="text" required placeholder="000000" className={inputCls()} value={disableForm.code}
+                  onChange={(e) => setDisableForm({ ...disableForm, code: e.target.value })} />
+              </Field>
+            </div>
+            <button type="submit" className="btn-secondary" disabled={mfaBusy}>
+              {mfaBusy ? 'Disabling…' : 'Disable MFA'}
+            </button>
+          </form>
         </Card>
       )}
     </div>

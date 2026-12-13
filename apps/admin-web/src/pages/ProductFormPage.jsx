@@ -12,10 +12,40 @@ const TRACKING = [
   { value: 'SHARED', label: 'Shared pool', hint: 'One stock pool in the base unit; variants draw from it (e.g. loose produce sold by weight).' },
 ];
 
+const HIGHLIGHT_KEYS = [
+  { key: 'goodFor', label: 'Good for', placeholder: 'Daily salads, curries & sauces' },
+  { key: 'topNutrients', label: 'Top nutrients', placeholder: 'Vitamin C, Lycopene, Potassium' },
+  { key: 'freshness', label: 'Freshness', placeholder: 'Harvested within 24 hours' },
+  { key: 'variety', label: 'Variety', placeholder: 'Nati / Hybrid' },
+  { key: 'seasonality', label: 'Seasonality', placeholder: 'Year-round' },
+  { key: 'packagingType', label: 'Packaging', placeholder: 'Breathable kraft punnet' },
+];
+
 const EMPTY = {
   categoryId: '', sku: '', name: '', nameKn: '', description: '', baseUnit: 'PIECE',
   customUnitLabel: '', stockTracking: 'PER_VARIANT', active: true,
+  brand: '', productType: '', originCountry: '', dietaryPreference: '',
+  shelfLife: '', storageType: '', storageInstructions: '', usageInstructions: '',
+  ingredients: '', nutritionalInfo: '', healthBenefits: '', badgeText: '',
+  highlights: { goodFor: '', topNutrients: '', freshness: '', variety: '', seasonality: '', packagingType: '' },
 };
+
+function parseHighlights(p) {
+  let obj = {};
+  if (p?.highlights && typeof p.highlights === 'object') {
+    obj = p.highlights;
+  } else if (p?.highlightsJson) {
+    try { obj = JSON.parse(p.highlightsJson) || {}; } catch { obj = {}; }
+  }
+  return {
+    goodFor: obj.goodFor || '',
+    topNutrients: obj.topNutrients || '',
+    freshness: obj.freshness || '',
+    variety: obj.variety || '',
+    seasonality: obj.seasonality || '',
+    packagingType: obj.packagingType || '',
+  };
+}
 
 export default function ProductFormPage() {
   const { id } = useParams();
@@ -45,6 +75,12 @@ export default function ProductFormPage() {
           categoryId: p.categoryId, sku: p.sku, name: p.name, nameKn: p.nameKn || '', description: p.description || '',
           baseUnit: p.baseUnit, customUnitLabel: p.customUnitLabel || '',
           stockTracking: p.trackByVariant ? 'PER_VARIANT' : 'SHARED', active: p.active,
+          brand: p.brand || '', productType: p.productType || '', originCountry: p.originCountry || '',
+          dietaryPreference: p.dietaryPreference || '', shelfLife: p.shelfLife || '',
+          storageType: p.storageType || '', storageInstructions: p.storageInstructions || '',
+          usageInstructions: p.usageInstructions || '', ingredients: p.ingredients || '',
+          nutritionalInfo: p.nutritionalInfo || '', healthBenefits: p.healthBenefits || '',
+          badgeText: p.badgeText || '', highlights: parseHighlights(p),
         });
         setVariants(d.variants || []);
         setImages(d.images || []);
@@ -66,6 +102,9 @@ export default function ProductFormPage() {
   async function save(e) {
     e.preventDefault();
     setBusy(true);
+    const cleanHighlights = Object.fromEntries(
+      Object.entries(form.highlights || {}).filter(([, v]) => v && String(v).trim() !== '').map(([k, v]) => [k, String(v).trim()]),
+    );
     const body = {
       categoryId: Number(form.categoryId),
       sku: form.sku.trim() || null,
@@ -76,6 +115,19 @@ export default function ProductFormPage() {
       customUnitLabel: form.customUnitLabel || null,
       stockTracking: form.stockTracking,
       active: form.active,
+      brand: form.brand.trim() || null,
+      productType: form.productType.trim() || null,
+      originCountry: form.originCountry.trim() || null,
+      dietaryPreference: form.dietaryPreference.trim() || null,
+      shelfLife: form.shelfLife.trim() || null,
+      storageType: form.storageType.trim() || null,
+      storageInstructions: form.storageInstructions.trim() || null,
+      usageInstructions: form.usageInstructions.trim() || null,
+      ingredients: form.ingredients.trim() || null,
+      nutritionalInfo: form.nutritionalInfo.trim() || null,
+      healthBenefits: form.healthBenefits.trim() || null,
+      badgeText: form.badgeText.trim() || null,
+      highlightsJson: Object.keys(cleanHighlights).length > 0 ? JSON.stringify(cleanHighlights) : '',
     };
     try {
       if (isNew) {
@@ -216,6 +268,40 @@ export default function ProductFormPage() {
               </div>
             </Field>
             <Field label="Description" className="col-span-full"><textarea rows={3} className={inputCls()} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
+
+            <div className="col-span-full mt-2 border-t border-line pt-4">
+              <h2 className="text-sm font-semibold text-ink">Rich Product Information &amp; Merchandising</h2>
+              <p className="mt-0.5 text-xs text-muted">Shown in Customer Web &amp; Mobile product detail pages.</p>
+            </div>
+            <Field label="Brand"><input className={inputCls()} placeholder="Farmers2Customers" value={form.brand} onChange={(e) => setForm({ ...form, brand: e.target.value })} /></Field>
+            <Field label="Product type"><input className={inputCls()} placeholder="Organic Vegetable / Cold-Pressed Oil" value={form.productType} onChange={(e) => setForm({ ...form, productType: e.target.value })} /></Field>
+            <Field label="Badge text"><input className={inputCls()} placeholder="Farm Fresh / Seasonal" value={form.badgeText} onChange={(e) => setForm({ ...form, badgeText: e.target.value })} /></Field>
+            <Field label="Dietary preference"><input className={inputCls()} placeholder="100% Vegetarian / Vegan" value={form.dietaryPreference} onChange={(e) => setForm({ ...form, dietaryPreference: e.target.value })} /></Field>
+            <Field label="Country / Region of origin"><input className={inputCls()} placeholder="India (Karnataka)" value={form.originCountry} onChange={(e) => setForm({ ...form, originCountry: e.target.value })} /></Field>
+            <Field label="Shelf life"><input className={inputCls()} placeholder="4–5 days" value={form.shelfLife} onChange={(e) => setForm({ ...form, shelfLife: e.target.value })} /></Field>
+            <Field label="Storage type" className="col-span-full"><input className={inputCls()} placeholder="Refrigerated / Cool & dry place" value={form.storageType} onChange={(e) => setForm({ ...form, storageType: e.target.value })} /></Field>
+            <Field label="Ingredients" className="col-span-full"><textarea rows={2} className={inputCls()} value={form.ingredients} onChange={(e) => setForm({ ...form, ingredients: e.target.value })} /></Field>
+            <Field label="Nutritional information" className="col-span-full"><textarea rows={2} className={inputCls()} placeholder="Per 100g: Energy 18 kcal, Vitamin C 14 mg..." value={form.nutritionalInfo} onChange={(e) => setForm({ ...form, nutritionalInfo: e.target.value })} /></Field>
+            <Field label="Health benefits" className="col-span-full"><textarea rows={2} className={inputCls()} value={form.healthBenefits} onChange={(e) => setForm({ ...form, healthBenefits: e.target.value })} /></Field>
+            <Field label="How to use" className="col-span-full"><textarea rows={2} className={inputCls()} value={form.usageInstructions} onChange={(e) => setForm({ ...form, usageInstructions: e.target.value })} /></Field>
+            <Field label="Storage instructions" className="col-span-full"><textarea rows={2} className={inputCls()} value={form.storageInstructions} onChange={(e) => setForm({ ...form, storageInstructions: e.target.value })} /></Field>
+            <div className="col-span-full mt-1 grid grid-cols-1 gap-3 rounded-lg bg-canvas p-3 sm:grid-cols-2">
+              <p className="col-span-full text-xs font-semibold text-ink-soft">Highlights</p>
+              {HIGHLIGHT_KEYS.map((h) => (
+                <Field key={h.key} label={h.label}>
+                  <input
+                    className={inputCls()}
+                    placeholder={h.placeholder}
+                    value={form.highlights?.[h.key] ?? ''}
+                    onChange={(e) => setForm((prev) => ({
+                      ...prev,
+                      highlights: { ...(prev.highlights || {}), [h.key]: e.target.value },
+                    }))}
+                  />
+                </Field>
+              ))}
+            </div>
+
             <label className="col-span-full flex items-center gap-2 text-sm">
               <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />
               Active (visible to outlets)

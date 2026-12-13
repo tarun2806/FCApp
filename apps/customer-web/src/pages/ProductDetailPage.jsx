@@ -355,14 +355,26 @@ export default function ProductDetailPage() {
               <button
                 type="button"
                 onClick={toggleWishlist}
-                className="h-11 rounded-xl border border-line px-4 text-sm font-semibold text-ink-soft hover:border-brand hover:text-brand"
+                className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-line px-4 text-sm font-semibold text-ink-soft transition hover:border-brand hover:text-brand"
               >
-                {wishlisted ? '♥ Saved' : '♡ Wishlist'}
+                <Heart size={16} className={wishlisted ? 'fill-danger text-danger' : ''} />
+                <span>{wishlisted ? 'Saved' : 'Wishlist'}</span>
               </button>
             </div>
 
             {product.description && (
               <p className="mt-4 text-sm leading-relaxed text-ink-soft">{product.description}</p>
+            )}
+            {(product.dietaryPreference || product.originCountry || product.shelfLife || product.storageType) && (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {[product.dietaryPreference, product.originCountry, product.shelfLife && `Shelf life: ${product.shelfLife}`, product.storageType]
+                  .filter(Boolean)
+                  .map((chip) => (
+                    <span key={chip} className="rounded-lg bg-stone-100 px-2.5 py-1 text-xs font-medium text-ink-soft">
+                      {chip}
+                    </span>
+                  ))}
+              </div>
             )}
             <p className="mt-3 text-xs text-muted">
               Available at your selected outlet. Prices and stock are outlet-specific.
@@ -371,7 +383,7 @@ export default function ProductDetailPage() {
 
           <ProductKeyDetails product={product} variant={variant} />
           <ProductHighlights product={product} />
-          <ProductInformation product={product} />
+          <ProductInformation product={product} defaultOpen />
         </div>
       </div>
 
