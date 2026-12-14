@@ -22,6 +22,7 @@ jobs:
           F2C_DB_ROOT_PASSWORD: placeholder-ci-root-password
           F2C_JWT_PRIVATE_KEY: placeholder-ci-private-key
           F2C_JWT_PUBLIC_KEY: placeholder-ci-public-key
+          F2C_MFA_ENCRYPTION_KEY: placeholder-ci-mfa-key
           F2C_CORS_ORIGINS: https://example.com
         run: docker compose -f docker-compose.vps.yml config -q
 
