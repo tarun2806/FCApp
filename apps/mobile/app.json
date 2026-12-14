@@ -2,26 +2,68 @@
   "expo": {
     "name": "Farmers2Customers",
     "slug": "farmers2customers",
+    "scheme": "f2c",
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/app-icon.png",
-    "splash": {
-      "image": "./assets/splash-logo.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#FAF8F0"
-    },
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true
     },
     "android": {
+      "package": "com.farmers2customers.customer",
+      "versionCode": 1,
+      "allowBackup": false,
       "softwareKeyboardLayoutMode": "resize",
+      "permissions": [
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.POST_NOTIFICATIONS"
+      ],
+      "blockedPermissions": [
+        "android.permission.READ_SMS",
+        "android.permission.RECEIVE_SMS",
+        "android.permission.ACCESS_BACKGROUND_LOCATION"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#EAF5ED",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
-      }
+      },
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "farmers2customers.net",
+              "pathPrefix": "/p/"
+            },
+            {
+              "scheme": "https",
+              "host": "farmers2customers.net",
+              "pathPrefix": "/orders/"
+            },
+            {
+              "scheme": "https",
+              "host": "farmers2customers.net",
+              "pathPrefix": "/location"
+            },
+            {
+              "scheme": "https",
+              "host": "farmers2customers.net",
+              "pathPrefix": "/support"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -34,7 +76,23 @@
         {
           "locationWhenInUsePermission": "Allow Farmers2Customers to use your location to find the nearest delivery outlet."
         }
-      ]
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-logo.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#FAF8F0"
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/app-icon.png",
+          "color": "#1F3D2B"
+        }
+      ],
+      "expo-status-bar"
     ]
   }
 }

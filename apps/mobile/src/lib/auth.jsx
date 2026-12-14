@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import * as SecureStore from 'expo-secure-store';
 
 import { api, refreshSession, setTokens, setSessionExpiredHandler, setRefreshTokenHandler } from './api';
+import { unregisterStoredPushToken } from './notifications';
 
 const AuthContext = createContext(null);
 const K_REFRESH = 'f2c.refreshToken';
@@ -89,6 +90,7 @@ export function AuthProvider({ children }) {
   }, [applySession]);
 
   const logout = useCallback(async () => {
+    await unregisterStoredPushToken(api).catch(() => {});
     const rt = await SecureStore.getItemAsync(K_REFRESH).catch(() => null);
     try { await api('/auth/logout', { method: 'POST', body: rt ? { refreshToken: rt } : {}, auth: false }); } catch {}
     setTokens(null, null);

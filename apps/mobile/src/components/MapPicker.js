@@ -1,29 +1,104 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import MapView, { Marker } from 'react-native-maps';
+import { WebView } from 'react-native-webview';
 import * as Location from 'expo-location';
 
 import { api } from '../lib/api';
 import { COLORS } from '../lib/format';
 
 /**
- * Interactive delivery-location picker.
+ * Interactive open-source delivery-location picker (Leaflet + OpenStreetMap / Esri tiles).
  *
- * All geocoding routes through the backend proxy (`GET /geo/search`,
- * `GET /geo/reverse`) so the provider key, quota and rate limits stay
- * server-side and the vendor stays swappable (f2c.geo.provider). Public
- * Nominatim is deliberately NOT used — its policy forbids autocomplete-style
- * traffic. On provider outage the search shows a distinct "unavailable" state
- * and the customer can still confirm a manually placed pin.
+ * Uses open-source OSM street tiles and Esri satellite tiles inside WebView — no Google Maps
+ * SDK, API key, or billing required. All geocoding routes through the backend proxy
+ * (`GET /geo/search`, `GET /geo/reverse`) so provider keys and rate limits stay server-side.
  */
+
+const DEFAULT_CENTER = { latitude: 12.9116, longitude: 77.6389 }; // Bengaluru F2C service area
 
 function resultLabel(r) {
   if (r.label) return r.label;
   return [r.locality, r.city, r.state, r.pincode].filter(Boolean).join(', ');
 }
 
+function buildMapHtml(center) {
+  return `<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #FAF8F0; }
+    .leaflet-control-attribution { font-size: 9px; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    (function () {
+      var street = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap'
+      });
+      var satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 19,
+        attribution: '&copy; Esri'
+      });
+      var map = L.map('map', {
+        center: [${center.latitude}, ${center.longitude}],
+        zoom: 14,
+        layers: [street],
+        zoomControl: true
+      });
+      var marker = null;
+
+      function emit(lat, lng) {
+        if (window.ReactNativeWebView) {
+          window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'pick', latitude: lat, longitude: lng }));
+        }
+      }
+
+      function setPin(lat, lng, pan) {
+        if (!marker) {
+          marker = L.marker([lat, lng], { draggable: true }).addTo(map);
+          marker.on('dragend', function () {
+            var pos = marker.getLatLng();
+            emit(pos.lat, pos.lng);
+          });
+        } else {
+          marker.setLatLng([lat, lng]);
+        }
+        if (pan) {
+          map.setView([lat, lng], Math.max(map.getZoom(), 15), { animate: true });
+        }
+      }
+
+      map.on('click', function (e) {
+        setPin(e.latlng.lat, e.latlng.lng, false);
+        emit(e.latlng.lat, e.latlng.lng);
+      });
+
+      window.__f2cMap = {
+        setPin: function (lat, lng, pan) { setPin(lat, lng, !!pan); },
+        setLayer: function (mode) {
+          if (mode === 'satellite') {
+            if (map.hasLayer(street)) map.removeLayer(street);
+            if (!map.hasLayer(satellite)) satellite.addTo(map);
+          } else {
+            if (map.hasLayer(satellite)) map.removeLayer(satellite);
+            if (!map.hasLayer(street)) street.addTo(map);
+          }
+        }
+      };
+    })();
+  </script>
+</body>
+</html>`;
+}
+
 export default function MapPicker({ onConfirm, busy = false, initialRegion }) {
-  const mapRef = useRef(null);
+  const webRef = useRef(null);
   const [point, setPoint] = useState(null);
   const [address, setAddress] = useState('');
   const [geocoding, setGeocoding] = useState(false);
@@ -32,6 +107,15 @@ export default function MapPicker({ onConfirm, busy = false, initialRegion }) {
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState('');
   const [mapLayer, setMapLayer] = useState('street');
+  const [mapError, setMapError] = useState(false);
+
+  const initialCenter = useMemo(
+    () => (initialRegion?.latitude && initialRegion?.longitude
+      ? { latitude: initialRegion.latitude, longitude: initialRegion.longitude }
+      : DEFAULT_CENTER),
+    [initialRegion?.latitude, initialRegion?.longitude],
+  );
+  const mapHtml = useMemo(() => buildMapHtml(initialCenter), [initialCenter]);
 
   const reverseAndSet = async (latitude, longitude) => {
     setGeocoding(true);
@@ -53,8 +137,11 @@ export default function MapPicker({ onConfirm, busy = false, initialRegion }) {
     }
   };
 
-  const setPointAndGeocode = (latitude, longitude) => {
+  const setPointAndGeocode = (latitude, longitude, pan = false) => {
     setPoint({ latitude, longitude });
+    if (pan) {
+      webRef.current?.injectJavaScript(`window.__f2cMap && window.__f2cMap.setPin(${latitude}, ${longitude}, true); true;`);
+    }
     reverseAndSet(latitude, longitude);
   };
 
@@ -84,11 +171,15 @@ export default function MapPicker({ onConfirm, busy = false, initialRegion }) {
   const pickResult = (r) => {
     const latitude = Number(r.latitude);
     const longitude = Number(r.longitude);
-    setPointAndGeocode(latitude, longitude);
+    setPointAndGeocode(latitude, longitude, true);
     setQuery('');
     setResults([]);
     setSearchError('');
-    mapRef.current?.animateToRegion({ latitude, longitude, latitudeDelta: 0.01, longitudeDelta: 0.01 }, 400);
+  };
+
+  const switchLayer = (mode) => {
+    setMapLayer(mode);
+    webRef.current?.injectJavaScript(`window.__f2cMap && window.__f2cMap.setLayer(${JSON.stringify(mode)}); true;`);
   };
 
   const useDeviceLocation = async () => {
@@ -97,12 +188,9 @@ export default function MapPicker({ onConfirm, busy = false, initialRegion }) {
       if (status !== 'granted') return;
       const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
       const { latitude, longitude } = pos.coords;
-      setPointAndGeocode(latitude, longitude);
-      mapRef.current?.animateToRegion({ latitude, longitude, latitudeDelta: 0.02, longitudeDelta: 0.02 }, 400);
-    } catch { /* user can still tap the map */ }
+      setPointAndGeocode(latitude, longitude, true);
+    } catch { /* user can still tap the map or enter address manually */ }
   };
-
-  const startingRegion = initialRegion || (point ? { ...point, latitudeDelta: 0.01, longitudeDelta: 0.01 } : null);
 
   return (
     <View style={{ gap: 8 }}>
@@ -127,30 +215,39 @@ export default function MapPicker({ onConfirm, busy = false, initialRegion }) {
       )}
 
       <View style={styles.mapWrap}>
-        <MapView
-          ref={mapRef}
-          style={styles.map}
-          mapType={mapLayer === 'satellite' ? 'hybrid' : 'standard'}
-          initialRegion={startingRegion}
-          onPress={(e) => setPointAndGeocode(e.nativeEvent.coordinate.latitude, e.nativeEvent.coordinate.longitude)}
-        >
-          {point && (
-            <Marker
-              coordinate={point}
-              draggable
-              onDragEnd={(e) => setPointAndGeocode(e.nativeEvent.coordinate.latitude, e.nativeEvent.coordinate.longitude)}
-            />
-          )}
-        </MapView>
+        {mapError ? (
+          <View style={styles.mapFallback}>
+            <Text style={styles.addressLabel}>Map tiles unavailable</Text>
+            <Text style={styles.hint}>Use the address search above, current location, or manual address entry.</Text>
+          </View>
+        ) : (
+          <WebView
+            ref={webRef}
+            source={{ html: mapHtml }}
+            style={styles.map}
+            javaScriptEnabled
+            domStorageEnabled
+            originWhitelist={['*']}
+            onError={() => setMapError(true)}
+            onMessage={(event) => {
+              try {
+                const msg = JSON.parse(event.nativeEvent.data);
+                if (msg?.type === 'pick' && Number.isFinite(msg.latitude) && Number.isFinite(msg.longitude)) {
+                  setPointAndGeocode(msg.latitude, msg.longitude, false);
+                }
+              } catch { /* ignore malformed bridge message */ }
+            }}
+          />
+        )}
         <View style={styles.layerToggle}>
           <Pressable
-            onPress={() => setMapLayer('street')}
+            onPress={() => switchLayer('street')}
             style={[styles.layerBtn, mapLayer === 'street' && styles.layerBtnActive]}
           >
             <Text style={[styles.layerBtnText, mapLayer === 'street' && styles.layerBtnTextActive]}>Map</Text>
           </Pressable>
           <Pressable
-            onPress={() => setMapLayer('satellite')}
+            onPress={() => switchLayer('satellite')}
             style={[styles.layerBtn, mapLayer === 'satellite' && styles.layerBtnActive]}
           >
             <Text style={[styles.layerBtnText, mapLayer === 'satellite' && styles.layerBtnTextActive]}>Satellite</Text>
@@ -192,8 +289,9 @@ const styles = StyleSheet.create({
   },
   resultRow: { paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.line },
   resultText: { fontSize: 13, color: COLORS.ink },
-  mapWrap: { position: 'relative', borderRadius: 10, overflow: 'hidden' },
-  map: { height: 280 },
+  mapWrap: { position: 'relative', borderRadius: 10, overflow: 'hidden', borderWidth: 1, borderColor: COLORS.line },
+  map: { height: 280, backgroundColor: '#FAF8F0' },
+  mapFallback: { height: 280, backgroundColor: COLORS.canvas, alignItems: 'center', justifyContent: 'center', padding: 20, gap: 6 },
   layerToggle: {
     position: 'absolute', top: 10, right: 10, flexDirection: 'row',
     backgroundColor: 'rgba(255,255,255,0.95)', borderRadius: 8, padding: 2,

@@ -8,13 +8,19 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.farmers2customers.auth.repository.RefreshTokenRepository;
+import com.farmers2customers.cart.repository.CartRepository;
+import com.farmers2customers.cart.repository.WishlistRepository;
+import com.farmers2customers.common.audit.AuditService;
 import com.farmers2customers.common.error.ApiException;
 import com.farmers2customers.common.error.ErrorCode;
+import com.farmers2customers.notification.repository.DeviceTokenRepository;
 import com.farmers2customers.user.entity.ConsentRecord;
 import com.farmers2customers.user.entity.Role;
 import com.farmers2customers.user.entity.User;
 import com.farmers2customers.user.entity.UserStatus;
 import com.farmers2customers.user.entity.UserType;
+import com.farmers2customers.user.repository.AddressRepository;
 import com.farmers2customers.user.repository.ConsentRecordRepository;
 import com.farmers2customers.user.repository.RoleRepository;
 import com.farmers2customers.user.repository.UserRepository;
@@ -31,14 +37,32 @@ public class UserAccountServiceImpl implements UserAccountService {
     private final RoleRepository roleRepository;
     private final ConsentRecordRepository consentRepository;
     private final com.farmers2customers.common.event.DomainEvents domainEvents;
+    private final RefreshTokenRepository refreshTokenRepository;
+    private final DeviceTokenRepository deviceTokenRepository;
+    private final AddressRepository addressRepository;
+    private final WishlistRepository wishlistRepository;
+    private final CartRepository cartRepository;
+    private final AuditService auditService;
 
     public UserAccountServiceImpl(UserRepository userRepository, RoleRepository roleRepository,
                                   ConsentRecordRepository consentRepository,
-                                  com.farmers2customers.common.event.DomainEvents domainEvents) {
+                                  com.farmers2customers.common.event.DomainEvents domainEvents,
+                                  RefreshTokenRepository refreshTokenRepository,
+                                  DeviceTokenRepository deviceTokenRepository,
+                                  AddressRepository addressRepository,
+                                  WishlistRepository wishlistRepository,
+                                  CartRepository cartRepository,
+                                  AuditService auditService) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.consentRepository = consentRepository;
         this.domainEvents = domainEvents;
+        this.refreshTokenRepository = refreshTokenRepository;
+        this.deviceTokenRepository = deviceTokenRepository;
+        this.addressRepository = addressRepository;
+        this.wishlistRepository = wishlistRepository;
+        this.cartRepository = cartRepository;
+        this.auditService = auditService;
     }
 
     @Override
@@ -193,10 +217,40 @@ public class UserAccountServiceImpl implements UserAccountService {
     public void requestAccountDeletion(Long userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new EntityNotFoundException("User not found: " + userId));
+        if (user.getStatus() == UserStatus.DELETED) {
+            return;
+        }
         user.setStatus(UserStatus.DELETED);
         user.setPhone(null);
         user.setEmail(null);
+        user.setFullName("Deleted User");
+        user.setEmailVerifiedAt(null);
+        user.setNotifyOrderUpdates(false);
+        user.setNotifyDeliveryUpdates(false);
+        user.setNotifyPaymentUpdates(false);
+        user.setNotifyRefundUpdates(false);
+        user.setNotifyPromotions(false);
+        user.setNotifyNewProducts(false);
+        user.setNotifyAnnouncements(false);
+        user.setMarketingConsent(false);
         userRepository.save(user);
+
+        refreshTokenRepository.findByUserIdAndRevokedAtIsNull(userId)
+                .forEach(t -> {
+                    t.revoke();
+                    refreshTokenRepository.save(t);
+                });
+        deviceTokenRepository.deleteByUserId(userId);
+        cartRepository.findByUserId(userId).ifPresent(cartRepository::delete);
+        wishlistRepository.findByUserId(userId).ifPresent(wishlistRepository::delete);
+        Instant now = Instant.now();
+        addressRepository.findByUserIdAndDeletedAtIsNullOrderByIsDefaultDescCreatedAtAsc(userId)
+                .forEach(a -> {
+                    a.setDeletedAt(now);
+                    a.setDefault(false);
+                    addressRepository.save(a);
+                });
+        auditService.recordAuth("ACCOUNT_DELETED", userId, null, null, null);
     }
 
     /** For status enforcement: throws when the account is not ACTIVE. */

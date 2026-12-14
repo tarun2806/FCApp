@@ -1,0 +1,47 @@
+name: mobile-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: EAS Android build profile
+        required: true
+        default: preview
+        type: choice
+        options:
+          - preview
+          - production
+      submit_internal:
+        description: Submit production AAB as draft to Google Play internal track (production profile only)
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  eas-android-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+        working-directory: .
+      - name: Validate release configuration
+        run: npm run validate:release
+      - name: Run unit tests
+        run: npm test
+      - name: Setup Expo EAS CLI
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Build Android via EAS (${{ inputs.profile }})
+        run: npx eas-cli build --platform android --profile ${{ inputs.profile }} --non-interactive
+      - name: Submit draft AAB to Play Console Internal Testing
+        if: inputs.profile == 'production' && inputs.submit_internal == true
+        run: npx eas-cli submit --platform android --profile production --non-interactive

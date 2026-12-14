@@ -29,6 +29,10 @@ test('production build accepts a real https host', () => {
     'https://api.f2c.example.com/api/v1');
 });
 
+test('production build rejects non-https remote URLs', () => {
+  assert.throws(() => resolveApiBaseUrl('http://api.farmers2customers.net/api/v1', { dev: false }), /must use HTTPS/);
+});
+
 test('invalid URL strings throw', () => {
   assert.throws(() => resolveApiBaseUrl('not a url', { dev: true }), /not a valid URL/);
 });

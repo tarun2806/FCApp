@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 
 import { useAuth } from '../lib/auth';
@@ -75,6 +75,34 @@ export default function ProfileScreen() {
           <View style={{ flex: 1 }}>
             <Text style={styles.linkTitle}>Edit profile</Text>
             <Muted>Name, email and sign-in details</Muted>
+          </View>
+          <Text style={{ color: COLORS.muted }}>›</Text>
+        </Card>
+        <Card onPress={() => navigation.navigate('DeleteAccount')} style={styles.linkRow}>
+          <Text style={{ fontSize: 20 }}>🗑️</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.linkTitle, { color: COLORS.danger }]}>Delete Account</Text>
+            <Muted>Permanently remove your account and data</Muted>
+          </View>
+          <Text style={{ color: COLORS.muted }}>›</Text>
+        </Card>
+      </View>
+
+      <H2 style={{ marginTop: 18 }}>Legal & privacy</H2>
+      <View style={{ gap: 8 }}>
+        <Card onPress={() => Linking.openURL('https://farmers2customers.net/privacy-policy')} style={styles.linkRow}>
+          <Text style={{ fontSize: 20 }}>🛡️</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.linkTitle}>Privacy Policy</Text>
+            <Muted>How we collect, store, and protect your data</Muted>
+          </View>
+          <Text style={{ color: COLORS.muted }}>›</Text>
+        </Card>
+        <Card onPress={() => Linking.openURL('https://farmers2customers.net/terms')} style={styles.linkRow}>
+          <Text style={{ fontSize: 20 }}>📄</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.linkTitle}>Terms & Conditions</Text>
+            <Muted>Service terms, refunds, and delivery policy</Muted>
           </View>
           <Text style={{ color: COLORS.muted }}>›</Text>
         </Card>

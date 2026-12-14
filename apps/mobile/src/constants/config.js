@@ -1,17 +1,17 @@
 export const APP_NAME = process.env.EXPO_PUBLIC_APP_NAME || 'Farmers2Customers';
+export const APP_ENV = (process.env.EXPO_PUBLIC_APP_ENV || (typeof __DEV__ !== 'undefined' && __DEV__ ? 'development' : 'production')).trim().toLowerCase();
 
 /**
  * API base URL resolution — explicit, validated, no silent wrong-target.
  *
  * Development (set in apps/mobile/.env — see .env.example):
- *   iOS simulator / physical device on same network:
+ *   Physical device on same network:
  *     EXPO_PUBLIC_API_BASE_URL=http://<your-LAN-IP>:8082/api/v1
  *   Android emulator (10.0.2.2 maps to host loopback):
  *     EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:8082/api/v1
  *
- * Production builds MUST set EXPO_PUBLIC_API_BASE_URL explicitly — a
- * localhost/dev URL in a release build is a configuration error, not a
- * fallback. Validation runs lazily before the first request.
+ * Production builds MUST set EXPO_PUBLIC_API_BASE_URL to an HTTPS public URL —
+ * localhost, private LAN IPs, and plain HTTP are rejected in non-dev builds.
  */
 const DEV_DEFAULT = 'http://localhost:8082/api/v1';
 
@@ -34,6 +34,9 @@ export function resolveApiBaseUrl(raw, { dev = typeof __DEV__ !== 'undefined' ? 
   if (!dev && isLocal) {
     throw new Error(`EXPO_PUBLIC_API_BASE_URL points at a local/dev host (${url.hostname}) in a non-dev build.`);
   }
+  if (!dev && url.protocol !== 'https:') {
+    throw new Error(`EXPO_PUBLIC_API_BASE_URL must use HTTPS in non-dev builds (received ${url.protocol}).`);
+  }
   return value.replace(/\/+$/, '');
 }
 
@@ -41,8 +44,8 @@ export const API_BASE_URL = resolveApiBaseUrl(process.env.EXPO_PUBLIC_API_BASE_U
 
 let warned = false;
 export function assertApiConfig() {
-  if (!warned && typeof __DEV__ !== 'undefined' && !__DEV__ && /localhost|127\.0\.0\.1|10\.0\.2\.2/.test(API_BASE_URL)) {
+  if (!warned && typeof __DEV__ !== 'undefined' && !__DEV__ && (/localhost|127\.0\.0\.1|10\.0\.2\.2/.test(API_BASE_URL) || !API_BASE_URL.startsWith('https://'))) {
     warned = true;
-    console.warn('[config] API_BASE_URL looks like a dev host in a production build:', API_BASE_URL);
+    console.warn('[config] API_BASE_URL is not a valid production HTTPS host:', API_BASE_URL);
   }
 }

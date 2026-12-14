@@ -14,4 +14,6 @@ public interface DeviceTokenRepository extends JpaRepository<DeviceToken, Long> 
     Optional<DeviceToken> findByUserIdAndToken(Long userId, String token);
 
     List<DeviceToken> findByUserIdAndActiveTrue(Long userId);
+
+    void deleteByUserId(Long userId);
 }

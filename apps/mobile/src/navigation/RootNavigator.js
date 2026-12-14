@@ -31,9 +31,40 @@ import NotificationsScreen from '../screens/NotificationsScreen';
 import NotificationPrefsScreen from '../screens/NotificationPrefsScreen';
 import SupportScreen from '../screens/SupportScreen';
 import SuggestScreen from '../screens/SuggestScreen';
+import DeleteAccountScreen from '../screens/DeleteAccountScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
+
+const linking = {
+  prefixes: ['f2c://', 'https://farmers2customers.net'],
+  config: {
+    screens: {
+      Main: {
+        screens: {
+          Home: {
+            screens: {
+              Product: 'p/:slug',
+              Location: 'location',
+            },
+          },
+          Orders: {
+            screens: {
+              OrderDetail: 'orders/:orderNumber',
+            },
+          },
+          Profile: {
+            screens: {
+              Support: 'support',
+              DeleteAccount: 'delete-account',
+            },
+          },
+        },
+      },
+      Location: 'select-location',
+    },
+  },
+};
 
 const navTheme = {
   ...DefaultTheme,
@@ -110,6 +141,7 @@ function ProfileStack() {
       <Stack.Screen name="NotificationPrefs" component={NotificationPrefsScreen} options={screenOpts('Notification preferences')} />
       <Stack.Screen name="Support" component={SupportScreen} options={screenOpts('Help & support')} />
       <Stack.Screen name="Suggest" component={SuggestScreen} options={screenOpts('Suggest a product')} />
+      <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} options={screenOpts('Delete account')} />
       <Stack.Screen name="Product" component={ProductScreen} options={screenOpts('Product')} />
       <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />
     </Stack.Navigator>
@@ -189,7 +221,7 @@ export default function RootNavigator() {
   if (!onboarded) {
     return (
       <View style={{ flex: 1 }}>
-        <NavigationContainer theme={navTheme}>
+        <NavigationContainer theme={navTheme} linking={linking}>
           <OnboardingScreen />
         </NavigationContainer>
         {banner}
@@ -200,7 +232,7 @@ export default function RootNavigator() {
   // Guests browse freely; auth-required surfaces prompt sign-in. Backend enforces auth.
   return (
     <View style={{ flex: 1 }}>
-      <NavigationContainer theme={navTheme}>
+      <NavigationContainer theme={navTheme} linking={linking}>
         <Stack.Navigator screenOptions={{ headerShown: false }}>
           <Stack.Screen name="Main" component={Tabs} />
           <Stack.Screen name="Location" component={LocationScreen} options={screenOpts('Delivery location')} />
