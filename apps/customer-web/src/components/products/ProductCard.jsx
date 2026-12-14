@@ -50,29 +50,29 @@ export default function ProductCard({
 
   return (
     <div
-      className={`group flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-xs transition-all duration-200 hover:border-brand/40 hover:shadow-md ${
+      className={`group flex h-full flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-xs transition-all duration-200 hover:border-brand/40 hover:shadow-md ${
         out ? 'opacity-80' : ''
       }`}
     >
       {/* Image container with corner Add/Stepper & Wishlist heart */}
-      <div className="relative aspect-square w-full overflow-hidden bg-brand-soft/35 p-2">
+      <div className="relative aspect-[4/3] w-full overflow-hidden bg-brand-soft/25 p-1.5">
         <Link to={detailUrl} className="block h-full w-full">
           {product.imageUrl && !imgFailed ? (
             <img
               src={assetUrl(product.imageUrl)}
               alt={product.name}
-              className="h-full w-full rounded-xl object-contain transition-transform duration-300 group-hover:scale-[1.03]"
+              className="h-full w-full rounded-lg object-contain transition-transform duration-300 group-hover:scale-[1.03]"
               loading="lazy"
               decoding="async"
               onError={() => setImgFailed(true)}
             />
           ) : (
-            <CategoryFallbackIllustration product={product} className="h-full w-full rounded-xl" />
+            <CategoryFallbackIllustration product={product} className="h-full w-full rounded-lg" />
           )}
         </Link>
 
         {badge && (
-          <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-brand-dark/90 px-2 py-0.5 font-tabular text-[10px] font-bold tracking-wide text-white shadow-xs">
+          <span className="pointer-events-none absolute left-1.5 top-1.5 rounded-md bg-brand-dark/90 px-1.5 py-0.5 font-tabular text-[10px] font-bold tracking-wide text-white shadow-xs">
             {badge}
           </span>
         )}
@@ -83,19 +83,19 @@ export default function ProductCard({
           disabled={wishBusy}
           whileTap={{ scale: 0.85 }}
           whileHover={{ scale: 1.08 }}
-          className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full border border-black/[0.06] bg-white/95 shadow-xs backdrop-blur-sm transition-colors hover:bg-white sm:h-8 sm:w-8"
+          className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full border border-black/[0.06] bg-white/95 shadow-xs backdrop-blur-sm transition-colors hover:bg-white sm:h-7 sm:w-7"
           aria-label={wished ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`}
           aria-pressed={wished}
         >
-          <Heart size={15} className={wished ? 'fill-danger text-danger' : 'text-ink-soft'} />
+          <Heart size={13} className={wished ? 'fill-danger text-danger' : 'text-ink-soft'} />
         </motion.button>
 
         {out ? (
-          <span className="pointer-events-none absolute bottom-2 left-2">
+          <span className="pointer-events-none absolute bottom-1.5 left-1.5">
             <AvailabilityBadge status={status} availableQty={first?.availableQty} />
           </span>
         ) : (
-          <div className="absolute bottom-2 right-2">
+          <div className="absolute bottom-1.5 right-1.5">
             <AnimatePresence mode="popLayout" initial={false}>
               {cartQty > 0 ? (
                 <motion.div
@@ -111,20 +111,20 @@ export default function ProductCard({
                     type="button"
                     disabled={adding}
                     onClick={() => setQuantity(first.variantId, cartQty - 1, { productId: product.productId, name: product.name })}
-                    className="flex h-7 w-7 items-center justify-center rounded-l-lg hover:bg-brand-dark disabled:opacity-50 sm:h-8 sm:w-8"
+                    className="flex h-6 w-6 items-center justify-center rounded-l-lg hover:bg-brand-dark disabled:opacity-50 sm:h-7 sm:w-7"
                     aria-label={`Decrease ${product.name} quantity`}
                   >
-                    <Minus size={13} />
+                    <Minus size={12} />
                   </button>
-                  <span className="w-6 text-center font-tabular text-xs font-bold">{qty(cartQty)}</span>
+                  <span className="w-5 text-center font-tabular text-[11px] font-bold">{qty(cartQty)}</span>
                   <button
                     type="button"
                     disabled={adding}
                     onClick={() => setQuantity(first.variantId, cartQty + 1, { productId: product.productId, name: product.name })}
-                    className="flex h-7 w-7 items-center justify-center rounded-r-lg hover:bg-brand-dark disabled:opacity-50 sm:h-8 sm:w-8"
+                    className="flex h-6 w-6 items-center justify-center rounded-r-lg hover:bg-brand-dark disabled:opacity-50 sm:h-7 sm:w-7"
                     aria-label={`Increase ${product.name} quantity`}
                   >
-                    <Plus size={13} />
+                    <Plus size={12} />
                   </button>
                 </motion.div>
               ) : (
@@ -138,7 +138,7 @@ export default function ProductCard({
                   onClick={() => onAdd?.({ ...first, productId: product.productId, productName: product.name })}
                   disabled={adding}
                   whileTap={{ scale: 0.92 }}
-                  className="inline-flex h-7 min-w-[58px] items-center justify-center gap-1 rounded-lg border border-brand/40 bg-white px-2.5 text-xs font-bold uppercase tracking-wide text-brand shadow-sm transition hover:bg-brand hover:text-white disabled:opacity-50 sm:h-8"
+                  className="inline-flex h-6 min-w-[50px] items-center justify-center gap-1 rounded-lg border border-brand/50 bg-white px-2 text-[11px] font-bold uppercase tracking-wide text-brand shadow-xs transition hover:bg-brand hover:text-white disabled:opacity-50 sm:h-7 sm:min-w-[54px]"
                   aria-label={`Add ${product.name} to cart`}
                 >
                   {adding ? '…' : 'ADD'}
@@ -150,33 +150,33 @@ export default function ProductCard({
       </div>
 
       {/* Pricing & Details */}
-      <div className="flex flex-1 flex-col gap-1 p-2.5 sm:p-3">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-1 flex-col gap-0.5 p-2 sm:p-2.5">
+        <div className="flex flex-wrap items-baseline gap-1.5">
           {price != null ? (
-            <span className="inline-flex items-center rounded-md bg-brand px-1.5 py-0.5 font-display font-tabular text-xs font-bold text-white sm:text-sm">
+            <span className="font-display font-tabular text-[13px] font-bold text-ink sm:text-sm">
               {money(price)}
             </span>
           ) : (
             <span className="text-xs font-semibold text-muted">—</span>
           )}
           {mrp && Number(mrp) > Number(price) && (
-            <span className="font-tabular text-xs text-muted line-through">{money(mrp)}</span>
+            <span className="font-tabular text-[11px] text-muted line-through">{money(mrp)}</span>
+          )}
+          {savings > 0 && (
+            <span className="font-tabular text-[10px] font-bold text-success">
+              ₹{savings} OFF
+            </span>
           )}
         </div>
-        {savings > 0 && (
-          <p className="font-tabular text-[11px] font-bold text-success">
-            ₹{savings} OFF
-          </p>
-        )}
 
         <Link
           to={detailUrl}
-          className="line-clamp-2 font-display text-[13px] font-semibold leading-snug text-ink hover:text-brand sm:text-sm"
+          className="line-clamp-2 font-display text-[12px] font-semibold leading-snug text-ink hover:text-brand sm:text-[13px]"
         >
           {product.name}
         </Link>
         {product.nameKn && (
-          <p className="line-clamp-1 text-[11px] text-muted" lang="kn">
+          <p className="line-clamp-1 text-[10px] text-muted" lang="kn">
             {product.nameKn}
           </p>
         )}
@@ -197,7 +197,7 @@ export default function ProductCard({
                   type="button"
                   onClick={() => setSel(i)}
                   disabled={!canAdd(vStatus)}
-                  className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                  className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
                     active ? 'border-brand bg-brand-soft text-brand-dark' : 'border-line bg-white text-ink-soft hover:border-brand/50'
                   } ${!canAdd(vStatus) ? 'opacity-40' : ''}`}
                   aria-pressed={active}
@@ -213,10 +213,10 @@ export default function ProductCard({
           <button
             type="button"
             onClick={notifyMe}
-            className="mt-auto inline-flex min-h-[36px] w-full items-center justify-center gap-1 rounded-lg border border-line bg-canvas px-2 text-[11px] font-semibold text-ink-soft hover:border-brand hover:text-brand"
+            className="mt-auto inline-flex min-h-[30px] w-full items-center justify-center gap-1 rounded-lg border border-line bg-canvas px-2 text-[11px] font-semibold text-ink-soft hover:border-brand hover:text-brand"
             aria-label={`Notify me when ${product.name} is back in stock`}
           >
-            <Bell size={12} /> Notify Me
+            <Bell size={11} /> Notify Me
           </button>
         )}
       </div>

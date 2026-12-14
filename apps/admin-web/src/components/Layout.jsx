@@ -56,8 +56,16 @@ export function AdminShell() {
     return () => { cancelled = true; clearInterval(id); };
   }, [isAuthed, storeId]);
 
-  // Close the mobile drawer whenever the route changes.
-  useEffect(() => { setNavOpen(false); }, [location.pathname]);
+  // Close the mobile drawer whenever the route changes and remember the last
+  // visited admin route so refreshes/re-logins land back on the same page.
+  useEffect(() => {
+    setNavOpen(false);
+    if (isAuthed && location.pathname !== '/login' && location.pathname !== '/login-redirect') {
+      try {
+        sessionStorage.setItem('f2c.admin.lastRoute', location.pathname + location.search);
+      } catch { /* storage unavailable */ }
+    }
+  }, [isAuthed, location.pathname, location.search]);
 
   // Lock background scrolling while the drawer is open; Escape dismisses it.
   useEffect(() => {
@@ -113,6 +121,7 @@ export function AdminShell() {
   );
 
   async function onLogout() {
+    try { sessionStorage.removeItem('f2c.admin.lastRoute'); } catch { /* ignore */ }
     await logout();
     navigate('/login');
   }

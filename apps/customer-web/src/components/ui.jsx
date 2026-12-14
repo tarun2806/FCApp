@@ -132,7 +132,7 @@ export function ProductGrid({
   products,
   onAdd,
   addingId,
-  columnsClass = 'grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5',
+  columnsClass = 'grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6',
 }) {
   if (!products?.length) return null;
   return (
@@ -151,15 +151,15 @@ export function Skeleton({ className = '' }) {
 }
 
 export function ProductGridSkeleton({
-  count = 10,
-  columnsClass = 'grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5',
+  count = 12,
+  columnsClass = 'grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6',
 }) {
   return (
     <div className={`grid ${columnsClass}`}>
       {Array.from({ length: count }).map((_, i) => (
         <div key={i} className="overflow-hidden rounded-xl border border-black/[0.06] bg-white">
-          <Skeleton className="aspect-square rounded-none" />
-          <div className="space-y-2 p-3">
+          <Skeleton className="aspect-[4/3] rounded-none" />
+          <div className="space-y-1.5 p-2.5">
             <Skeleton className="h-3 w-3/4" />
             <Skeleton className="h-3 w-1/2" />
             <Skeleton className="h-4 w-1/3" />

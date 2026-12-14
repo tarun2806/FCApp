@@ -1,6 +1,9 @@
 package com.farmers2customers.common.security;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.KeyFactory;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
@@ -15,11 +18,15 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
 import java.util.List;
+import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Component;
 
 import com.nimbusds.jose.JOSEException;
@@ -53,8 +60,14 @@ public class JwtTokenProvider {
     private final RSAKey rsaKey;
 
     public JwtTokenProvider(SecurityProperties properties) {
+        this(properties, null);
+    }
+
+    @Autowired
+    public JwtTokenProvider(SecurityProperties properties, Environment env) {
         this.properties = properties;
-        this.rsaKey = loadOrGenerateKey();
+        boolean devProfile = env != null && env.acceptsProfiles(Profiles.of("dev"));
+        this.rsaKey = loadOrGenerateKey(devProfile);
     }
 
     public String issueAccessToken(Long userId, String userType, Set<String> roles) {
@@ -133,7 +146,7 @@ public class JwtTokenProvider {
         }
     }
 
-    private RSAKey loadOrGenerateKey() {
+    private RSAKey loadOrGenerateKey(boolean persistDevKey) {
         SecurityProperties.Jwt jwt = properties.getJwt();
         String privPem = jwt.getPrivateKeyPem();
         String pubPem = jwt.getPublicKeyPem();
@@ -149,6 +162,10 @@ public class JwtTokenProvider {
         } catch (Exception e) {
             throw new IllegalStateException("Invalid JWT PEM keys in f2c.security.jwt", e);
         }
+        if (persistDevKey) {
+            RSAKey cached = loadOrPersistDevKey(jwt.getKeyId());
+            if (cached != null) return cached;
+        }
         try {
             log.warn("No JWT PEM keys configured — generating ephemeral RSA keypair (dev only)");
             KeyPairGenerator gen = KeyPairGenerator.getInstance("RSA");
@@ -160,6 +177,49 @@ public class JwtTokenProvider {
                     .build();
         } catch (Exception e) {
             throw new IllegalStateException("Failed to generate JWT keypair", e);
+        }
+    }
+
+    private RSAKey loadOrPersistDevKey(String keyId) {
+        Path keyFile = Path.of(System.getProperty("user.home"), ".f2c", "dev-jwt.properties");
+        try {
+            if (Files.exists(keyFile)) {
+                Properties props = new Properties();
+                try (var in = Files.newInputStream(keyFile)) {
+                    props.load(in);
+                }
+                String priv = props.getProperty("privateKey");
+                String pub = props.getProperty("publicKey");
+                if (priv != null && !priv.isBlank() && pub != null && !pub.isBlank()) {
+                    return new RSAKey.Builder((RSAPublicKey) parsePublicKey(pub))
+                            .privateKey((RSAPrivateKey) parsePrivateKey(priv))
+                            .keyID(keyId)
+                            .build();
+                }
+            }
+            KeyPairGenerator gen = KeyPairGenerator.getInstance("RSA");
+            gen.initialize(3072);
+            KeyPair pair = gen.generateKeyPair();
+            String privB64 = Base64.getEncoder().encodeToString(pair.getPrivate().getEncoded());
+            String pubB64 = Base64.getEncoder().encodeToString(pair.getPublic().getEncoded());
+            Files.createDirectories(keyFile.getParent());
+            Properties props = new Properties();
+            props.setProperty("privateKey", privB64);
+            props.setProperty("publicKey", pubB64);
+            try (var out = Files.newOutputStream(keyFile)) {
+                props.store(out, "F2C local dev RSA keypair (auto-generated, do not commit)");
+            }
+            log.info("Generated and persisted local dev JWT keypair at {}", keyFile);
+            return new RSAKey.Builder((RSAPublicKey) pair.getPublic())
+                    .privateKey((RSAPrivateKey) pair.getPrivate())
+                    .keyID(keyId)
+                    .build();
+        } catch (IOException e) {
+            log.warn("Could not persist dev JWT keypair at {}, falling back to ephemeral key", keyFile, e);
+            return null;
+        } catch (Exception e) {
+            log.warn("Could not load persisted dev JWT keypair at {}, falling back to ephemeral key", keyFile, e);
+            return null;
         }
     }
 

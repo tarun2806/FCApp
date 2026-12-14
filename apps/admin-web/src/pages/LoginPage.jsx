@@ -15,8 +15,11 @@ export default function LoginPage() {
   const [searchParams] = useSearchParams();
   // Post-login destination — only same-app paths are honored.
   const nextParam = searchParams.get('next');
-  const next = nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//')
-    ? nextParam : '/';
+  let storedLast = null;
+  try { storedLast = sessionStorage.getItem('f2c.admin.lastRoute'); } catch { /* ignore */ }
+  const candidate = nextParam || storedLast;
+  const next = candidate && candidate.startsWith('/') && !candidate.startsWith('//') && !candidate.startsWith('/login')
+    ? candidate : '/';
   const { error } = useToast();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

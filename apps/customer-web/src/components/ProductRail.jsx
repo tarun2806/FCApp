@@ -17,7 +17,7 @@ export default function ProductRail({ title, seeAllTo, products, onAdd, addingId
       <FadeIn className="rail-scroll">
       <div className="-mx-4 flex snap-x snap-mandatory gap-2.5 overflow-x-auto scroll-smooth px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {products.map((p) => (
-          <div key={p.productId} className="w-[42%] shrink-0 snap-start sm:w-[30%] lg:w-[22%]">
+          <div key={p.productId} className="w-[44%] shrink-0 snap-start sm:w-[28%] md:w-[22%] lg:w-[17.5%] xl:w-[15.5%]">
             <ProductCard product={{ ...p, storeId: p.storeId ?? storeId }} onAdd={onAdd} adding={addingId === p.variants?.[0]?.variantId} />
           </div>
         ))}

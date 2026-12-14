@@ -123,7 +123,7 @@ public class SecurityConfig {
         config.setAllowedOrigins(properties.getCors().getAllowedOrigins());
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "X-Request-Id",
-                "Idempotency-Key", "X-Guest-Token", "X-Client-Platform"));
+                "Idempotency-Key", "X-Guest-Token", "X-Client-Platform", "X-Client-App"));
         config.setExposedHeaders(List.of("X-Request-Id", "RateLimit-Limit", "RateLimit-Remaining", "RateLimit-Reset", "Retry-After"));
         // Required for the httpOnly web refresh cookie; origins are an explicit allow-list.
         config.setAllowCredentials(true);

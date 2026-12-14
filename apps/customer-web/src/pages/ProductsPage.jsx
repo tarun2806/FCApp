@@ -50,7 +50,7 @@ export default function ProductsPage() {
     setParams(next);
   };
 
-  const gridCols = 'grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-3 xl:grid-cols-4';
+  const gridCols = 'grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5';
 
   return (
     <div className="pb-20 md:pb-6">

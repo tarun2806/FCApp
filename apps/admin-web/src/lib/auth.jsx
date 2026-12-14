@@ -7,7 +7,7 @@ const AuthContext = createContext(null);
 const LS_STORE = 'f2c.admin.storeId';
 // Bounded backoff for boot-time session restore — enough to ride out a
 // backend restart without hammering the refresh rate-limit bucket.
-const RESTORE_DELAYS_MS = [0, 800, 1600, 3200];
+const RESTORE_DELAYS_MS = import.meta.env.MODE === 'test' ? [0, 100, 200, 300] : [0, 1000, 2000, 3000, 4000, 5000];
 
 function loadStoreId() {
   try {

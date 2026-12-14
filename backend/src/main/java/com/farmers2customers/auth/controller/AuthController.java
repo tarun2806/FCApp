@@ -49,6 +49,7 @@ public class AuthController {
 
     /** Refresh cookie: path-scoped to auth endpoints only, never readable by JS. */
     static final String REFRESH_COOKIE = "f2c_refresh";
+    static final String ADMIN_REFRESH_COOKIE = "f2c_admin_refresh";
     private static final String REFRESH_COOKIE_PATH = "/api/v1/auth";
 
     public AuthController(OtpService otpService, StaffAuthService staffAuthService,
@@ -85,7 +86,7 @@ public class AuthController {
         otpService.verifyOtp(channel, destination, dto.code(), clientIp(request), userAgent(request));
         var user = userAccountService.findOrCreateCustomerByPhone(destination);
         TokenService.IssuedTokens tokens = tokenService.issuePair(user, userAgent(request), clientIp(request));
-        setRefreshCookie(response, tokens.refreshToken());
+        setRefreshCookie(response, REFRESH_COOKIE, tokens.refreshToken());
         String bodyRefresh = isWebClient(request) ? null : tokens.refreshToken();
         return ResponseEntity.ok(TokenResponse.of(tokens.accessToken(), bodyRefresh,
                 tokens.expiresInSeconds(), profileAssembler.toProfile(user)));
@@ -103,7 +104,7 @@ public class AuthController {
             return ResponseEntity.ok(TokenResponse.mfaEnrollment(
                     result.mfaEnrollmentToken(), result.challengeExpiresIn()));
         }
-        setRefreshCookie(response, result.tokens().refreshToken());
+        setRefreshCookie(response, cookieNameFor(request), result.tokens().refreshToken());
         String bodyRefresh = isWebClient(request) ? null : result.tokens().refreshToken();
         return ResponseEntity.ok(TokenResponse.of(result.tokens().accessToken(), bodyRefresh,
                 result.tokens().expiresInSeconds(), profileAssembler.toProfile(result.user())));
@@ -138,7 +139,7 @@ public class AuthController {
         out.put("mfaEnabled", res.mfaEnabled());
         out.put("recoveryCodes", res.recoveryCodes());
         if (res.tokens() != null && res.user() != null) {
-            setRefreshCookie(response, res.tokens().refreshToken());
+            setRefreshCookie(response, cookieNameFor(request), res.tokens().refreshToken());
             out.put("accessToken", res.tokens().accessToken());
             if (!isWebClient(request)) {
                 out.put("refreshToken", res.tokens().refreshToken());
@@ -157,7 +158,7 @@ public class AuthController {
         var result = staffMfaService.verifyChallenge(
                 body.get("challengeToken"), body.get("code"), body.get("recoveryCode"),
                 clientIp(request), userAgent(request));
-        setRefreshCookie(response, result.tokens().refreshToken());
+        setRefreshCookie(response, cookieNameFor(request), result.tokens().refreshToken());
         String bodyRefresh = isWebClient(request) ? null : result.tokens().refreshToken();
         return ResponseEntity.ok(TokenResponse.of(result.tokens().accessToken(), bodyRefresh,
                 result.tokens().expiresInSeconds(), profileAssembler.toProfile(result.user())));
@@ -177,8 +178,10 @@ public class AuthController {
 
     @PostMapping("/refresh")
     public ResponseEntity<TokenResponse> refresh(@RequestBody(required = false) RefreshTokenDto dto,
-                                                 @CookieValue(value = REFRESH_COOKIE, required = false) String cookieToken,
+                                                 @CookieValue(value = REFRESH_COOKIE, required = false) String customerCookieToken,
+                                                 @CookieValue(value = ADMIN_REFRESH_COOKIE, required = false) String adminCookieToken,
                                                  HttpServletRequest request, HttpServletResponse response) {
+        String cookieToken = selectRefreshCookie(request, customerCookieToken, adminCookieToken);
         boolean hasBodyToken = dto != null && dto.refreshToken() != null && !dto.refreshToken().isBlank();
         if (!hasBodyToken) {
             requireTrustedOriginForCookieAuth(request);
@@ -192,7 +195,7 @@ public class AuthController {
         var result = tokenService.refresh(presented, userAgent(request), clientIp(request));
         // Rotate the cookie too — otherwise the stale cookie triggers reuse
         // detection and revokes the whole session on the next refresh.
-        setRefreshCookie(response, result.tokens().refreshToken());
+        setRefreshCookie(response, cookieNameFor(request), result.tokens().refreshToken());
         String bodyRefresh = isWebClient(request) ? null : result.tokens().refreshToken();
         return ResponseEntity.ok(TokenResponse.of(result.tokens().accessToken(), bodyRefresh,
                 result.tokens().expiresInSeconds(), profileAssembler.toProfile(result.user())));
@@ -200,8 +203,10 @@ public class AuthController {
 
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(@RequestBody(required = false) RefreshTokenDto dto,
-                                       @CookieValue(value = REFRESH_COOKIE, required = false) String cookieToken,
+                                       @CookieValue(value = REFRESH_COOKIE, required = false) String customerCookieToken,
+                                       @CookieValue(value = ADMIN_REFRESH_COOKIE, required = false) String adminCookieToken,
                                        HttpServletRequest request, HttpServletResponse response) {
+        String cookieToken = selectRefreshCookie(request, customerCookieToken, adminCookieToken);
         boolean hasBodyToken = dto != null && dto.refreshToken() != null && !dto.refreshToken().isBlank();
         if (!hasBodyToken && cookieToken != null && !cookieToken.isBlank()) {
             requireTrustedOriginForCookieAuth(request);
@@ -210,12 +215,30 @@ public class AuthController {
         if (presented != null && !presented.isBlank()) {
             tokenService.logout(presented, clientIp(request), userAgent(request));
         }
-        clearRefreshCookie(response);
+        clearRefreshCookie(response, cookieNameFor(request));
         return ResponseEntity.noContent().build();
     }
 
     private static boolean isWebClient(HttpServletRequest request) {
         return "web".equalsIgnoreCase(request.getHeader("X-Client-Platform"));
+    }
+
+    private static boolean isAdminApp(HttpServletRequest request) {
+        return "admin".equalsIgnoreCase(request.getHeader("X-Client-App"));
+    }
+
+    private static String cookieNameFor(HttpServletRequest request) {
+        return isAdminApp(request) ? ADMIN_REFRESH_COOKIE : REFRESH_COOKIE;
+    }
+
+    private static String selectRefreshCookie(HttpServletRequest request,
+                                              String customerCookieToken,
+                                              String adminCookieToken) {
+        if (isAdminApp(request)) {
+            return (adminCookieToken != null && !adminCookieToken.isBlank())
+                    ? adminCookieToken : customerCookieToken;
+        }
+        return customerCookieToken;
     }
 
     private void requireTrustedOriginForCookieAuth(HttpServletRequest request) {
@@ -228,16 +251,16 @@ public class AuthController {
         }
     }
 
-    private void setRefreshCookie(HttpServletResponse response, String token) {
+    private void setRefreshCookie(HttpServletResponse response, String cookieName, String token) {
         long maxAge = securityProperties.getJwt().getRefreshTokenTtl().toSeconds();
-        response.addHeader("Set-Cookie", REFRESH_COOKIE + "=" + token
+        response.addHeader("Set-Cookie", cookieName + "=" + token
                 + "; Path=" + REFRESH_COOKIE_PATH
                 + "; HttpOnly; SameSite=Strict; Max-Age=" + maxAge
                 + (securityProperties.isCookieSecure() ? "; Secure" : ""));
     }
 
-    private void clearRefreshCookie(HttpServletResponse response) {
-        response.addHeader("Set-Cookie", REFRESH_COOKIE + "="
+    private void clearRefreshCookie(HttpServletResponse response, String cookieName) {
+        response.addHeader("Set-Cookie", cookieName + "="
                 + "; Path=" + REFRESH_COOKIE_PATH
                 + "; HttpOnly; SameSite=Strict; Max-Age=0"
                 + (securityProperties.isCookieSecure() ? "; Secure" : ""));
