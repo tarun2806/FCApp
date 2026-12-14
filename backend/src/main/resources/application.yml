@@ -164,12 +164,12 @@ f2c:
     initial-delay-ms: ${F2C_JOB_INITIAL_DELAY_MS:30000}
   events:
     outbox:
-      # Transactional outbox (V0038). `types` is the per-event-type rollout
-      # flag: comma-separated simple class names routed to event_outbox
-      # instead of the in-memory ApplicationEventPublisher. Empty = legacy
-      # path for everything (safe default — enable per type in staging first).
+      # Transactional outbox (V0038). Only event types with idempotent
+      # consumers belong here: OrderStatusChangedEvent drives delivery dispatch
+      # and booking state synchronization. Email events stay on the legacy
+      # post-commit path until provider-send idempotency is implemented.
       enabled: ${F2C_OUTBOX_ENABLED:true}
-      types: ${F2C_OUTBOX_TYPES:}
+      types: ${F2C_OUTBOX_TYPES:OrderStatusChangedEvent}
       poll-delay-ms: ${F2C_OUTBOX_POLL_MS:5000}
       initial-delay-ms: ${F2C_OUTBOX_INITIAL_DELAY_MS:15000}
       batch-size: ${F2C_OUTBOX_BATCH_SIZE:50}

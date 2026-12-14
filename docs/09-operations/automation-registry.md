@@ -1,0 +1,112 @@
+# F2C Automation Registry
+
+**Baseline:** `main` at `b2e872769076dce074eb100cc728e55ee2a488f2` (14 December 2026).  
+**Architecture:** Hybrid — Spring Boot owns business rules and durable state; n8n orchestrates external integrations and human-facing workflows.  
+**Audit method:** Static source audit of the merged branch. *Implemented* means the trigger and behavior exist in code. *Partial* means domain/API support exists but a trigger, SLA, operational action, retry, or visibility is missing. *New* means no implementation was found in the reviewed source. This is not a claim that production credentials or providers are configured.
+
+## Status summary
+
+| Status | Count |
+|---|---:|
+| Implemented | 12 |
+| Partial | 21 |
+| New | 17 |
+| **Total** | **50** |
+
+## Architecture and safety rules
+
+1. Order transitions, outlet ownership, pricing, stock reservation/release/consumption, payment state, refunds, delivery eligibility, authorization, and audit records stay in Spring Boot.
+2. n8n is orchestration only: provider integrations, communications, scheduled reports, approval routing, and escalation. It may call authenticated F2C APIs; it must never connect to MySQL or issue SQL writes.
+3. Domain events requiring durable asynchronous processing are written in the same transaction as the business change. Consumers must tolerate at-least-once delivery and be idempotent.
+4. `DomainEvents` routes a configured event type to exactly one path: transactional outbox or legacy Spring application-event path. Never dispatch a type through both.
+5. Do not retry uncertain payment/refund outcomes as though they failed. Reconcile with the provider first.
+6. Supplier purchase orders, exceptional refunds, stock corrections, and customer substitutions must retain backend authorization and human approval.
+7. Every automation needs event/workflow ID, aggregate ID, attempt count, outcome, retry time, and terminal-failure visibility. Never log OTPs, credentials, raw provider payloads, or unnecessary customer PII.
+
+## Complete automation registry
+
+| ID | Automation | Status | Execution owner | Existing evidence / remaining acceptance work |
+|---|---|---|---|---|
+| ORD-01 | Route placed order to serving outlet operations queue | **Partial** | Backend + n8n alert | Checkout stores the selected outlet and admin access is outlet-scoped. Add durable outlet alert and acknowledgement visibility. |
+| ORD-02 | Outlet acknowledgement SLA and escalation | **New** | Backend timer + n8n escalation | No confirmed acknowledgement timer/queue. Persist deadline, escalation owner, and auditable timeout. |
+| ORD-03 | Preparation and packing SLA | **New** | Backend timer + n8n escalation | No prep-stage SLA scheduler found. Persist stage start/deadline and escalate overdue orders by outlet. |
+| ORD-04 | Substitution approval/customer response timeout | **Partial** | Backend + n8n notification | Admin item updates allow UNAVAILABLE/SUBSTITUTED. Customer approval/decline, price validation, and timeout handling remain. |
+| ORD-05 | Cancellation cleanup and stock/payment release | **Implemented** | Backend | `OrderService.cancel` releases active reservations and cancels uncaptured payment; rejection also releases stock and flags captured funds for refund review. |
+| ORD-06 | Pending-payment timeout and reservation/order recovery | **Partial** | Backend | Reservation expiry and stale-payment reconciliation exist, but end-to-end payment/order/reservation terminal-state reconciliation remains incomplete. |
+| ORD-07 | Customer order-status notification | **Implemented** | Backend | `NotificationService.orderStatusChanged` creates in-app notification and push fan-out; called by customer cancellation and admin status transitions. |
+| ORD-08 | Serviceability exception triage | **Partial** | Backend + n8n support | Store discovery, service areas, and delivery zones exist. No exception case/operations queue for disputed or unmapped addresses found. |
+| ORD-09 | Duplicate checkout/order anomaly detection | **Partial** | Backend | Checkout idempotency protects request replay. Cross-key duplicate-pattern detection and operations alerts remain. |
+| ORD-10 | Post-delivery feedback request | **Implemented** | Backend | Per-order unique feedback row, expiring single-use link, eligibility check, and feedback submission are implemented. |
+| INV-11 | Reserve stock during checkout | **Implemented** | Backend | `CheckoutService` calls `InventoryService.reserve` in the order transaction. |
+| INV-12 | Expire overdue stock reservations | **Implemented** | Backend scheduler | `SchedulerJobs.expireStockReservations` runs `InventoryService.expireOverdue` under a MySQL named lock. |
+| INV-13 | Low-stock threshold alerts | **New** | Backend + n8n alert | No outlet/product/variant minimum-stock alert workflow found. |
+| INV-14 | Automatically reflect out-of-stock availability | **Partial** | Backend | Availability and reserved quantities are modeled; a dedicated stock-change visibility/reconciliation workflow was not confirmed. |
+| INV-15 | Back-in-stock customer notifications | **New** | Backend + n8n | No opt-in restock subscription and deduplicated restock trigger found. |
+| INV-16 | Outlet reorder suggestions | **New** | Backend calculation + n8n approval | No outlet-specific demand/lead-time reorder recommendation found. |
+| INV-17 | Near-expiry stock alerts | **New** | Backend scheduler + n8n | No lot/expiry alert workflow found; requires expiry-date data and warning windows. |
+| INV-18 | Expired product block/quarantine | **New** | Backend | No expiry-driven sellability block found. Checkout must enforce the block server-side. |
+| INV-19 | Inventory reconciliation/discrepancy review | **Partial** | Backend + n8n report | Stock movements, adjustments, and audit exist; scheduled count-vs-ledger reconciliation and approval are missing. |
+| INV-20 | Abnormal stock-depletion detection | **New** | Backend detection + n8n | No outlet-level depletion anomaly detector found. |
+| DEL-21 | Outlet opening/closing schedule | **Partial** | Backend scheduler | Hours/open-now support and manual accepts-orders controls exist; scheduled acceptance-state transitions were not found. |
+| DEL-22 | Outlet offline handling/customer rerouting | **Partial** | Backend + n8n alert | Outlet lifecycle and accepting-orders are used in discovery; proactive alert and safe reroute need end-to-end completion. |
+| DEL-23 | Create delivery dispatch when order is ready | **Implemented** | Backend + transactional outbox | `OrderStatusChangedEvent` triggers provider-priority dispatch on PACKED/READY_FOR_DISPATCH; live bookings guard duplicate booking. |
+| DEL-24 | Rider-assignment SLA/provider fallback | **Implemented** | Backend scheduler | `reapStaleDeliveryAssignments` reaps stale bookings and cascades to the next provider. |
+| DEL-25 | Recover stuck dispatches | **Implemented** | Backend scheduler | `redispatchStuckOrders` sweeps stuck orders; live bookings prevent repeat dispatch. |
+| DEL-26 | Rider/customer assignment notifications | **Partial** | Backend + delivery provider | Customer order-state notification and booking-state synchronization exist; direct rider/partner notification and delivery receipts were not confirmed. |
+| DEL-27 | Delivery-delay escalation | **New** | Backend SLA + n8n | No ETA-breach detector, grace window, or escalation ownership found. |
+| DEL-28 | Proof of delivery | **Partial** | Backend + provider adapter | Provider delivery webhooks/status events exist; durable proof reference/photo/OTP/signature and retention were not confirmed. |
+| DEL-29 | Failed-delivery handling | **Partial** | Backend + n8n support | Provider failures/fallback exist; customer contact, reschedule/return decision, and auditable resolution remain. |
+| DEL-30 | Delivery capacity controls | **New** | Backend | No transactional outlet/time-slot/provider capacity guard found. |
+| PAY-31 | Verify and deduplicate payment webhooks | **Implemented** | Backend | Payment signature verification and webhook deduplication exist before state application. |
+| PAY-32 | Retry failed payment webhooks | **Implemented** | Backend scheduler | `SchedulerJobs.retryFailedWebhooks` invokes bounded webhook reprocessing with retry scheduling. |
+| PAY-33 | Reconcile stale payment state | **Implemented** | Backend scheduler | `reconcileStalePayments` inspects stale initiated/provider-order payment states. |
+| PAY-34 | Initiate customer refunds | **Partial** | Backend + finance approval | Idempotency key and refundable-balance checks exist; gateway refund remains an explicit finance action. |
+| PAY-35 | Alert on stuck/uncertain refunds | **Partial** | Backend + n8n finance alert | REQUESTED refunds older than 15 minutes are logged for manual reconciliation; durable finance alert/work queue is missing. Never auto-retry uncertain refunds. |
+| PAY-36 | COD collection and settlement | **New** | Backend + finance workflow | COD capture on delivery exists, but rider/partner cash handover and settlement reconciliation were not found. |
+| PAY-37 | Gateway settlement reconciliation | **New** | Backend import + n8n report | No settlement-file/API comparison found for transactions, fees, refunds, and bank credits. |
+| PAY-38 | Payment/fraud anomaly alerts | **New** | Backend detection + n8n review | No rules-based payment velocity/anomaly alert found. Backend alone changes payment state. |
+| CRM-39 | New-customer welcome message | **Partial** | Backend + n8n comms | Registration event and verified-email handler exist; default delivery is still the legacy in-memory event path. |
+| CRM-40 | OTP-provider failure monitoring | **Partial** | Backend metrics + n8n alert | OTP channel/error handling exists; provider-health trends and operator alert thresholds were not confirmed. |
+| CRM-41 | Abandoned-cart reminder | **New** | Backend eligibility + n8n send | No consent-aware abandoned-cart scheduler found. Must revalidate outlet/price/stock and respect opt-out/quiet hours. |
+| CRM-42 | Reorder reminder | **New** | Backend eligibility + n8n send | No repeat-purchase reminder workflow found. Use preferences and measured purchase intervals. |
+| CRM-43 | Delivery feedback follow-up | **Implemented** | Backend | Unique feedback row per order, eligibility check, secure expiring link, and SENT/SKIPPED/FAILED state exist. |
+| CRM-44 | Push-notification delivery and health | **Partial** | Backend + push provider | Device-token registration, push fan-out, and scheduled notification dispatch exist; provider receipts, invalid-token health, and metrics need verification. |
+| OPS-45 | Support-ticket routing | **Partial** | Backend + n8n triage | Ticket creation/chat, assignment fields, store scopes, and staff access exist; category/priority auto-routing was not found. |
+| OPS-46 | Support response/resolution SLA | **New** | Backend scheduler + n8n | No first-response/resolution SLA timer and escalation policy found. |
+| OPS-47 | Support chat and unread-reply notifications | **Partial** | Backend + notification provider | Ticket messages/staff replies and in-app/email reply notifications exist; unread counters, push preferences, and delivery telemetry need completion. |
+| OPS-48 | Daily outlet performance report | **Partial** | Backend analytics + n8n | Outlet-scoped analytics endpoints exist; scheduled daily report delivery and failure escalation were not found. |
+| OPS-49 | Supplier replenishment with manager approval | **New** | Backend workflow + n8n | No supplier PO/replenishment approval workflow found. Approval and stock receipt must be backend-recorded. |
+| OPS-50 | Health, backup, and outbox-failure monitoring | **Partial** | Backend + n8n alert | Actuator health, scheduler logs, outbox retry/DEAD states, and deployment health checks exist; automated alerting, backup verification, and restore drills remain. |
+
+## Batch 1 — order-to-delivery dispatch reliability
+
+**Selected IDs:** ORD-07, DEL-23, DEL-24, DEL-25, and delivery-booking state synchronization within DEL-26.
+
+- Enable `OrderStatusChangedEvent` as the default transactional-outbox type. The event is persisted in the same transaction as the order transition.
+- Pass `F2C_OUTBOX_TYPES` into VPS Compose and document the safe default in `.env.example`.
+- Reuse the existing dispatch consumer, provider waterfall, assignment reaper, and stuck-order sweep; do not create parallel dispatch logic.
+- Add unit tests for the outbox-vs-legacy routing contract. Existing MySQL test `OutboxRelayIntegrationTest.orderStatusChangedEvent_dispatchesOnceAcrossRedelivery` verifies no duplicate provider booking on replay.
+- Do **not** enable email event types by default yet. Current email sends lack an external idempotency key, so at-least-once redelivery can duplicate email.
+
+### Batch 1 acceptance checks
+
+1. A committed PACKED/READY_FOR_DISPATCH transition creates one `event_outbox` row.
+2. The relay invokes `DeliveryDispatchOutboxConsumer`; its existing live-booking guard prevents duplicate bookings.
+3. OUT_FOR_DELIVERY, DELIVERED, CANCELLED, and FAILED continue to synchronize/cancel the active booking through the same event consumer.
+4. Assignment reaping and stuck-dispatch recovery continue under MySQL named locks.
+5. Event types not listed in `F2C_OUTBOX_TYPES` remain on the legacy post-commit path.
+
+## Remaining rollout batches
+
+| Batch | Focus | IDs |
+|---|---|---|
+| 2 | Outlet acknowledgement, prep SLA, substitution approval | ORD-01–04 |
+| 3 | Low stock, restock, expiry, reconciliation | INV-13–20 |
+| 4 | Outlet schedule, offline handling, delivery capacity/proof/delay | DEL-21–22, DEL-26–30 |
+| 5 | Refund, COD, settlement, anomaly controls | PAY-34–38 |
+| 6 | Customer lifecycle, consent-aware engagement, push health | CRM-39–42, CRM-44 |
+| 7 | Support triage/SLA and scheduled reporting | OPS-45–48 |
+| 8 | Supplier replenishment and operational observability | OPS-49–50 |
+| 9 | Duplicate/order anomalies and cross-domain hardening | ORD-08–09 |
+
+Reclassify rows as code lands. A cron job, API endpoint, event record, or n8n workflow alone is not enough to mark an automation implemented; verify trigger, transaction/state transition, idempotency, retry, authorization, and operational visibility.
