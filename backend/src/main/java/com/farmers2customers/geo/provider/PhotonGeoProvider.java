@@ -81,12 +81,22 @@ public class PhotonGeoProvider implements GeoProvider {
             }
             throw e;
         }
-        if (root.path("type").isObject() && root.path("geometry").isMissingNode()) {
-            // FeatureCollection without features → unresolved.
+        return resolveFeatureCollection(root, latitude, longitude);
+    }
+
+    /**
+     * Maps a Photon /reverse FeatureCollection to a response. The nearest
+     * feature ({@code features[0]}) is the address hit — passing the
+     * collection itself to {@link #fromFeature} always yielded unresolved,
+     * which is why map pins showed raw coordinates instead of an address.
+     */
+    static GeoReverseResponse resolveFeatureCollection(JsonNode root, double latitude, double longitude) {
+        JsonNode features = root.path("features");
+        if (!features.isArray() || features.isEmpty()) {
             return new GeoReverseResponse(BigDecimal.valueOf(latitude),
                     BigDecimal.valueOf(longitude), null, null, null, null, null, false);
         }
-        GeoSearchResult r = fromFeature(root);
+        GeoSearchResult r = fromFeature(features.get(0));
         if (r == null) {
             return new GeoReverseResponse(BigDecimal.valueOf(latitude),
                     BigDecimal.valueOf(longitude), null, null, null, null, null, false);
@@ -96,7 +106,7 @@ public class PhotonGeoProvider implements GeoProvider {
     }
 
     /** Maps one Photon feature; returns null for non-India or geometry-less hits. */
-    private GeoSearchResult fromFeature(JsonNode f) {
+    private static GeoSearchResult fromFeature(JsonNode f) {
         JsonNode p = f.path("properties");
         String country = text(p.path("country"));
         if (!country.isEmpty() && !"India".equalsIgnoreCase(country)

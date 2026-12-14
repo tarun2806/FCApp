@@ -137,7 +137,8 @@ describe('AddressesPage', () => {
     render(<Harness />);
     fireEvent.click(await screen.findByRole('button', { name: /\+ add address/i }));
     fireEvent.click(await screen.findByRole('button', { name: /set exact location on map/i }));
-    fireEvent.click(await screen.findByRole('button', { name: /use my current location/i }));
+    // MapPicker is lazy-loaded — allow extra time under parallel test load.
+    fireEvent.click(await screen.findByRole('button', { name: /use my current location/i }, { timeout: 5000 }));
     const confirm = await screen.findByRole('button', { name: /use this location/i });
     await waitFor(() => expect(confirm.disabled).toBe(false));
     fireEvent.click(confirm);

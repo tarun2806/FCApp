@@ -77,17 +77,18 @@ export default function LocationSheet({ open, onClose }) {
       onClose();
       return true;
     }
-    if (res.unavailableOutlets?.length > 0) {
-      // Coverage matched but every outlet is blocked — distinguish "store
-      // offline/closed" from other availability failures using the
-      // backend-supplied reason strings.
-      const offline = res.unavailableOutlets.every((o) =>
-        /not accepting orders|currently closed|is inactive|suspend/i.test(o.reason || ''));
+    // Structured status from the backend; fall back to deriving it from
+    // unavailableOutlets for older responses.
+    const status = res.status
+      || (res.serviceable ? 'DELIVERABLE'
+        : res.unavailableOutlets?.length > 0 ? 'STORE_OFFLINE' : 'NOT_DELIVERABLE');
+    if (status === 'STORE_OFFLINE' && res.unavailableOutlets?.length > 0) {
+      const names = res.unavailableOutlets.map((o) => o.name).join(', ');
       const detail = res.unavailableOutlets.slice(0, 2)
         .map((o) => `${o.name}${o.reason ? ` — ${o.reason}` : ''}`).join('; ');
-      setError(offline
-        ? `Store is offline right now. ${detail}. Please try again later.`
-        : `Outlets serve your area but can't take orders right now: ${detail}.`);
+      setError(`Store is offline right now (${names}). ${detail}. Please try again later.`);
+    } else if (status === 'STORE_OFFLINE') {
+      setError('Store is offline right now — please try again later.');
     } else {
       setError("Not deliverable — we don't deliver to this location yet. Try a nearby area or search your address.");
     }
@@ -99,7 +100,11 @@ export default function LocationSheet({ open, onClose }) {
     try {
       const res = await api('/store-discovery', { method: 'POST', auth: isAuthed, body: { latitude: lat, longitude: lng } });
       await applyDiscovery(res, { latitude: lat, longitude: lng, label });
-    } catch (e) { setError(e.message || 'Could not detect outlets.'); }
+    } catch (e) {
+      setError(e?.code === 'OFFLINE'
+        ? "Couldn't check delivery availability — check your connection and try again."
+        : e.message || 'Could not detect outlets.');
+    }
     finally { setBusy(false); }
   };
 

@@ -114,6 +114,8 @@ export default function LocationPage() {
   const [error, setError] = useState(null);
   const [addresses, setAddresses] = useState([]);
   const [form, setForm] = useState({ line1: '', line2: '', landmark: '', area: '', city: 'Bengaluru', state: 'Karnataka', pincode: '', contactName: user?.fullName || '', contactPhone: user?.phone || '' });
+  const [addrLabel, setAddrLabel] = useState('Home');
+  const [pinCoords, setPinCoords] = useState(null); // exact map pin awaiting address confirmation
   const [manualAddressId, setManualAddressId] = useState(null);
 
   useEffect(() => {
@@ -150,7 +152,14 @@ export default function LocationPage() {
         await refreshContext();
       }
       return res;
-    } catch (e) { setError(e); return null; }
+    } catch (e) {
+      // Technical failure is a fourth state — never conflated with
+      // store-offline or not-deliverable.
+      setError(e?.code === 'OFFLINE' || e?.status === 0
+        ? new Error("Couldn't check delivery availability. Please try again.")
+        : e);
+      return null;
+    }
     finally { setDiscovering(false); }
   };
 
@@ -177,6 +186,7 @@ export default function LocationPage() {
       const pos = await requestCurrentPosition();
       if (pos.status === 'ok') {
         setResult(null);
+        setPinCoords(null);
         await runDiscovery({ latitude: pos.latitude, longitude: pos.longitude });
       } else {
         setGeoError(pos.message || 'Location access is optional — search or enter your address instead.');
@@ -190,44 +200,36 @@ export default function LocationPage() {
     const lat = Number(r.latitude), lng = Number(r.longitude);
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
     setResult(null);
+    setPinCoords(null);
     runDiscovery({ latitude: lat, longitude: lng }, resultLabel(r) || null);
   };
 
   const pickAddress = (addr) => {
     setResult(null);
+    setPinCoords(null);
     runDiscovery({ addressId: addr.id },
       joinAddr([addr.area, addr.city, addr.pincode]) || addr.label);
   };
 
   const submitManual = async (e) => {
     e.preventDefault();
-    if (isAuthed) {
-      try {
-        const addr = await api('/addresses', { method: 'POST', body: { ...form, label: 'Home' } });
-        setManualAddressId(addr.id);
-        setAddressId(addr.id);
-        await runDiscovery({ addressId: addr.id });
-        return;
-      } catch (err) {
-        setError(err); return;
-      }
-    }
     const pin = (form.pincode || '').trim();
     if (!/^[1-9]\d{5}$/.test(pin)) {
       setError(new Error('Enter a valid 6-digit PIN code.'));
       return;
     }
-    // Polygon delivery zones can only be evaluated with coordinates, so
-    // geocode the typed address first (best-effort — never fabricated).
-    // Exactly one discovery source is still sent: addressId for signed-in
-    // customers (the saved address now carries the coordinates), coordinates
-    // for guests, or the bare pincode when geocoding finds nothing.
-    const geo = await geocodeAddress(form);
+    // Coordinates, in order of trust: an explicit map pin the customer
+    // placed → a best-effort geocode of the typed address → none (the bare
+    // pincode remains the fallback). Never fabricated. Exactly one
+    // discovery source is sent: addressId for signed-in customers (the
+    // saved address now carries the coordinates), coordinates otherwise.
+    const geo = pinCoords ? null : await geocodeAddress(form);
+    const lat = pinCoords?.latitude ?? geo?.latitude ?? null;
+    const lng = pinCoords?.longitude ?? geo?.longitude ?? null;
     if (isAuthed) {
       try {
         const addr = await api('/addresses', { method: 'POST', body: {
-          ...form, label: 'Home',
-          latitude: geo?.latitude ?? null, longitude: geo?.longitude ?? null,
+          ...form, label: addrLabel, latitude: lat, longitude: lng,
         } });
         setManualAddressId(addr.id);
         setAddressId(addr.id);
@@ -237,8 +239,8 @@ export default function LocationPage() {
         setError(err); return;
       }
     }
-    if (geo) {
-      await runDiscovery({ latitude: geo.latitude, longitude: geo.longitude }, geo.label);
+    if (lat != null && lng != null) {
+      await runDiscovery({ latitude: lat, longitude: lng }, geo?.label || null);
     } else {
       await runDiscovery({ pincode: pin });
     }
@@ -310,6 +312,7 @@ export default function LocationPage() {
               <MapPicker busy={discovering}
                 onConfirm={async ({ latitude, longitude, address, geo }) => {
                   setResult(null);
+                  setPinCoords({ latitude, longitude });
                   const res = await runDiscovery({ latitude, longitude }, address || null);
                   prefillFormFromGeo(geo, address);
                   // Not deliverable / store offline → drop the customer on
@@ -323,6 +326,19 @@ export default function LocationPage() {
                 <p className="text-xs text-muted sm:col-span-2">
                   <a href="/login" className="py-1 text-brand font-medium">Sign in</a> to save this address for faster checkout.
                 </p>
+              )}
+              {isAuthed && (
+                <div className="sm:col-span-2">
+                  <p className="mb-1.5 text-xs font-medium text-ink-soft">Save this address as</p>
+                  <div className="flex gap-2">
+                    {['Home', 'Work', 'Other'].map((l) => (
+                      <button key={l} type="button" onClick={() => setAddrLabel(l)}
+                        className={`h-9 rounded-full px-4 text-sm font-medium ${addrLabel === l ? 'bg-brand text-white' : 'border border-line bg-white text-ink-soft hover:border-brand'}`}>
+                        {l}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               )}
               {isAuthed && (
                 <div className="sm:col-span-2"><Field label="Contact name" required><input className={inputCls} value={form.contactName} onChange={(e) => setForm({ ...form, contactName: e.target.value })} required /></Field></div>
@@ -387,18 +403,25 @@ export default function LocationPage() {
                 </div>
               )}
             </>
-          ) : result.unavailableOutlets?.length > 0 ? (
+          ) : (result.status || (result.unavailableOutlets?.length > 0 ? 'STORE_OFFLINE' : 'NOT_DELIVERABLE')) === 'STORE_OFFLINE' ? (
             <div>
-              <p className="font-semibold">Outlets serve your area, but none can take orders right now</p>
-              <p className="mt-1 text-sm text-ink-soft">They're temporarily unavailable — please check back soon.</p>
-              <ul className="mt-3 flex flex-col gap-1.5">
-                {result.unavailableOutlets.map((o) => (
-                  <li key={o.storeId} className="rounded-md border border-line bg-canvas/60 px-3 py-2 text-sm">
-                    <span className="font-medium">{o.name}</span>
-                    {o.area ? ` · ${o.area}` : ''} — <span className="text-ink-soft">{o.reason}</span>
-                  </li>
-                ))}
-              </ul>
+              <p className="inline-flex items-center gap-1.5 font-semibold text-warning">
+                <MapPin className="h-4 w-4" aria-hidden />
+                Store is temporarily offline
+              </p>
+              <p className="mt-1 text-sm text-ink-soft">
+                Outlets serve your area, but none can take orders right now — please check back later or try another location.
+              </p>
+              {result.unavailableOutlets?.length > 0 && (
+                <ul className="mt-3 flex flex-col gap-1.5">
+                  {result.unavailableOutlets.map((o) => (
+                    <li key={o.storeId} className="rounded-md border border-line bg-canvas/60 px-3 py-2 text-sm">
+                      <span className="font-medium">{o.name}</span>
+                      {o.area ? ` · ${o.area}` : ''} — <span className="text-ink-soft">{o.reason}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           ) : (
             <div className="text-center">

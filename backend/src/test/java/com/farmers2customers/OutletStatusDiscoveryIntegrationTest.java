@@ -225,4 +225,54 @@ class OutletStatusDiscoveryIntegrationTest {
                 .andExpect(jsonPath("$.serviceable").value(true))
                 .andExpect(jsonPath("$.outlets[0].storeId").value(storeId));
     }
+
+    // ---------- structured status / reason codes for the customer UI ----------
+
+    @Test
+    void discovery_reportsStructuredStatusAndReasonCodes() throws Exception {
+        String admin = staffToken("SUPER_ADMIN");
+        // Unique coordinates — other tests in this class leave ACTIVE
+        // outlets at 12.9352,77.6245 which would mask the offline state.
+        long storeId = createStore(admin, "ST-" + counter,
+                "\"latitude\":13.0100,\"longitude\":77.5500");
+        confirmLocation(admin, storeId, 13.0100, 77.5500);
+        activateStore(admin, storeId);
+
+        String inside = "{\"latitude\":13.0100,\"longitude\":77.5500}";
+        String outside = "{\"latitude\":12.0000,\"longitude\":78.0000}";
+
+        // DELIVERABLE — eligible outlet serves the point
+        mvc.perform(post("/api/v1/store-discovery").contentType(MediaType.APPLICATION_JSON)
+                        .content(inside))
+                .andExpect(jsonPath("$.serviceable").value(true))
+                .andExpect(jsonPath("$.status").value("DELIVERABLE"));
+
+        // STORE_OFFLINE — coverage matches but the outlet stopped taking orders
+        setStoreStatus(admin, storeId,
+                "{\"status\":\"ACTIVE\",\"acceptingOrders\":false,\"offlineReason\":\"Kitchen closed\"}");
+        mvc.perform(post("/api/v1/store-discovery").contentType(MediaType.APPLICATION_JSON)
+                        .content(inside))
+                .andExpect(jsonPath("$.serviceable").value(false))
+                .andExpect(jsonPath("$.status").value("STORE_OFFLINE"))
+                .andExpect(jsonPath("$.statusReason").value("OUTLET_NOT_ACCEPTING_ORDERS"))
+                .andExpect(jsonPath("$.unavailableOutlets[0].reasonCode")
+                        .value("OUTLET_NOT_ACCEPTING_ORDERS"))
+                .andExpect(jsonPath("$.unavailableOutlets[0].reason").value(
+                        org.hamcrest.Matchers.containsString("Kitchen closed")));
+
+        // INACTIVE status maps to its own reason code
+        setStoreStatus(admin, storeId, "{\"status\":\"INACTIVE\"}");
+        mvc.perform(post("/api/v1/store-discovery").contentType(MediaType.APPLICATION_JSON)
+                        .content(inside))
+                .andExpect(jsonPath("$.status").value("STORE_OFFLINE"))
+                .andExpect(jsonPath("$.statusReason").value("OUTLET_INACTIVE"));
+
+        // NOT_DELIVERABLE — no outlet covers the point at all
+        activateStore(admin, storeId);
+        mvc.perform(post("/api/v1/store-discovery").contentType(MediaType.APPLICATION_JSON)
+                        .content(outside))
+                .andExpect(jsonPath("$.serviceable").value(false))
+                .andExpect(jsonPath("$.status").value("NOT_DELIVERABLE"))
+                .andExpect(jsonPath("$.statusReason").value("NO_COVERAGE"));
+    }
 }

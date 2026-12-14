@@ -83,16 +83,17 @@ public class StoreDiscoveryService {
             if (cov == null) {
                 continue;
             }
-            String blocked = blockedReason(s);
+            Blocked blocked = blockedReason(s);
             if (blocked != null) {
                 unavailable.add(new StoreDiscoveryResponse.UnavailableOutlet(s.getId(), s.getCode(),
-                        s.getName(), s.getArea(), cov.distance(), blocked));
+                        s.getName(), s.getArea(), cov.distance(), blocked.text(), blocked.code()));
                 continue;
             }
             Boolean openNow = storeManagementService.openNow(s.getId());
             if (Boolean.FALSE.equals(openNow)) {
                 unavailable.add(new StoreDiscoveryResponse.UnavailableOutlet(s.getId(), s.getCode(),
-                        s.getName(), s.getArea(), cov.distance(), "Outlet is currently closed"));
+                        s.getName(), s.getArea(), cov.distance(), "Outlet is currently closed",
+                        "OUTLET_CLOSED"));
                 continue; // explicitly closed now — not eligible
             }
 
@@ -121,7 +122,21 @@ public class StoreDiscoveryService {
                     o.deliveryFee(), o.openNow(), i + 1, i == 0, o.reasons()));
         }
 
-        return new StoreDiscoveryResponse(!ranked.isEmpty(),
+        // Structured state for the customer UI — the frontend renders one of
+        // DELIVERABLE / STORE_OFFLINE / NOT_DELIVERABLE and never has to
+        // infer it from human-readable reason strings.
+        String status;
+        String statusReason = null;
+        if (!ranked.isEmpty()) {
+            status = "DELIVERABLE";
+        } else if (!unavailable.isEmpty()) {
+            status = "STORE_OFFLINE";
+            statusReason = unavailable.get(0).reasonCode();
+        } else {
+            status = "NOT_DELIVERABLE";
+            statusReason = "NO_COVERAGE";
+        }
+        return new StoreDiscoveryResponse(!ranked.isEmpty(), status, statusReason,
                 new Location(loc.lat, loc.lng, loc.resolvedAddress), ranked,
                 ranked.isEmpty() ? null : ranked.get(0).storeId(), List.copyOf(unavailable));
     }
@@ -188,14 +203,18 @@ public class StoreDiscoveryService {
         return new Coverage(distance, reasons);
     }
 
+    /** Machine code + human text for an outlet that cannot take orders. */
+    private record Blocked(String code, String text) {}
+
     /**
      * Why an outlet cannot accept orders right now, or null when it can.
      * Includes the admin-supplied offline reason/reopen time so customers see
      * the real explanation instead of a generic failure.
      */
-    private String blockedReason(Store s) {
+    private Blocked blockedReason(Store s) {
         if (s.getStatus() != Store.Status.ACTIVE) {
-            return "Outlet is " + s.getStatus().name().toLowerCase();
+            return new Blocked("OUTLET_INACTIVE",
+                    "Outlet is " + s.getStatus().name().toLowerCase());
         }
         if (!s.isAcceptsOrders()) {
             StringBuilder sb = new StringBuilder("Outlet is not accepting orders");
@@ -205,7 +224,7 @@ public class StoreDiscoveryService {
             if (s.getOfflineUntil() != null) {
                 sb.append("; expected back ").append(s.getOfflineUntil());
             }
-            return sb.toString();
+            return new Blocked("OUTLET_NOT_ACCEPTING_ORDERS", sb.toString());
         }
         return null;
     }
@@ -268,10 +287,10 @@ public class StoreDiscoveryService {
                 zoneMatches.add(new ZonePreviewResponse.ZoneMatch(z.getId(), z.getName(),
                         z.getPriority(), i == 0));
             }
-            String blocked = blockedReason(s);
+            Blocked blocked = blockedReason(s);
             Boolean openNow = storeManagementService.openNow(s.getId());
             boolean closed = Boolean.FALSE.equals(openNow);
-            String unavailableReason = blocked != null ? blocked
+            String unavailableReason = blocked != null ? blocked.text()
                     : closed ? "Outlet is currently closed" : null;
             BigDecimal distKm = cov == null ? null : roadDistByStore.getOrDefault(s.getId(), cov.distance());
             rows.add(new ZonePreviewResponse.OutletCoverage(s.getId(), s.getName(),
