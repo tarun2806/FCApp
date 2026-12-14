@@ -50,21 +50,21 @@ Counts: **16 Implemented · 18 Partial · 16 New** (was 12/21/17 before Phase 2)
 | ORD-03 | Preparation/packing SLA | Implemented | 2 ✅ |
 | ORD-04 | Substitution approval + customer timeout | Implemented | 2 ✅ |
 | ORD-05 | Cancellation cleanup + stock/payment release | Implemented | — |
-| ORD-06 | Pending-payment timeout + reservation/order recovery | Partial | 5 |
+| ORD-06 | Pending-payment timeout + reservation/order recovery | Implemented | 5 ✅ |
 | ORD-07 | Customer order-status notification | Implemented | — |
 | ORD-08 | Serviceability exception triage | Partial | 9 |
 | ORD-09 | Duplicate checkout/order anomaly detection | Partial | 9 |
 | ORD-10 | Post-delivery feedback request | Implemented | — |
 | INV-11 | Reserve stock during checkout | Implemented | — |
 | INV-12 | Expire overdue stock reservations | Implemented | — |
-| INV-13 | Low-stock threshold alerts | New | 3 |
-| INV-14 | Out-of-stock availability sync | Partial | 3 |
-| INV-15 | Back-in-stock notifications | New | 3 |
-| INV-16 | Outlet reorder suggestions | New | 3 |
-| INV-17 | Near-expiry stock alerts | New | 3 (needs batch/expiry model audit) |
-| INV-18 | Expired product block/quarantine | New | 3 (same dependency) |
-| INV-19 | Inventory reconciliation | Partial | 3 |
-| INV-20 | Abnormal stock-depletion detection | New | 3 |
+| INV-13 | Low-stock threshold alerts | Implemented | 3 ✅ |
+| INV-14 | Out-of-stock availability sync | Implemented | 3 ✅ |
+| INV-15 | Back-in-stock notifications | Implemented | 3 ✅ |
+| INV-16 | Outlet reorder suggestions | Implemented | 3 ✅ |
+| INV-17 | Near-expiry stock alerts | Implemented | 3 ✅ |
+| INV-18 | Expired product block/quarantine | Implemented | 3 ✅ |
+| INV-19 | Inventory reconciliation | Implemented | 3 ✅ |
+| INV-20 | Abnormal stock-depletion detection | Implemented | 3 ✅ |
 | DEL-21 | Outlet opening/closing schedule | Implemented | — |
 | DEL-22 | Outlet offline handling/rerouting | Implemented | — |
 | DEL-23 | Create delivery dispatch when ready | Implemented | — |
@@ -78,11 +78,11 @@ Counts: **16 Implemented · 18 Partial · 16 New** (was 12/21/17 before Phase 2)
 | PAY-31 | Verify + dedupe payment webhooks | Implemented | — |
 | PAY-32 | Retry failed payment webhooks | Implemented | — |
 | PAY-33 | Reconcile stale payment state | Implemented | — |
-| PAY-34 | Initiate customer refunds | Partial | 5 |
-| PAY-35 | Stuck/uncertain refund alerts | Partial | 5 |
-| PAY-36 | COD collection + settlement | New | 5 |
-| PAY-37 | Gateway settlement reconciliation | New | 5 |
-| PAY-38 | Payment/fraud anomaly alerts | New | 5 |
+| PAY-34 | Initiate customer refunds | Implemented | 5 ✅ |
+| PAY-35 | Stuck/uncertain refund alerts | Implemented | 5 ✅ |
+| PAY-36 | COD collection + settlement | Implemented | 5 ✅ |
+| PAY-37 | Gateway settlement reconciliation | Implemented | 5 ✅ |
+| PAY-38 | Payment/fraud anomaly alerts | Implemented | 5 ✅ |
 | CRM-39 | New-customer welcome message | Partial | 6 |
 | CRM-40 | OTP-provider failure monitoring | Partial | 6 |
 | CRM-41 | Abandoned-cart reminder | New | 6 |
@@ -123,6 +123,17 @@ Counts: **16 Implemented · 18 Partial · 16 New** (was 12/21/17 before Phase 2)
 - **Infra fix (cross-cutting):** `hibernate.type.java_time_use_direct_jdbc=true` added to `application.yml` — `hibernate.jdbc.time_zone=UTC` was shifting `LocalTime`/`LocalDate` wall-clock columns by the JVM offset on read/write (broke `chk_hours_time` on `store_operating_hours` inserts and mis-read hours/slots). ⚠️ Existing rows written before this change may carry shifted wall-clock values — verify/rewrite `store_operating_hours`, `store_holidays`, `delivery_slots` time columns on environments with real data.
 - Tests: `DeliveryOperationsAutomationIntegrationTest` 15/15.
 
+## 5c. Phase-5 verification notes (PAY-34–38 + ORD-06)
+
+- **PAY-34** refunds: verified existing `RefundService.initiate` — two-phase (REQUESTED committed before provider call, PROCESSED after), idempotency-key replay, pessimistic-lock refundable balance, offline channels settle instantly; admin-only `POST /admin/orders/{id}/refunds`. New: `flagRefundIfNeeded` now also raises a durable `REFUND_REQUIRED` `finance_alerts` row (exactly once per payment) instead of only an order-history note.
+- **PAY-35** stuck refunds: reconcile sweep (`f2c:job:payment-reconcile`) raises deduped `REFUND_STUCK` alerts for REQUESTED refunds >15min; never auto-retries (double-refund risk). Queue ops: `GET /admin/finance/alerts`, `POST .../acknowledge`, `POST .../resolve` (OPEN→ACKED→RESOLVED).
+- **PAY-36** COD settlement: V0045 `cod_settlements` (UNIQUE store+day); `sweepCodSettlements` (`f2c:job:cod-settlement`, hourly) opens OPEN drafts for yesterday-IST per store with COD captures — expected = gross captured, refunded tracked separately; `POST /admin/finance/cod-settlements[/{id}/settle]` records remitted amount; negative variance (collected − expected) raises `COD_SHORTAGE`.
+- **PAY-37** settlement reconciliation: V0045 `settlement_batches`/`settlement_lines`; `POST /admin/finance/settlements/import` idempotent on (provider, providerSettlementId), matches lines to local payments by provider_payment_id (MATCHED/AMOUNT_MISMATCH/UNMATCHED); `GET /admin/finance/settlements/{id}` returns the reconciliation report (per-line status, gateway totals vs local captured window, unsettled local payments) and raises `SETTLEMENT_DISCREPANCY` on any mismatch. CSV→JSON transform belongs to n8n per registry.
+- **PAY-38** anomalies: `PaymentAnomalyService.sweepPaymentAnomalies` (`f2c:job:payment-anomaly`, 15min) — LARGE_REFUND (> `f2c.payments.anomaly.large-refund-amount`, default ₹50k), REFUND_VELOCITY (≥5/store/24h), PAYMENT_FAILURE_BURST (≥10/store/hour), VOLUME_SPIKE (today > 3× trailing-7d avg, min 10), DUPLICATE_CAPTURE (same provider_payment_id captured twice) → deduped `finance_alerts`, review-only.
+- **ORD-06** payment timeout: `OrderService.expireUnpaidOrders` (`f2c:job:payment-timeout`, 5min; `f2c.orders.payment-timeout-minutes` default 60) — ONLINE payments INITIATED/FAILED past cutoff on still-PLACED orders → order CANCELLED (`PAYMENT_TIMEOUT`), reservations released, payment `EXPIRED`, customer notified, SYSTEM audit. Provider-reported "paid" orders are skipped for reconcile capture; COD untouched. Safety net: `capture()` now runs `flagRefundIfNeeded` so a late capture on a terminated order writes the refund-required history note + `REFUND_REQUIRED` alert.
+- ⚠️ Test note: `payments.created_at`/`refunds.created_at` backdating in tests must write UTC wall-clock strings — `hibernate.jdbc.time_zone=UTC` makes JDBC-bound `Timestamp`s land shifted by the connection TZ.
+- Tests: `PaymentAutomationIntegrationTest` 6/6; regression 53 tests across payment/order-ops/delivery-ops/schema classes — all pass.
+
 ## 6. Email exclusion check (runbook Phase 0 task 7)
 
 Confirmed: `f2c.events.outbox.types` defaults to `OrderStatusChangedEvent` only. `TransactionalEmailOutboxConsumer` exists but email event types are NOT in the default outbox set — they stay on the legacy post-commit `ApplicationEvent` path until provider-send idempotency is implemented. No action needed; do not add email types to `F2C_OUTBOX_TYPES` without that work.
@@ -133,7 +144,7 @@ Confirmed: `f2c.events.outbox.types` defaults to `OrderStatusChangedEvent` only.
 - **Batch/expiry data model:** unknown whether `inventory` tracks batches/expiry — INV-17/18 depend on it. Audit required in Phase 3 before designing.
 - **Physical-count reconciliation:** no count/session entities found → INV-19 needs new tables.
 - **Support SLA timers:** ticket entity exists (`support/service/TicketService`); no SLA deadline fields → OPS-46 needs migration.
-- **Settlement/COD records:** no settlement entities found → PAY-36/37 need new tables.
+- **Settlement/COD records:** no settlement entities found → PAY-36/37 need new tables. *(Resolved in Phase 5: V0045 `cod_settlements`, `settlement_batches`/`settlement_lines`, `finance_alerts`.)*
 - **Delivery capacity:** no slot/capacity model found → DEL-30 needs design. *(Resolved in Phase 4: `delivery_slots.capacity` + `DeliveryCapacityService`.)*
 - **n8n has zero DB access by design** — all state changes must go through authenticated backend APIs (runbook restriction already satisfied architecturally).
 
@@ -152,9 +163,9 @@ Confirmed: `f2c.events.outbox.types` defaults to `OrderStatusChangedEvent` only.
 | 1 | Phase 0 | This audit | — ✅ |
 | 2 | Phase 1 | Event envelope + signed n8n delivery + docs + tests | — |
 | 3 | Phase 2 | ORD-01–04 | ✅ done (this branch) |
-| 4 | Phase 3 | INV-13–20 | Phase 1 for n8n alerts; batch-model audit first |
+| 4 | Phase 3 | INV-13–20 | Phase 1 for n8n alerts; batch-model audit first | ✅ done |
 | 5 | Phase 4 | DEL-21/22/26–30 | Phase 1 | ✅ done |
-| 6 | Phase 5 | PAY-34–38 + ORD-06 | Phase 1 |
+| 6 | Phase 5 | PAY-34–38 + ORD-06 | Phase 1 | ✅ done |
 | 7 | Phase 6 | CRM-39–42/44 | Phase 1 |
 | 8 | Phase 7 | OPS-45–48 | Phase 1 |
 | 9 | Phase 8 | OPS-49/50 | Phase 1 |

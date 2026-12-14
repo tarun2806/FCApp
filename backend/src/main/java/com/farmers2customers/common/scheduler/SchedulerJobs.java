@@ -10,6 +10,7 @@ import javax.sql.DataSource;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -21,7 +22,12 @@ import com.farmers2customers.inventory.service.InventoryAutomationService;
 import com.farmers2customers.inventory.service.InventoryService;
 import com.farmers2customers.notification.service.NotificationService;
 import com.farmers2customers.order.service.OrderOperationsService;
+import com.farmers2customers.order.service.OrderService;
+import com.farmers2customers.payment.entity.FinanceAlert;
 import com.farmers2customers.payment.repository.RefundRepository;
+import com.farmers2customers.payment.service.CodSettlementService;
+import com.farmers2customers.payment.service.FinanceAlertService;
+import com.farmers2customers.payment.service.PaymentAnomalyService;
 import com.farmers2customers.payment.service.PaymentService;
 import com.farmers2customers.store.repository.StoreRepository;
 import com.farmers2customers.store.service.OutletScheduleService;
@@ -46,9 +52,14 @@ public class SchedulerJobs {
     private final InventoryAutomationService inventoryAutomationService;
     private final OutletScheduleService outletScheduleService;
     private final DeliveryOperationsService deliveryOperationsService;
+    private final OrderService orderService;
+    private final CodSettlementService codSettlementService;
+    private final PaymentAnomalyService paymentAnomalyService;
+    private final FinanceAlertService financeAlertService;
     private final StoreRepository storeRepository;
     private final DataSource dataSource;
     private final TransactionTemplate txTemplate;
+    private final long paymentTimeoutMinutes;
 
     public SchedulerJobs(InventoryService inventoryService, NotificationService notificationService,
                          PaymentService paymentService, RefundRepository refundRepository,
@@ -57,8 +68,13 @@ public class SchedulerJobs {
                          InventoryAutomationService inventoryAutomationService,
                          OutletScheduleService outletScheduleService,
                          DeliveryOperationsService deliveryOperationsService,
+                         OrderService orderService,
+                         CodSettlementService codSettlementService,
+                         PaymentAnomalyService paymentAnomalyService,
+                         FinanceAlertService financeAlertService,
                          StoreRepository storeRepository,
-                         DataSource dataSource, PlatformTransactionManager transactionManager) {
+                         DataSource dataSource, PlatformTransactionManager transactionManager,
+                         @Value("${f2c.orders.payment-timeout-minutes:60}") long paymentTimeoutMinutes) {
         this.inventoryService = inventoryService;
         this.notificationService = notificationService;
         this.paymentService = paymentService;
@@ -68,9 +84,14 @@ public class SchedulerJobs {
         this.inventoryAutomationService = inventoryAutomationService;
         this.outletScheduleService = outletScheduleService;
         this.deliveryOperationsService = deliveryOperationsService;
+        this.orderService = orderService;
+        this.codSettlementService = codSettlementService;
+        this.paymentAnomalyService = paymentAnomalyService;
+        this.financeAlertService = financeAlertService;
         this.storeRepository = storeRepository;
         this.dataSource = dataSource;
         this.txTemplate = new TransactionTemplate(transactionManager);
+        this.paymentTimeoutMinutes = paymentTimeoutMinutes;
     }
 
     @Scheduled(fixedDelayString = "${f2c.jobs.reservation-expiry-delay-ms:60000}",
@@ -196,15 +217,64 @@ public class SchedulerJobs {
             // payment.captured webhook is healed, open orders are untouched.
             int healed = paymentService.reconcileStalePayments(Instant.now().minusSeconds(1800));
             if (healed > 0) log.info("Reconciled {} stale payments", healed);
-            // REL: gateway refunds stuck REQUESTED >15min mean an uncertain
-            // provider outcome — never auto-retried (double-refund risk);
-            // surface loudly for finance reconciliation instead.
+            // REL/PAY-35: gateway refunds stuck REQUESTED >15min mean an
+            // uncertain provider outcome — never auto-retried (double-refund
+            // risk); raise a durable finance alert for manual reconciliation.
             var stuck = refundRepository.findTop50ByStatusAndCreatedAtBeforeOrderByCreatedAtAsc(
                     "REQUESTED", Instant.now().minusSeconds(900));
+            for (var r : stuck) {
+                financeAlertService.raise(FinanceAlert.KIND_REFUND_STUCK,
+                        "REFUND_STUCK:" + r.getId(), "REFUND", String.valueOf(r.getId()), null,
+                        "Refund " + r.getId() + " (order " + r.getOrderId() + ", ₹"
+                                + r.getAmount() + ") stuck REQUESTED since " + r.getCreatedAt()
+                                + " — reconcile with provider before retrying");
+            }
             if (!stuck.isEmpty()) {
-                log.error("{} refund(s) stuck in REQUESTED state — manual provider reconciliation required: {}",
+                log.error("{} refund(s) stuck in REQUESTED state — finance alerts raised: {}",
                         stuck.size(), stuck.stream().map(r -> r.getId()).toList());
             }
+        });
+    }
+
+    /**
+     * ORD-06 — pending-payment timeout: ONLINE payments unpaid past
+     * f2c.orders.payment-timeout-minutes get their PLACED order cancelled,
+     * reservations released and the customer notified. Provider-paid orders
+     * are skipped (reconcile captures them).
+     */
+    @Scheduled(fixedDelayString = "${f2c.jobs.payment-timeout-delay-ms:300000}",
+            initialDelayString = "${f2c.jobs.initial-delay-ms:120000}")
+    public void sweepPaymentTimeouts() {
+        runWithNamedLock("f2c:job:payment-timeout", () -> {
+            int n = orderService.expireUnpaidOrders(
+                    Instant.now().minusSeconds(paymentTimeoutMinutes * 60));
+            if (n > 0) log.info("Payment-timeout sweep expired {} unpaid order(s)", n);
+        });
+    }
+
+    /**
+     * PAY-38 — payment/fraud anomaly rules → deduped finance alerts.
+     * Review-only; never mutates payments.
+     */
+    @Scheduled(fixedDelayString = "${f2c.jobs.payment-anomaly-delay-ms:900000}",
+            initialDelayString = "${f2c.jobs.initial-delay-ms:180000}")
+    public void sweepPaymentAnomalies() {
+        runWithNamedLock("f2c:job:payment-anomaly", () -> {
+            int n = paymentAnomalyService.sweepPaymentAnomalies();
+            if (n > 0) log.info("Payment-anomaly sweep raised {} alert(s)", n);
+        });
+    }
+
+    /**
+     * PAY-36 — opens OPEN COD settlement drafts for yesterday (IST) per store
+     * with COD captures. Finance settles via /admin/finance/cod-settlements.
+     */
+    @Scheduled(fixedDelayString = "${f2c.jobs.cod-settlement-delay-ms:3600000}",
+            initialDelayString = "${f2c.jobs.initial-delay-ms:240000}")
+    public void sweepCodSettlements() {
+        runWithNamedLock("f2c:job:cod-settlement", () -> {
+            int n = codSettlementService.openDailyDrafts();
+            if (n > 0) log.info("COD settlement sweep opened {} draft(s)", n);
         });
     }
 

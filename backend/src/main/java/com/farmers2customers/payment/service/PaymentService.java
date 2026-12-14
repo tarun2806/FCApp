@@ -23,6 +23,7 @@ import com.farmers2customers.order.entity.Payment;
 import com.farmers2customers.order.repository.OrderRepository;
 import com.farmers2customers.order.repository.OrderStatusHistoryRepository;
 import com.farmers2customers.order.repository.PaymentRepository;
+import com.farmers2customers.payment.entity.FinanceAlert;
 import com.farmers2customers.payment.entity.PaymentTransaction;
 import com.farmers2customers.payment.entity.WebhookEvent;
 import com.farmers2customers.payment.gateway.PaymentGateway;
@@ -58,6 +59,7 @@ public class PaymentService {
     private final WebhookDedupService webhookDedup;
     private final ObjectMapper objectMapper;
     private final MeterRegistry meters;
+    private final FinanceAlertService financeAlertService;
 
     public PaymentService(PaymentRepository paymentRepository,
                           PaymentTransactionRepository transactionRepository,
@@ -67,7 +69,8 @@ public class PaymentService {
                           RazorpayGateway razorpay,
                           WebhookDedupService webhookDedup,
                           ObjectMapper objectMapper,
-                          MeterRegistry meters) {
+                          MeterRegistry meters,
+                          FinanceAlertService financeAlertService) {
         this.paymentRepository = paymentRepository;
         this.transactionRepository = transactionRepository;
         this.webhookEventRepository = webhookEventRepository;
@@ -77,6 +80,7 @@ public class PaymentService {
         this.webhookDedup = webhookDedup;
         this.objectMapper = objectMapper;
         this.meters = meters;
+        this.financeAlertService = financeAlertService;
     }
 
     private PaymentGateway gatewayFor(String provider) {
@@ -335,6 +339,23 @@ public class PaymentService {
         return healed;
     }
 
+    /**
+     * ORD-06: provider-side order status for payment-timeout checks.
+     * Returns null when the provider order id is absent, the gateway is
+     * unconfigured, or the provider call fails — callers treat null as
+     * "unknown", never as "paid".
+     */
+    public String providerOrderStatus(Payment p) {
+        if (p.getProviderOrderId() == null || p.getProviderOrderId().isBlank()) {
+            return null;
+        }
+        try {
+            return gatewayFor(p.getProvider()).fetchOrderStatus(p.getProviderOrderId());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     /** Marks a COD payment captured when its order is delivered. Idempotent. */
     public void captureCodOnDelivery(Order order) {
         paymentRepository.findFirstByOrderIdOrderByIdDesc(order.getId()).ifPresent(p -> {
@@ -357,6 +378,13 @@ public class PaymentService {
                         order.getStatus(), null,
                         "Refund required: payment " + p.getId() + " (₹" + p.getAmount()
                                 + ") captured — order " + terminalStatus.toLowerCase()));
+                // PAY-35: durable finance queue entry — exactly once per payment.
+                financeAlertService.raise(FinanceAlert.KIND_REFUND_REQUIRED,
+                        "REFUND_REQUIRED:" + p.getId(), "PAYMENT", String.valueOf(p.getId()),
+                        order.getStoreId(),
+                        "Payment " + p.getId() + " (₹" + p.getAmount() + ") captured on order "
+                                + order.getOrderNumber() + " now " + terminalStatus.toLowerCase()
+                                + " — refund required");
             }
         });
     }
@@ -381,6 +409,11 @@ public class PaymentService {
         paymentRepository.save(locked);
         transactionRepository.save(PaymentTransaction.of(locked.getId(), "CHARGE", locked.getAmount(),
                 "SUCCESS", providerPaymentId != null ? providerPaymentId : ref, null));
+        // ORD-06: a capture landing after the order was terminated (payment
+        // timeout expiry or cancellation) still records the money — flag it
+        // for finance refund instead of losing it silently.
+        orderRepository.findById(locked.getOrderId()).ifPresent(o ->
+                flagRefundIfNeeded(o, o.getStatus()));
         return locked;
     }
 

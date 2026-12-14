@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -171,6 +172,53 @@ public class OrderService {
         paymentService.flagRefundIfNeeded(o, "CANCELLED");
         notificationService.orderStatusChanged(userId, o.getId(), o.getOrderNumber(), "CANCELLED", reason);
         return detailOf(o);
+    }
+
+    /**
+     * ORD-06 — pending-payment timeout. ONLINE payments still INITIATED/FAILED
+     * past {@code cutoff} whose order never left PLACED are expired: the order
+     * is cancelled, stock reservations released and the customer notified.
+     * A payment the provider reports as paid is skipped — the reconcile sweep
+     * captures it. COD payments are untouched (collected on delivery).
+     */
+    public int expireUnpaidOrders(Instant cutoff) {
+        int expired = 0;
+        for (Payment p : paymentRepository.findStaleUnpaidOnline(cutoff,
+                PageRequest.of(0, 50))) {
+            Order o = orderRepository.findById(p.getOrderId()).orElse(null);
+            if (o == null || !Order.Status.PLACED.name().equals(o.getStatus())) {
+                continue;
+            }
+            if ("INITIATED".equals(p.getStatus()) && p.getProviderOrderId() != null
+                    && "paid".equalsIgnoreCase(paymentService.providerOrderStatus(p))) {
+                continue; // paid provider-side; reconcile/webhook will capture it
+            }
+            expireForPaymentTimeout(o, p);
+            expired++;
+        }
+        return expired;
+    }
+
+    private void expireForPaymentTimeout(Order o, Payment p) {
+        String reason = "Payment was not completed in time — order cancelled";
+        releaseForOrder(o, reason);
+        o.setStatus(Order.Status.CANCELLED.name());
+        o.setCancelledAt(Instant.now());
+        o.setCancelReason("PAYMENT_TIMEOUT");
+        orderRepository.save(o);
+        historyRepository.save(OrderStatusHistory.of(o.getId(), Order.Status.PLACED.name(),
+                Order.Status.CANCELLED.name(), null, reason));
+        auditService.record(new AuditService.AuditEntry(null, "SYSTEM", "ORDER_STATUS_CHANGED",
+                "order", String.valueOf(o.getId()), o.getStoreId(), null, null,
+                "{\"from\":\"PLACED\",\"to\":\"CANCELLED\",\"action\":\"payment_timeout\"}"));
+        // releaseForOrder marks the payment CANCELLED; EXPIRED is the accurate
+        // terminal state for a payment that timed out unpaid.
+        Payment locked = paymentRepository.findByIdForUpdate(p.getId()).orElse(p);
+        locked.setStatus("EXPIRED");
+        locked.setFailureReason("payment-timeout");
+        paymentRepository.save(locked);
+        notificationService.orderStatusChanged(o.getUserId(), o.getId(), o.getOrderNumber(),
+                "CANCELLED", reason);
     }
 
     /** ORD-04: orders still reachable by staff fulfilment — substitution decisions allowed. */
