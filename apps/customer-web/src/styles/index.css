@@ -117,6 +117,35 @@ body {
   }
 }
 
+/* MapLibre delivery-location pin — the marker element is injected by
+   MapPicker.jsx (pinElement()); without these rules it renders 0×0 and the
+   selected point is invisible. Teardrop points down; Marker anchor="bottom"
+   puts the tip on the exact coordinate. */
+.f2c-map-pin {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  cursor: grab;
+}
+.f2c-map-pin:active { cursor: grabbing; }
+.f2c-map-pin__dot {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: var(--color-brand, #1F3D2B);
+  border: 3px solid #fff;
+  box-shadow: 0 2px 8px rgba(21, 43, 30, 0.45);
+}
+.f2c-map-pin__dot::after {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  background: #fff;
+}
+
 /* Keyboard focus visibility — consistent ring for all interactive elements */
 :focus-visible {
   outline: 2px solid var(--color-focus, #176B3A);
