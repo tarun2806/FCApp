@@ -1,18 +1,21 @@
 import { Link } from 'react-router-dom';
 import { CATEGORY_FALLBACK, getCategoryLogo } from './categories/categoryLogos.js';
 
-export default function CategoryStrip({ categories = [], activeSlug = null, title = 'Shop by category' }) {
+export default function CategoryStrip({ categories = [], activeSlug = null, title = 'Shop by Category' }) {
   if (!categories || categories.length === 0) return null;
 
   return (
     <section aria-label={title}>
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="font-display text-lg font-bold tracking-tight text-ink sm:text-xl">{title}</h2>
-        <Link to="/categories" className="text-xs font-semibold text-brand hover:underline">
-          View all
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 className="font-display text-xl font-extrabold tracking-tight text-brand sm:text-2xl">{title}</h2>
+          <p className="mt-0.5 text-xs text-muted sm:text-sm">Explore fresh picks and everyday essentials.</p>
+        </div>
+        <Link to="/categories" className="inline-flex items-center gap-1 text-xs font-bold text-brand hover:underline sm:text-sm">
+          View All Categories →
         </Link>
       </div>
-      <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-7">
+      <div className="-mx-4 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:grid sm:grid-cols-4 sm:gap-3 sm:px-0 sm:pb-0 lg:grid-cols-7">
         {categories.map((c) => {
           const logo = getCategoryLogo(c);
           const active = activeSlug === c.slug;
@@ -20,18 +23,19 @@ export default function CategoryStrip({ categories = [], activeSlug = null, titl
             <Link
               key={c.id}
               to={`/c/${c.slug}`}
-              className={`group flex flex-col items-center gap-2 rounded-2xl border p-3 text-center transition ${
+              className={`group flex w-[104px] shrink-0 snap-start flex-col items-center gap-2 rounded-[14px] border p-2.5 text-center transition-all duration-200 sm:w-auto sm:gap-2.5 sm:p-3.5 ${
                 active
-                  ? 'border-brand bg-brand-soft/60 shadow-xs'
-                  : 'border-line bg-surface hover:border-brand/40 hover:shadow-sm'
+                  ? 'border-purple bg-purple-soft/50 shadow-card'
+                  : 'border-line bg-sand-light/60 hover:-translate-y-1 hover:border-brand/35 hover:bg-white hover:shadow-card'
               }`}
             >
-              <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-brand-soft/45 p-1.5 ring-1 ring-line transition group-hover:scale-105 sm:h-20 sm:w-20">
+              <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-white p-1.5 ring-1 ring-line transition-transform duration-200 group-hover:scale-105 sm:h-20 sm:w-20">
                 {logo ? (
                   <img
                     src={logo}
                     alt={c.name}
                     loading="lazy"
+                    decoding="async"
                     className="h-full w-full rounded-full object-cover"
                   />
                 ) : (
@@ -40,8 +44,8 @@ export default function CategoryStrip({ categories = [], activeSlug = null, titl
                   </span>
                 )}
               </div>
-              <span className={`line-clamp-2 text-xs font-semibold leading-tight ${
-                active ? 'text-brand-dark' : 'text-ink'
+              <span className={`line-clamp-2 font-display text-xs font-bold leading-tight ${
+                active ? 'text-purple' : 'text-brand'
               }`}>
                 {c.name}
               </span>

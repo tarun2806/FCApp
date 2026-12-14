@@ -251,7 +251,7 @@ function invalidateAfterMutation(path) {
  * api(path, opts) — JSON client.
  * opts: method, body (object), params (object), auth (bool, default true), idemKey.
  */
-export async function api(path, { method = 'GET', body, params, auth = true, idemKey, signal } = {}) {
+export async function api(path, { method = 'GET', body, params, auth = true, idemKey, signal, headers: extraHeaders } = {}) {
   const url = new URL(`${API_BASE_URL}${path}`);
   if (params) {
     for (const [k, v] of Object.entries(params)) {
@@ -259,7 +259,7 @@ export async function api(path, { method = 'GET', body, params, auth = true, ide
     }
   }
   const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
-  const headers = { Accept: 'application/json', 'X-Client-Platform': 'web', 'X-Client-App': 'admin' };
+  const headers = { Accept: 'application/json', 'X-Client-Platform': 'web', 'X-Client-App': 'admin', ...(extraHeaders || {}) };
   if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
   if (auth && accessToken) headers.Authorization = `Bearer ${accessToken}`;
   if (idemKey) headers['Idempotency-Key'] = idemKey;

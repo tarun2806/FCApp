@@ -32,6 +32,15 @@ export default function LoginPage() {
   const [useRecovery, setUseRecovery] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const [copied, setCopied] = useState(null);
+
+  async function copyText(key, text) {
+    try {
+      await navigator.clipboard?.writeText(text);
+      setCopied(key);
+      setTimeout(() => setCopied((cur) => (cur === key ? null : cur)), 2000);
+    } catch { /* clipboard unavailable */ }
+  }
 
   // One-shot "session expired" notice set by the API client when the server
   // definitively rejected the session. Cleared on read so it never repeats.
@@ -123,6 +132,13 @@ export default function LoginPage() {
                 </code>
               ))}
             </div>
+            <button
+              type="button"
+              onClick={() => copyText('recovery', recoveryCodes.join('\n'))}
+              className="w-full rounded-md border border-line bg-canvas px-3 py-1.5 text-xs font-semibold text-brand transition hover:bg-brand-soft"
+            >
+              {copied === 'recovery' ? 'Copied all codes ✓' : 'Copy all recovery codes'}
+            </button>
           </div>
         ) : enrollToken && enrollData ? (
           <div className="mb-4 space-y-3">
@@ -130,8 +146,17 @@ export default function LoginPage() {
               Two-factor authentication is required for your role. Add this secret to your authenticator app and enter the 6-digit code.
             </p>
             <div className="rounded-md bg-canvas p-2.5 text-xs">
-              <p className="font-medium text-muted">Base32 Secret</p>
-              <p className="mt-0.5 select-all font-mono text-xs font-bold text-ink">{enrollData.secret}</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-medium text-muted">Base32 Secret</p>
+                <button
+                  type="button"
+                  onClick={() => copyText('secret', enrollData.secret || '')}
+                  className="rounded border border-line bg-white px-2 py-0.5 text-[11px] font-semibold text-brand transition hover:bg-brand-soft"
+                >
+                  {copied === 'secret' ? 'Copied ✓' : 'Copy'}
+                </button>
+              </div>
+              <p className="mt-1 select-all break-all font-mono text-xs font-bold text-ink">{enrollData.secret}</p>
             </div>
             <label className="block">
               <span className="mb-1 block text-xs font-medium text-ink-soft">Authenticator code</span>

@@ -12,7 +12,7 @@ const LINKS = [
   ['/support', 'Help & support'],
 ];
 
-export default function ProfileMenu() {
+export default function ProfileMenu({ onDark = false }) {
   const { user, isAuthed, logout } = useAuth();
   const { openLogin } = useLoginModal();
   const [open, setOpen] = useState(false);
@@ -31,7 +31,11 @@ export default function ProfileMenu() {
   if (!isAuthed) {
     return (
       <button type="button" onClick={openLogin}
-        className="rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark">
+        className={`rounded-full px-4 py-2 text-sm font-semibold shadow-sm transition ${
+          onDark
+            ? 'bg-purple text-white hover:bg-purple-hover'
+            : 'bg-brand text-white hover:bg-brand-dark'
+        }`}>
         Sign in
       </button>
     );
@@ -48,7 +52,11 @@ export default function ProfileMenu() {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label="Account menu"
-        className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-soft text-sm font-bold text-brand-dark transition hover:bg-brand hover:text-white"
+        className={`flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold transition ${
+          onDark
+            ? 'bg-sand text-brand hover:bg-white'
+            : 'bg-brand-soft text-brand-dark hover:bg-brand hover:text-white'
+        }`}
       >
         {initial}
       </button>

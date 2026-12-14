@@ -21,7 +21,7 @@ describe('App shell', () => {
 
   it('renders the homepage hero and brand', async () => {
     render(<App />);
-    expect(await screen.findByRole('heading', { level: 1, name: /Fresh from Farmers/i })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: /Farm Fresh Groceries/i })).toBeTruthy();
     expect(screen.getAllByText(/Farmers2Customers/).length).toBeGreaterThan(0);
   });
 });

@@ -20,7 +20,7 @@ export default function SplashLoader({
             type="button"
             onClick={onRetry}
             disabled={retrying}
-            className="inline-flex h-9 items-center justify-center rounded-full bg-[#176B3A] px-5 text-xs font-semibold text-white transition hover:bg-[#104D2C] disabled:opacity-60"
+            className="inline-flex h-9 items-center justify-center rounded-full bg-[#8B5CF6] px-5 text-xs font-semibold text-white transition hover:bg-[#7C3AED] disabled:opacity-60"
           >
             {retrying ? 'Retrying…' : 'Retry'}
           </button>
@@ -33,9 +33,9 @@ export default function SplashLoader({
     <div className="mt-4 flex flex-col items-center gap-2" role="status" aria-live="polite">
       <div className="flex items-center gap-2">
         {[
-          { color: '#2E8B22', delay: 0 },
-          { color: '#A3D633', delay: 0.16 },
-          { color: '#D8E88C', delay: 0.32 },
+          { color: '#1F3D2B', delay: 0 },
+          { color: '#8B5CF6', delay: 0.16 },
+          { color: '#D9C7A3', delay: 0.32 },
         ].map((dot, idx) => (
           <motion.span
             key={idx}

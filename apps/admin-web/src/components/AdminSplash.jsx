@@ -16,7 +16,7 @@ const FLOATING_LEAVES = [
 /**
  * Premium F2C orbital splash for Farmers2Customers Admin.
  */
-export default function AdminSplash({ onSkip, onRevealComplete }) {
+export default function AdminSplash({ onRevealComplete }) {
   const reduce = useReducedMotion();
   const tr = (delay, duration = 0.6) =>
     reduce ? { duration: 0 } : { duration, delay, ease: EASE };
@@ -28,16 +28,6 @@ export default function AdminSplash({ onSkip, onRevealComplete }) {
       aria-live="polite"
       aria-label="Loading Farmers2Customers Admin"
     >
-      {onSkip && (
-        <button
-          type="button"
-          onClick={onSkip}
-          className="absolute right-4 top-4 z-20 rounded-full border border-[#E4E9E3] bg-white/85 px-3.5 py-1.5 text-xs font-semibold text-[#176B3A] shadow-xs transition hover:bg-white"
-        >
-          Skip
-        </button>
-      )}
-
       {FLOATING_LEAVES.map((leaf, i) => (
         <motion.svg
           key={i}
@@ -310,7 +300,7 @@ export function AdminSplashOverlay() {
           transition={{ duration: reduce ? 0.05 : 0.5, ease: EASE }}
           className="fixed inset-0 z-[120]"
         >
-          <AdminSplash onSkip={ready ? dismiss : undefined} onRevealComplete={handleRevealComplete} />
+          <AdminSplash onRevealComplete={handleRevealComplete} />
         </motion.div>
       )}
     </AnimatePresence>

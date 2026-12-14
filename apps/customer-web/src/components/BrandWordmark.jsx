@@ -1,20 +1,23 @@
 /** Pure-code Farmers2Customers wordmark with orange arc & leaf above "2", tapered divider, twin leaves, and tagline. */
 export default function BrandWordmark({
   brandName = 'Farmers2Customers',
-  tagline = 'From Farmers to Your Doorstep',
+  tagline = 'Fresh from Local Farmers',
   compact = false,
+  light = false,
   className = '',
 }) {
   const isDefault = !brandName || brandName === 'Farmers2Customers';
   const resolvedTagline =
     !tagline || tagline === 'Fresh from Farmers to Your Home.'
-      ? 'From Farmers to Your Doorstep'
+      ? 'Fresh from Local Farmers'
       : tagline;
 
   return (
     <span className={`inline-flex min-w-0 flex-col items-center leading-none ${compact ? 'pt-1.5' : 'pt-2'} ${className}`}>
       <span
-        className={`relative inline-flex items-baseline whitespace-nowrap font-display font-extrabold tracking-tight text-[#104D2C] ${
+        className={`relative inline-flex items-baseline whitespace-nowrap font-display font-extrabold tracking-tight ${
+          light ? 'text-white' : 'text-[#1F3D2B]'
+        } ${
           compact ? 'text-[13px]' : 'text-[16px] sm:text-[18px]'
         }`}
       >
@@ -75,7 +78,9 @@ export default function BrandWordmark({
       </span>
 
       <span
-        className={`truncate italic font-medium tracking-wide text-[#104D2C] ${
+        className={`truncate italic font-medium tracking-wide ${
+          light ? 'text-sand' : 'text-[#1F3D2B]'
+        } ${
           compact ? 'text-[8px]' : 'text-[9.5px] sm:text-[10.5px]'
         }`}
       >

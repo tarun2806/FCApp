@@ -1,0 +1,34 @@
+:root {
+  /* Core F2C Brand Palette */
+  --f2c-forest: #1F3D2B;
+  --f2c-forest-dark: #152B1E;
+  --f2c-forest-hover: #284F38;
+  --f2c-forest-soft: #E9F0EB;
+
+  --f2c-sand: #E8DCC4;
+  --f2c-sand-light: #F4EDE0;
+  --f2c-sand-dark: #D9C7A3;
+
+  --f2c-purple: #8B5CF6;
+  --f2c-purple-hover: #7C3AED;
+  --f2c-purple-soft: #F3EEFF;
+
+  /* Supporting Neutrals */
+  --f2c-white: #FFFFFF;
+  --f2c-warm-white: #FAF9F6;
+  --f2c-muted-bg: #F5F3ED;
+  --f2c-text: #26352C;
+  --f2c-text-soft: #4B5B51;
+  --f2c-muted: #6B7280;
+  --f2c-border: #E8E8E2;
+
+  /* Radii */
+  --f2c-radius-sm: 8px;
+  --f2c-radius-md: 14px;
+  --f2c-radius-lg: 22px;
+  --f2c-radius-xl: 30px;
+
+  /* Elevation */
+  --f2c-shadow-card: 0 8px 28px rgba(31, 61, 43, 0.07);
+  --f2c-shadow-hover: 0 14px 36px rgba(31, 61, 43, 0.12);
+}

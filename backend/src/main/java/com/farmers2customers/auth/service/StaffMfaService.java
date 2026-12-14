@@ -107,10 +107,22 @@ public class StaffMfaService {
     @Transactional
     public EnrollResult enroll(Long userId, String ipAddress, String userAgent) {
         User user = requireEligibleStaff(userId);
-        String secret = TotpUtil.generateBase32Secret(20);
-        user.setMfaPendingSecretEnc(TotpUtil.encryptAesGcm(secret, aesKey));
-        userRepository.save(user);
-        auditService.recordAuth("STAFF_MFA_ENROLL_STARTED", user.getId(), ipAddress, userAgent, null);
+        String secret = null;
+        if (!user.isMfaEnabled()
+                && user.getMfaPendingSecretEnc() != null
+                && !user.getMfaPendingSecretEnc().isBlank()) {
+            try {
+                secret = TotpUtil.decryptAesGcm(user.getMfaPendingSecretEnc(), aesKey);
+            } catch (Exception ignored) {
+                secret = null;
+            }
+        }
+        if (secret == null || secret.isBlank()) {
+            secret = TotpUtil.generateBase32Secret(20);
+            user.setMfaPendingSecretEnc(TotpUtil.encryptAesGcm(secret, aesKey));
+            userRepository.save(user);
+            auditService.recordAuth("STAFF_MFA_ENROLL_STARTED", user.getId(), ipAddress, userAgent, null);
+        }
         String label = user.getEmail() != null ? user.getEmail() : "staff-" + user.getId();
         return new EnrollResult(secret, TotpUtil.buildOtpAuthUri("Farmers2Customers", label, secret));
     }

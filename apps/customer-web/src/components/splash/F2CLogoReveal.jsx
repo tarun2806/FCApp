@@ -13,7 +13,7 @@ const EASE = [0.22, 1, 0.36, 1];
  */
 export default function F2CLogoReveal({
   brandName = 'Farmers2Customers',
-  tagline = 'From Farmers to Your Doorstep',
+  tagline = 'Fresh from Local Farmers',
   onRevealComplete,
 }) {
   const reduce = useReducedMotion();
@@ -27,10 +27,10 @@ export default function F2CLogoReveal({
     <div className="relative flex flex-col items-center justify-center">
       {/* Orbital ring + F2C centerpiece */}
       <div className="relative flex h-60 w-60 items-center justify-center sm:h-68 sm:w-68">
-        {/* Soft warm-mint radial halo behind the emblem */}
+        {/* Soft Forest Green & Electric Purple radial halo behind the emblem */}
         <motion.div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-6 rounded-full bg-[radial-gradient(circle,rgba(163,214,51,0.22)_0%,rgba(245,158,11,0.10)_48%,transparent_74%)] blur-xl"
+          className="pointer-events-none absolute inset-5 rounded-full bg-[radial-gradient(circle,rgba(139,92,246,0.14)_0%,rgba(31,61,43,0.10)_52%,transparent_76%)] blur-xl"
           initial={reduce ? false : { opacity: 0, scale: 0.7 }}
           animate={
             reduce
@@ -71,9 +71,9 @@ export default function F2CLogoReveal({
         >
           <defs>
             <linearGradient id="f2c-ring-grad" x1="20" y1="40" x2="220" y2="200" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#4EA818" stopOpacity="0.92" />
-              <stop offset="48%" stopColor="#F59E0B" stopOpacity="0.58" />
-              <stop offset="100%" stopColor="#65A30D" stopOpacity="0.85" />
+              <stop offset="0%" stopColor="#1F3D2B" stopOpacity="0.9" />
+              <stop offset="50%" stopColor="#8B5CF6" stopOpacity="0.85" />
+              <stop offset="100%" stopColor="#284F38" stopOpacity="0.9" />
             </linearGradient>
           </defs>
 
@@ -82,8 +82,8 @@ export default function F2CLogoReveal({
             cx="120"
             cy="120"
             r="88"
-            stroke="#84CC16"
-            strokeOpacity="0.24"
+            stroke="#1F3D2B"
+            strokeOpacity="0.16"
             strokeWidth="1.1"
             initial={reduce ? false : { pathLength: 0, opacity: 0 }}
             animate={{ pathLength: 1, opacity: 1 }}
@@ -102,7 +102,7 @@ export default function F2CLogoReveal({
           />
           <motion.path
             d="M 207 103 L 213 111 L 217 101"
-            stroke="#4EA818"
+            stroke="#8B5CF6"
             strokeWidth="2.4"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -252,7 +252,7 @@ export default function F2CLogoReveal({
         initial={reduce ? false : { opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={tr(1.45, 0.65)}
-        className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[#104D2C] sm:text-3xl"
+        className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[#1F3D2B] sm:text-3xl"
       >
         {isDefault ? (
           <>
@@ -268,7 +268,7 @@ export default function F2CLogoReveal({
         animate={{ opacity: 1, y: 0 }}
         transition={tr(1.75, 0.6)}
         onAnimationComplete={onRevealComplete}
-        className="mt-1.5 text-xs font-medium italic tracking-wide text-[#176B3A] sm:text-sm"
+        className="mt-1.5 text-xs font-medium italic tracking-wide text-[#4B5B51] sm:text-sm"
       >
         {tagline}
       </motion.p>

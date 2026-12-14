@@ -64,28 +64,45 @@ export default function ProductsPage() {
         <CategorySidebar categories={categories} showAll allActive={!q} />
 
         <div className="min-w-0 flex-1">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-3.5 shadow-xs sm:p-4">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-sand-dark/35 bg-gradient-to-r from-sand-light via-sand/70 to-sand-light p-4 shadow-card sm:p-5">
             <div className="min-w-0">
-              <h1 className="truncate font-display text-lg font-bold tracking-tight text-ink sm:text-xl">
-                {q ? <>Results for “{q}”</> : 'All products'}
-              </h1>
-              <p className="text-xs text-muted">{total} {total === 1 ? 'item' : 'items'}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="truncate font-display text-xl font-extrabold tracking-tight text-brand sm:text-2xl">
+                  {q ? <>Results for “{q}”</> : 'All Products'}
+                </h1>
+                <span className="rounded-full bg-purple/12 px-2.5 py-0.5 font-tabular text-xs font-bold text-purple">
+                  {total} {total === 1 ? 'item' : 'items'}
+                </span>
+              </div>
+              <p className="mt-0.5 text-xs text-ink-soft">
+                Fresh produce, staples, flowers and dairy with live outlet pricing.
+              </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={availability}
-                onChange={(e) => setParam('availability', e.target.value, '')}
-                className="h-9 rounded-lg border border-line bg-canvas px-2.5 text-xs font-medium text-ink sm:text-sm"
-                aria-label="Availability"
-              >
-                <option value="">All availability</option>
-                <option value="IN_STOCK">In stock</option>
-                <option value="LOW_STOCK">Low stock</option>
-              </select>
+              <div className="inline-flex rounded-full border border-line bg-white p-0.5 shadow-xs" role="group" aria-label="Availability filter">
+                {[
+                  ['', 'All'],
+                  ['IN_STOCK', 'In stock'],
+                  ['LOW_STOCK', 'Low stock'],
+                ].map(([val, label]) => (
+                  <button
+                    key={val || 'all'}
+                    type="button"
+                    onClick={() => setParam('availability', val, '')}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                      availability === val
+                        ? 'bg-brand text-white shadow-xs'
+                        : 'text-ink-soft hover:text-brand'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
               <select
                 value={sort}
                 onChange={(e) => setParam('sort', e.target.value, 'name')}
-                className="h-9 rounded-lg border border-line bg-canvas px-2.5 text-xs font-medium text-ink sm:text-sm"
+                className="h-9 rounded-full border border-line bg-white px-3.5 text-xs font-semibold text-brand shadow-xs sm:text-sm"
                 aria-label="Sort"
               >
                 {SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -117,27 +134,29 @@ export default function ProductsPage() {
                 columnsClass={gridCols}
               />
               {totalPages > 1 && (
-                <div className="mt-6 flex items-center justify-center gap-3">
+                <div className="mt-8 flex items-center justify-center gap-3">
                   <button
                     onClick={() => goPage(page - 1)}
                     disabled={page <= 0}
-                    className="h-9 rounded-lg border border-line bg-white px-4 text-sm font-semibold disabled:opacity-40"
+                    className="h-9 rounded-full border border-brand/25 bg-white px-5 text-xs font-bold text-brand shadow-xs transition hover:bg-brand hover:text-white disabled:opacity-40"
                   >
                     ← Prev
                   </button>
-                  <span className="text-sm text-muted">Page {page + 1} of {totalPages}</span>
+                  <span className="rounded-full bg-sand-light px-3.5 py-1.5 font-tabular text-xs font-bold text-brand">
+                    Page {page + 1} of {totalPages}
+                  </span>
                   <button
                     onClick={() => goPage(page + 1)}
                     disabled={page + 1 >= totalPages}
-                    className="h-9 rounded-lg border border-line bg-white px-4 text-sm font-semibold disabled:opacity-40"
+                    className="h-9 rounded-full border border-brand/25 bg-white px-5 text-xs font-bold text-brand shadow-xs transition hover:bg-brand hover:text-white disabled:opacity-40"
                   >
                     Next →
                   </button>
                 </div>
               )}
-              <div className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-black/[0.06] bg-white px-5 py-4 text-sm shadow-xs">
-                <span className="text-ink-soft">Looking for something we don't carry yet?</span>
-                <Link to="/profile/suggest-products" className="font-semibold text-brand hover:underline">Suggest a product →</Link>
+              <div className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-line bg-sand-light/60 px-5 py-4 text-sm shadow-xs">
+                <span className="font-medium text-ink-soft">Looking for something we don't carry yet?</span>
+                <Link to="/profile/suggest-products" className="font-bold text-purple hover:underline">Suggest a product →</Link>
               </div>
             </>
           )}

@@ -136,13 +136,13 @@ export function ProductGrid({
 }) {
   if (!products?.length) return null;
   return (
-    <Stagger className={`grid ${columnsClass}`}>
+    <div className={`grid ${columnsClass}`}>
       {products.map((p) => (
-        <StaggerItem key={p.productId} className="h-full">
+        <div key={p.productId} className="h-full">
           <ProductCard product={{ ...p, storeId: p.storeId }} onAdd={onAdd} adding={addingId === p.variants?.[0]?.variantId} />
-        </StaggerItem>
+        </div>
       ))}
-    </Stagger>
+    </div>
   );
 }
 

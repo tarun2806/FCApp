@@ -45,38 +45,40 @@ export function MobileHeader() {
   const locationText = location?.label || outletName || 'Set location';
 
   return (
-    <div className="border-b border-black/[0.05] bg-white/95 backdrop-blur-md">
-      <div className="flex h-14 items-center gap-2 px-3">
-        <Link to="/" className="flex shrink-0 items-center gap-1.5">
-          <BrandMark className="h-8 w-10" />
-          <BrandWordmark compact brandName={brand?.brandName || APP_NAME} tagline={brand?.tagline || 'From Farmers to Your Doorstep'} />
+    <div className="border-b border-line bg-brand text-white">
+      <div className="flex h-13 items-center justify-between gap-2 px-3">
+        <Link to="/" className="flex w-fit shrink-0 items-center gap-2">
+          <BrandMark className="h-8 w-9 shrink-0" />
+          <BrandWordmark compact light brandName={brand?.brandName || APP_NAME} tagline={brand?.tagline || 'Fresh from Local Farmers'} className="w-fit" />
         </Link>
-        <button type="button" onClick={openLocation} aria-label={`Delivery location: ${locationText}. Change`}
-          className="ml-auto flex min-w-0 items-center gap-1 rounded-full border border-line px-2.5 py-1.5 text-left">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M12 21s-7-5.5-7-11a7 7 0 1 1 14 0c0 5.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
-          <span className="min-w-0">
-            <span className="block text-[9px] font-medium uppercase tracking-wide text-muted">Delivering to</span>
-            <span className="block max-w-[110px] truncate text-xs font-semibold">{locationText}</span>
-          </span>
-          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden><path d="m6 9 6 6 6-6"/></svg>
-        </button>
-        <button type="button" onClick={openCart} className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand" aria-label={`Cart, ${itemCount} items`}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><path d="M4 5h2l2 10h10l2-8H7M9 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm10 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2z"/></svg>
-          {itemCount > 0 && (
-            <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 font-tabular text-[9px] font-bold text-white">{itemCount > 99 ? '99+' : itemCount}</span>
-          )}
-        </button>
-        {isAuthed ? (
-          <Link to="/profile" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand" aria-label="Profile">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>
-          </Link>
-        ) : (
-          <button type="button" onClick={openLogin} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand" aria-label="Sign in">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button type="button" onClick={openCart} className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/12 text-white transition hover:bg-white/20" aria-label={`Cart, ${itemCount} items`}>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><path d="M4 5h2l2 10h10l2-8H7M9 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm10 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2z"/></svg>
+            {itemCount > 0 && (
+              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-purple px-1 font-tabular text-[9px] font-bold text-white">{itemCount > 99 ? '99+' : itemCount}</span>
+            )}
           </button>
-        )}
+          {isAuthed ? (
+            <Link to="/profile" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sand text-brand" aria-label="Profile">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>
+            </Link>
+          ) : (
+            <button type="button" onClick={openLogin} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-purple text-white" aria-label="Sign in">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>
+            </button>
+          )}
+        </div>
       </div>
-      <MobileSearchBar />
+      <div className="flex items-center gap-2 bg-surface px-3 py-2 text-ink">
+        <div className="min-w-0 flex-1">
+          <MobileSearchBar inline />
+        </div>
+        <button type="button" onClick={openLocation} aria-label={`Delivery location: ${locationText}. Change`}
+          className="flex h-9 max-w-[104px] shrink-0 items-center gap-1 rounded-full border border-line bg-sand-light/70 px-2.5 text-[11px] font-semibold text-brand sm:max-w-[125px]">
+          <svg className="shrink-0 text-brand" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden><path d="M12 21s-7-5.5-7-11a7 7 0 1 1 14 0c0 5.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+          <span className="truncate">{locationText}</span>
+        </button>
+      </div>
     </div>
   );
 }
@@ -95,7 +97,7 @@ function pushRecent(q) {
   try { localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch {}
 }
 
-export function MobileSearchBar() {
+export function MobileSearchBar({ inline = false }) {
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [focused, setFocused] = useState(false);
@@ -119,7 +121,7 @@ export function MobileSearchBar() {
   const showPanel = focused && (q.length >= 2 ? state === 'ready' && products.length > 0 : recent.length > 0);
 
   return (
-    <form onSubmit={submit} className="relative px-3 pb-2.5">
+    <form onSubmit={submit} className={`relative ${inline ? '' : 'px-3 pb-2.5'}`}>
       <div className="relative">
         <svg className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <input
@@ -127,8 +129,8 @@ export function MobileSearchBar() {
           onChange={(e) => setSearch(e.target.value)}
           onFocus={() => setFocused(true)}
           onBlur={() => setTimeout(() => setFocused(false), 150)}
-          placeholder="Search vegetables, fruits, flowers…"
-          className="h-10 w-full rounded-full border border-line bg-canvas pl-9 pr-9 text-sm outline-none focus:border-brand focus:bg-white"
+          placeholder="Search groceries…"
+          className={`${inline ? 'h-9' : 'h-10'} w-full min-w-0 rounded-full border border-line bg-canvas pl-9 pr-8 text-sm outline-none focus:border-brand focus:bg-white`}
           aria-label="Search products"
           role="combobox" aria-expanded={showPanel} aria-controls="search-suggest"
         />

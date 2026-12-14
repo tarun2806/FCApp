@@ -7,11 +7,11 @@ import F2CLogoReveal from './F2CLogoReveal.jsx';
 import SplashLoader from './SplashLoader.jsx';
 
 const FLOATING_LEAVES = [
-  { cls: '-left-4 top-20 h-14 w-14 rotate-[28deg] opacity-75 blur-[0.5px]', color: '#5BB324', dur: 5.5, x: 6, y: -12 },
-  { cls: 'right-12 top-12 h-9 w-9 -rotate-[35deg] opacity-55 blur-[1.5px]', color: '#75B843', dur: 6.2, x: -5, y: 9 },
-  { cls: 'left-12 bottom-28 h-10 w-10 rotate-[50deg] opacity-60 blur-[1px]', color: '#65A30D', dur: 5.8, x: 5, y: -9 },
-  { cls: 'right-6 bottom-20 h-14 w-14 -rotate-[22deg] opacity-70 blur-[0.5px]', color: '#4EA818', dur: 6.5, x: -6, y: 11 },
-  { cls: 'left-1/3 top-6 h-7 w-7 rotate-[15deg] opacity-35 blur-[2px]', color: '#84CC16', dur: 7, x: 4, y: -7 },
+  { cls: '-left-4 top-20 h-14 w-14 rotate-[28deg] opacity-20 blur-[0.5px]', color: '#1F3D2B', dur: 5.5, x: 6, y: -12 },
+  { cls: 'right-12 top-12 h-9 w-9 -rotate-[35deg] opacity-25 blur-[1.5px]', color: '#4EA818', dur: 6.2, x: -5, y: 9 },
+  { cls: 'left-12 bottom-28 h-10 w-10 rotate-[50deg] opacity-15 blur-[1px]', color: '#284F38', dur: 5.8, x: 5, y: -9 },
+  { cls: 'right-6 bottom-20 h-14 w-14 -rotate-[22deg] opacity-20 blur-[0.5px]', color: '#1F3D2B', dur: 6.5, x: -6, y: 11 },
+  { cls: 'left-1/3 top-6 h-7 w-7 rotate-[15deg] opacity-20 blur-[2px]', color: '#8B5CF6', dur: 7, x: 4, y: -7 },
 ];
 
 /**
@@ -97,16 +97,16 @@ export default function SplashScreen() {
             initial={{ opacity: 1 }}
             exit={{ opacity: 0, scale: reduce ? 1 : 1.015 }}
             transition={{ duration: reduce ? 0.05 : 0.6, ease: [0.22, 1, 0.36, 1] }}
-            className="fixed inset-0 z-[120] flex flex-col items-center justify-center overflow-hidden bg-[radial-gradient(circle_at_50%_45%,#FFFFFF_0%,#FAF9F0_52%,#EBF5E5_100%)] px-6 py-8"
+            className="fixed inset-0 z-[120] flex flex-col items-center justify-center overflow-hidden bg-[radial-gradient(circle_at_50%_42%,#FAF9F6_0%,#F4EDE0_56%,#E8DCC4_100%)] px-6 py-8"
             aria-label="Farmers2Customers loading"
           >
-            {ready && (
+            {ready && unavailable && (
               <button
                 type="button"
                 onClick={finishSplash}
-                className="absolute right-4 top-4 z-20 rounded-full border border-[#E4E9E3] bg-white/80 px-3.5 py-1.5 text-xs font-semibold text-[#176B3A] shadow-xs backdrop-blur-sm transition hover:bg-white"
+                className="absolute right-4 top-4 z-20 rounded-full border border-[#E8E8E2] bg-white/90 px-3.5 py-1.5 text-xs font-semibold text-[#1F3D2B] shadow-xs backdrop-blur-sm transition hover:bg-white"
               >
-                {unavailable ? 'Browse as guest' : 'Skip'}
+                Browse as guest
               </button>
             )}
 
@@ -145,14 +145,14 @@ export default function SplashScreen() {
       {!show && !isTestEnv && unavailable && (
         <div
           role="status"
-          className="fixed bottom-4 right-4 z-[90] flex items-center gap-3 rounded-full border border-[#E4E9E3] bg-white/95 px-4 py-2 text-xs font-medium text-[#104D2C] shadow-md backdrop-blur-md"
+          className="fixed bottom-4 right-4 z-[90] flex items-center gap-3 rounded-full border border-[#E8E8E2] bg-white/95 px-4 py-2 text-xs font-medium text-[#1F3D2B] shadow-md backdrop-blur-md"
         >
           <span>Could not restore your session.</span>
           <button
             type="button"
             onClick={retrySession}
             disabled={retrying}
-            className="rounded-full bg-[#176B3A] px-3 py-1 font-semibold text-white transition hover:bg-[#104D2C] disabled:opacity-60"
+            className="rounded-full bg-[#8B5CF6] px-3 py-1 font-semibold text-white transition hover:bg-[#7C3AED] disabled:opacity-60"
           >
             {retrying ? 'Retrying…' : 'Retry'}
           </button>

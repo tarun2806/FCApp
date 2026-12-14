@@ -50,7 +50,7 @@ export default function ProductCard({
 
   return (
     <div
-      className={`group flex h-full flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-xs transition-all duration-200 hover:border-brand/40 hover:shadow-md ${
+      className={`group flex h-full flex-col overflow-hidden rounded-[14px] border border-line bg-surface shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-brand/35 hover:shadow-card ${
         out ? 'opacity-80' : ''
       }`}
     >
@@ -90,62 +90,10 @@ export default function ProductCard({
           <Heart size={13} className={wished ? 'fill-danger text-danger' : 'text-ink-soft'} />
         </motion.button>
 
-        {out ? (
+        {out && (
           <span className="pointer-events-none absolute bottom-1.5 left-1.5">
             <AvailabilityBadge status={status} availableQty={first?.availableQty} />
           </span>
-        ) : (
-          <div className="absolute bottom-1.5 right-1.5">
-            <AnimatePresence mode="popLayout" initial={false}>
-              {cartQty > 0 ? (
-                <motion.div
-                  key="stepper"
-                  layout
-                  initial={{ opacity: 0, scale: 0.85 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.85 }}
-                  className="flex items-center rounded-lg border border-brand bg-brand text-white shadow-sm"
-                  onClick={(e) => e.preventDefault()}
-                >
-                  <button
-                    type="button"
-                    disabled={adding}
-                    onClick={() => setQuantity(first.variantId, cartQty - 1, { productId: product.productId, name: product.name })}
-                    className="flex h-6 w-6 items-center justify-center rounded-l-lg hover:bg-brand-dark disabled:opacity-50 sm:h-7 sm:w-7"
-                    aria-label={`Decrease ${product.name} quantity`}
-                  >
-                    <Minus size={12} />
-                  </button>
-                  <span className="w-5 text-center font-tabular text-[11px] font-bold">{qty(cartQty)}</span>
-                  <button
-                    type="button"
-                    disabled={adding}
-                    onClick={() => setQuantity(first.variantId, cartQty + 1, { productId: product.productId, name: product.name })}
-                    className="flex h-6 w-6 items-center justify-center rounded-r-lg hover:bg-brand-dark disabled:opacity-50 sm:h-7 sm:w-7"
-                    aria-label={`Increase ${product.name} quantity`}
-                  >
-                    <Plus size={12} />
-                  </button>
-                </motion.div>
-              ) : (
-                <motion.button
-                  key="add"
-                  type="button"
-                  layout
-                  initial={{ opacity: 0, scale: 0.85 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.85 }}
-                  onClick={() => onAdd?.({ ...first, productId: product.productId, productName: product.name })}
-                  disabled={adding}
-                  whileTap={{ scale: 0.92 }}
-                  className="inline-flex h-6 min-w-[50px] items-center justify-center gap-1 rounded-lg border border-brand/50 bg-white px-2 text-[11px] font-bold uppercase tracking-wide text-brand shadow-xs transition hover:bg-brand hover:text-white disabled:opacity-50 sm:h-7 sm:min-w-[54px]"
-                  aria-label={`Add ${product.name} to cart`}
-                >
-                  {adding ? '…' : 'ADD'}
-                </motion.button>
-              )}
-            </AnimatePresence>
-          </div>
         )}
       </div>
 
@@ -209,16 +157,68 @@ export default function ProductCard({
           </div>
         )}
 
-        {out && (
-          <button
-            type="button"
-            onClick={notifyMe}
-            className="mt-auto inline-flex min-h-[30px] w-full items-center justify-center gap-1 rounded-lg border border-line bg-canvas px-2 text-[11px] font-semibold text-ink-soft hover:border-brand hover:text-brand"
-            aria-label={`Notify me when ${product.name} is back in stock`}
-          >
-            <Bell size={11} /> Notify Me
-          </button>
-        )}
+        <div className="mt-auto pt-2">
+          {out ? (
+            <button
+              type="button"
+              onClick={notifyMe}
+              className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-canvas px-2 text-xs font-semibold text-ink-soft transition hover:border-brand hover:text-brand"
+              aria-label={`Notify me when ${product.name} is back in stock`}
+            >
+              <Bell size={12} /> Notify Me
+            </button>
+          ) : (
+            <AnimatePresence mode="popLayout" initial={false}>
+              {cartQty > 0 ? (
+                <motion.div
+                  key="stepper"
+                  layout
+                  initial={{ opacity: 0, scale: 0.95 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.95 }}
+                  className="flex h-8 w-full items-center justify-between rounded-lg bg-purple px-1 text-white shadow-xs"
+                  onClick={(e) => e.preventDefault()}
+                >
+                  <button
+                    type="button"
+                    disabled={adding}
+                    onClick={() => setQuantity(first.variantId, cartQty - 1, { productId: product.productId, name: product.name })}
+                    className="flex h-7 w-7 items-center justify-center rounded-md hover:bg-purple-hover disabled:opacity-50"
+                    aria-label={`Decrease ${product.name} quantity`}
+                  >
+                    <Minus size={13} />
+                  </button>
+                  <span className="font-tabular text-xs font-bold">{qty(cartQty)}</span>
+                  <button
+                    type="button"
+                    disabled={adding}
+                    onClick={() => setQuantity(first.variantId, cartQty + 1, { productId: product.productId, name: product.name })}
+                    className="flex h-7 w-7 items-center justify-center rounded-md hover:bg-purple-hover disabled:opacity-50"
+                    aria-label={`Increase ${product.name} quantity`}
+                  >
+                    <Plus size={13} />
+                  </button>
+                </motion.div>
+              ) : (
+                <motion.button
+                  key="add"
+                  type="button"
+                  layout
+                  initial={{ opacity: 0, scale: 0.95 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.95 }}
+                  onClick={() => onAdd?.({ ...first, productId: product.productId, productName: product.name })}
+                  disabled={adding}
+                  whileTap={{ scale: 0.97 }}
+                  className="inline-flex h-8 w-full items-center justify-center gap-1 rounded-lg bg-brand px-3 text-xs font-bold tracking-wide text-white shadow-xs transition hover:bg-purple disabled:opacity-50"
+                  aria-label={`Add ${product.name} to cart`}
+                >
+                  {adding ? 'Adding…' : '+ Add to Cart'}
+                </motion.button>
+              )}
+            </AnimatePresence>
+          )}
+        </div>
       </div>
     </div>
   );
