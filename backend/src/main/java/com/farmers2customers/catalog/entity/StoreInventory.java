@@ -48,6 +48,10 @@ public class StoreInventory {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    /** Set while sellable stock is zero; cleared on restock (back-in-stock events). */
+    @Column(name = "stockout_at")
+    private Instant stockoutAt;
+
     @Version
     private Long version;
 
@@ -86,4 +90,6 @@ public class StoreInventory {
     public BigDecimal getLowStockThreshold() { return lowStockThreshold; }
     public void setLowStockThreshold(BigDecimal v) { lowStockThreshold = v; }
     public Instant getUpdatedAt() { return updatedAt; }
+    public Instant getStockoutAt() { return stockoutAt; }
+    public void setStockoutAt(Instant v) { stockoutAt = v; }
 }

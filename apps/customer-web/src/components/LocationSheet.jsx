@@ -78,10 +78,18 @@ export default function LocationSheet({ open, onClose }) {
       return true;
     }
     if (res.unavailableOutlets?.length > 0) {
-      const names = res.unavailableOutlets.map((o) => o.name).join(', ');
-      setError(`Outlets serve your area (${names}) but are temporarily unavailable — please check back soon.`);
+      // Coverage matched but every outlet is blocked — distinguish "store
+      // offline/closed" from other availability failures using the
+      // backend-supplied reason strings.
+      const offline = res.unavailableOutlets.every((o) =>
+        /not accepting orders|currently closed|is inactive|suspend/i.test(o.reason || ''));
+      const detail = res.unavailableOutlets.slice(0, 2)
+        .map((o) => `${o.name}${o.reason ? ` — ${o.reason}` : ''}`).join('; ');
+      setError(offline
+        ? `Store is offline right now. ${detail}. Please try again later.`
+        : `Outlets serve your area but can't take orders right now: ${detail}.`);
     } else {
-      setError("Sorry, we don't deliver to this location yet.");
+      setError("Not deliverable — we don't deliver to this location yet. Try a nearby area or search your address.");
     }
     return false;
   };

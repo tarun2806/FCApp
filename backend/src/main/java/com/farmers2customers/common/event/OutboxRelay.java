@@ -42,7 +42,7 @@ public class OutboxRelay {
     private static final Logger log = LoggerFactory.getLogger(OutboxRelay.class);
 
     private final OutboxEventRepository repository;
-    private final Map<String, OutboxConsumer> consumers;
+    private final Map<String, List<OutboxConsumer>> consumers;
     private final TransactionTemplate txTemplate;
     private final DataSource dataSource;
     private final int batchSize;
@@ -61,16 +61,13 @@ public class OutboxRelay {
                        @Value("${f2c.events.outbox.stale-processing-minutes:5}") int staleProcessingMinutes,
                        @Value("${f2c.events.outbox.retention-days:30}") int purgeRetentionDays) {
         this.repository = repository;
-        this.consumers = new HashMap<>();
+        Map<String, List<OutboxConsumer>> byType = new HashMap<>();
         for (OutboxConsumer c : consumerList) {
             for (String t : c.eventTypes()) {
-                OutboxConsumer prev = this.consumers.put(t, c);
-                if (prev != null && prev != c) {
-                    throw new IllegalStateException(
-                            "Duplicate outbox consumer for event type " + t);
-                }
+                byType.computeIfAbsent(t, k -> new java.util.ArrayList<>()).add(c);
             }
         }
+        this.consumers = byType;
         this.txTemplate = new TransactionTemplate(transactionManager);
         this.dataSource = dataSource;
         this.enabled = enabled;
@@ -135,29 +132,44 @@ public class OutboxRelay {
     }
 
     private void deliver(OutboxEvent event) {
-        OutboxConsumer consumer = consumers.get(event.getEventType());
-        if (consumer == null) {
+        List<OutboxConsumer> typeConsumers = consumers.get(event.getEventType());
+        if (typeConsumers == null || typeConsumers.isEmpty()) {
             // Permanent misconfiguration — dead-letter loudly, never spin.
             finalize(event.getId(), e -> e.markDead("no consumer registered for " + event.getEventType()));
             log.error("Outbox event {} ({}) dead-lettered: no consumer", event.getId(), event.getEventType());
             return;
         }
-        try {
-            consumer.consume(event);
-            finalize(event.getId(), OutboxEvent::markProcessed);
-        } catch (Exception e) {
-            String safeErr = formatSafeError(e);
-            // Log type + id + sanitized classification only — never the payload or raw provider bodies.
-            log.warn("Outbox event {} ({}) failed (attempt {}): {}",
-                    event.getId(), event.getEventType(), event.getAttempts(), safeErr);
-            finalize(event.getId(), fresh -> {
-                if (fresh.getAttempts() >= maxAttempts) {
-                    fresh.markDead(safeErr);
-                } else {
-                    fresh.markFailed(safeErr, nextAttemptAt(fresh.getAttempts()));
+        // Multiple consumers may share an event type (e.g. dispatch + n8n
+        // fan-out). Attempt all; the row retries if ANY consumer fails —
+        // every consumer must be idempotent under at-least-once delivery.
+        Exception firstFailure = null;
+        for (OutboxConsumer consumer : typeConsumers) {
+            try {
+                consumer.consume(event);
+            } catch (Exception e) {
+                if (firstFailure == null) {
+                    firstFailure = e;
                 }
-            });
+                log.warn("Outbox event {} ({}) consumer {} failed (attempt {}): {}",
+                        event.getId(), event.getEventType(),
+                        consumer.getClass().getSimpleName(), event.getAttempts(),
+                        formatSafeError(e));
+            }
         }
+        if (firstFailure == null) {
+            finalize(event.getId(), OutboxEvent::markProcessed);
+            return;
+        }
+        String safeErr = formatSafeError(firstFailure);
+        log.warn("Outbox event {} ({}) failed (attempt {}): {}",
+                event.getId(), event.getEventType(), event.getAttempts(), safeErr);
+        finalize(event.getId(), fresh -> {
+            if (fresh.getAttempts() >= maxAttempts) {
+                fresh.markDead(safeErr);
+            } else {
+                fresh.markFailed(safeErr, nextAttemptAt(fresh.getAttempts()));
+            }
+        });
     }
 
     /**

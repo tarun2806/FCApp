@@ -97,6 +97,13 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     List<Order> findTop50ByStatusInAndUpdatedAtBeforeOrderByUpdatedAtAsc(
             java.util.Collection<String> statuses, java.time.Instant before);
 
+    /** Oldest PLACED orders for the acknowledgement-SLA sweep. */
+    List<Order> findTop200ByStatusAndPlacedAtBeforeOrderByPlacedAtAsc(
+            String status, java.time.Instant before);
+
+    /** In-flight fulfilment orders for the preparation-SLA sweep. */
+    List<Order> findTop200ByStatusInOrderByUpdatedAtAsc(java.util.Collection<String> statuses);
+
     /** Delivered orders in range for fulfilment-time computation. */
     @Query("select o from Order o where (:storeIds is null or o.storeId in :storeIds) "
             + "and o.status = 'DELIVERED' and o.deliveredAt is not null "

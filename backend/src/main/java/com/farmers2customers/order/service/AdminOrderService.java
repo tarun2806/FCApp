@@ -5,6 +5,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -29,6 +32,8 @@ import com.farmers2customers.payment.service.PaymentService;
 @Service
 @Transactional
 public class AdminOrderService {
+
+    private static final Logger log = LoggerFactory.getLogger(AdminOrderService.class);
 
     /** Allowed forward transitions; CANCELLED reachable only via customer/admin cancel paths. */
     private static final Map<String, Set<String>> TRANSITIONS = Map.of(
@@ -136,14 +141,26 @@ public class AdminOrderService {
         return orderService.summary(o);
     }
 
+    private static final Set<String> EXCEPTION_STATUSES = Set.of("UNAVAILABLE", "SUBSTITUTED");
+
     public OrderDetailDto.Item updateItem(Long storeId, Long orderId, Long itemId,
-                                          java.math.BigDecimal packedQuantity, String fulfilmentStatus) {
+                                          java.math.BigDecimal packedQuantity, String fulfilmentStatus,
+                                          Long substituteVariantId, String substituteLabel,
+                                          java.math.BigDecimal substituteUnitPrice) {
         Order o = orderService.byIdAndStore(storeId, orderId);
         if (TERMINAL.contains(o.getStatus())) {
             throw ApiException.conflict(ErrorCode.CONFLICT, "Order is " + o.getStatus());
         }
         OrderItem item = itemRepository.findByIdAndOrderId(itemId, o.getId())
                 .orElseThrow(() -> ApiException.notFound(ErrorCode.NOT_FOUND, "Order item not found"));
+        // ORD-04: once the customer approved a substitute the fulfilment plan
+        // is locked — staff may still adjust packed quantity, not the item.
+        if ("ACCEPTED".equals(item.getCustomerDecision()) && fulfilmentStatus != null
+                && !fulfilmentStatus.equalsIgnoreCase(item.getFulfilmentStatus())) {
+            throw ApiException.conflict(ErrorCode.CONFLICT,
+                    "Customer already approved the substitution for this item");
+        }
+        boolean enteringException = false;
         if (packedQuantity != null) {
             if (packedQuantity.signum() < 0 || packedQuantity.compareTo(item.getQuantity()) > 0) {
                 throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
@@ -152,20 +169,73 @@ public class AdminOrderService {
             item.setPackedQuantity(packedQuantity);
         }
         if (fulfilmentStatus != null) {
+            String fs = fulfilmentStatus.toUpperCase();
             try {
-                OrderItem.Fulfilment.valueOf(fulfilmentStatus.toUpperCase());
+                OrderItem.Fulfilment.valueOf(fs);
             } catch (IllegalArgumentException e) {
                 throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
                         "fulfilmentStatus must be PENDING|PACKED|UNAVAILABLE|SUBSTITUTED");
             }
-            item.setFulfilmentStatus(fulfilmentStatus.toUpperCase());
+            if (EXCEPTION_STATUSES.contains(fs)) {
+                // SUBSTITUTED requires a concrete replacement proposal.
+                if ("SUBSTITUTED".equals(fs)) {
+                    if (substituteLabel == null || substituteLabel.isBlank()) {
+                        throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
+                                "substituteLabel is required when fulfilmentStatus is SUBSTITUTED");
+                    }
+                    if (substituteUnitPrice != null
+                            && substituteUnitPrice.compareTo(item.getUnitPrice()) > 0) {
+                        throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
+                                "substituteUnitPrice cannot exceed the ordered unit price");
+                    }
+                    item.setSubstituteVariantId(substituteVariantId);
+                    item.setSubstituteLabel(substituteLabel.trim());
+                    item.setSubstituteUnitPrice(substituteUnitPrice);
+                }
+                // Entering (or re-proposing while still undecided) an exception
+                // state marks the item PENDING customer decision exactly once.
+                if (!"PENDING".equals(item.getCustomerDecision())) {
+                    item.setCustomerDecision("PENDING");
+                    item.setExceptionAt(java.time.Instant.now());
+                    item.setDecidedAt(null);
+                    enteringException = true;
+                }
+            } else {
+                // Staff resolved the exception manually — clear the decision.
+                item.setCustomerDecision(null);
+                item.setExceptionAt(null);
+                item.setDecidedAt(null);
+                item.setSubstituteVariantId(null);
+                item.setSubstituteLabel(null);
+                item.setSubstituteUnitPrice(null);
+            }
+            item.setFulfilmentStatus(fs);
+        }
+        itemRepository.save(item);
+        if (enteringException) {
+            try {
+                notificationService.notifyUser(o.getUserId(), "ORDER_ITEM_EXCEPTION",
+                        "Item update on order " + o.getOrderNumber(),
+                        item.getProductName() + " is " + item.getFulfilmentStatus().toLowerCase()
+                                + (item.getSubstituteLabel() != null
+                                        ? " — proposed replacement: " + item.getSubstituteLabel()
+                                        : "")
+                                + ". Please approve or request a refund.",
+                        "{\"orderId\":" + o.getId() + ",\"itemId\":" + item.getId()
+                                + ",\"fulfilmentStatus\":\"" + item.getFulfilmentStatus() + "\"}");
+            } catch (Exception e) {
+                log.warn("Failed to notify customer of item exception on order {}: {}",
+                        o.getId(), e.getMessage());
+            }
         }
         return new OrderDetailDto.Item(item.getId(), item.getVariantId(), item.getProductId(),
                 item.getProductName(), item.getVariantName(), item.getSku(),
                 outletCatalog.primaryImageUrl(item.getProductId()),
                 item.getUnitPrice(),
                 item.getQuantity(), item.getLineTotal(), item.getDiscountAmount(), item.getTaxAmount(),
-                item.getPackedQuantity(), item.getFulfilmentStatus());
+                item.getPackedQuantity(), item.getFulfilmentStatus(),
+                item.getCustomerDecision(), item.getSubstituteLabel(),
+                item.getSubstituteUnitPrice());
     }
 
     /** Reject (cannot fulfil) → FAILED + stock release; refund path handled by payments phase. */

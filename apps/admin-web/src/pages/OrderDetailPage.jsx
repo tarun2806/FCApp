@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Package } from 'lucide-react';
 
@@ -21,6 +21,7 @@ export default function OrderDetailPage() {
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
   const [packed, setPacked] = useState({}); // itemId -> qty string
+  const [sub, setSub] = useState({}); // itemId -> {label, price} for SUBSTITUTED proposals
   const [delivery, setDelivery] = useState({ quotes: null, busy: false });
 
   const load = useCallback(() => {
@@ -30,8 +31,13 @@ export default function OrderDetailPage() {
       .then((o) => {
         setOrder(o);
         const p = {};
-        (o.items || []).forEach((i) => { p[i.id] = i.packedQuantity != null ? String(i.packedQuantity) : String(i.quantity); });
+        const sp = {};
+        (o.items || []).forEach((i) => {
+          p[i.id] = i.packedQuantity != null ? String(i.packedQuantity) : String(i.quantity);
+          sp[i.id] = { label: i.substituteLabel || '', price: i.substituteUnitPrice != null ? String(i.substituteUnitPrice) : '' };
+        });
         setPacked(p);
+        setSub(sp);
       })
       .catch((e) => setErr(e.message));
   }, [storeId, orderId]);
@@ -56,12 +62,19 @@ export default function OrderDetailPage() {
     finally { setBusy(false); }
   }
 
+  const itemBody = (item, fulfilmentStatus) => ({
+    packedQuantity: packed[item.id] === '' ? null : Number(packed[item.id]),
+    fulfilmentStatus: fulfilmentStatus ?? item.fulfilmentStatus ?? undefined,
+    substituteLabel: sub[item.id]?.label || undefined,
+    substituteUnitPrice: sub[item.id]?.price === '' || sub[item.id]?.price == null ? undefined : Number(sub[item.id].price),
+  });
+
   async function saveItem(item) {
     setBusy(true);
     try {
       await api(`/admin/stores/${storeId}/orders/${orderId}/items/${item.id}`, {
         method: 'PUT',
-        body: { packedQuantity: packed[item.id] === '' ? null : Number(packed[item.id]), fulfilmentStatus: item.fulfilmentStatus || undefined },
+        body: itemBody(item),
       });
       toast('Item updated'); load();
     } catch (e) { toastError(e.message); }
@@ -137,7 +150,8 @@ export default function OrderDetailPage() {
               </thead>
               <tbody>
                 {(o.items || []).map((i) => (
-                  <tr key={i.id} className="border-b border-line last:border-0">
+                  <Fragment key={i.id}>
+                  <tr className="border-b border-line last:border-0">
                     <td className="px-4 py-2.5">
                       <div className="flex items-center gap-2.5">
                         {i.imageUrl
@@ -161,7 +175,7 @@ export default function OrderDetailPage() {
                           setBusy(true);
                           try {
                             await api(`/admin/stores/${storeId}/orders/${orderId}/items/${i.id}`, {
-                              method: 'PUT', body: { packedQuantity: packed[i.id] === '' ? null : Number(packed[i.id]), fulfilmentStatus: e.target.value || null },
+                              method: 'PUT', body: itemBody(i, e.target.value || null),
                             });
                             load();
                           } catch (er) { toastError(er.message); }
@@ -173,8 +187,28 @@ export default function OrderDetailPage() {
                     <td className="px-4 py-2.5 text-right font-tabular">{money(i.lineTotal)}</td>
                     <td className="px-4 py-2.5 text-right">
                       <button className="btn-secondary !px-2 !py-1 text-xs" disabled={busy} onClick={() => saveItem(i)}>Save</button>
+                      {i.customerDecision && (
+                        <div className="mt-1 text-[10px] text-muted">customer: {i.customerDecision.toLowerCase()}</div>
+                      )}
                     </td>
                   </tr>
+                  {i.fulfilmentStatus === 'SUBSTITUTED' && (
+                    <tr className="border-b border-line bg-warning-soft/40 last:border-0">
+                      <td colSpan={6} className="px-4 py-2">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <span className="font-medium text-warning">Substitution proposal (customer approval required):</span>
+                          <input className={inputCls('!w-56 !py-1 text-xs')} placeholder="Replacement item name"
+                            value={sub[i.id]?.label || ''}
+                            onChange={(e) => setSub({ ...sub, [i.id]: { ...sub[i.id], label: e.target.value } })} />
+                          <input className={inputCls('!w-24 !py-1 text-xs')} placeholder="Price" inputMode="decimal"
+                            value={sub[i.id]?.price || ''}
+                            onChange={(e) => setSub({ ...sub, [i.id]: { ...sub[i.id], price: e.target.value } })} />
+                          <span className="text-muted">≤ {money(i.unitPrice)} · leave price blank to match ordered price</span>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                  </Fragment>
                 ))}
               </tbody>
             </table>

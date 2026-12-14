@@ -11,6 +11,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -69,6 +71,8 @@ import tools.jackson.databind.ObjectMapper;
 @Transactional
 public class CheckoutService {
 
+    private static final Logger log = LoggerFactory.getLogger(CheckoutService.class);
+
     private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
     private static final int RESERVATION_TTL_MINUTES = 120;
 
@@ -95,6 +99,7 @@ public class CheckoutService {
     private final com.farmers2customers.common.event.DomainEvents domainEvents;
     private final com.farmers2customers.store.service.StoreManagementService storeManagementService;
     private final com.farmers2customers.serviceability.service.StoreDiscoveryService storeDiscoveryService;
+    private final OrderOperationsService orderOperationsService;
     private final boolean onlinePaymentsEnabled;
     private final org.springframework.transaction.support.TransactionTemplate txTemplate;
 
@@ -112,6 +117,7 @@ public class CheckoutService {
                            com.farmers2customers.common.event.DomainEvents domainEvents,
                            com.farmers2customers.store.service.StoreManagementService storeManagementService,
                            com.farmers2customers.serviceability.service.StoreDiscoveryService storeDiscoveryService,
+                           OrderOperationsService orderOperationsService,
                            org.springframework.transaction.PlatformTransactionManager transactionManager,
                            @Value("${f2c.payments.online-enabled:false}") boolean onlinePaymentsEnabled) {
         this.cartRepository = cartRepository;
@@ -137,6 +143,7 @@ public class CheckoutService {
         this.domainEvents = domainEvents;
         this.storeManagementService = storeManagementService;
         this.storeDiscoveryService = storeDiscoveryService;
+        this.orderOperationsService = orderOperationsService;
         this.onlinePaymentsEnabled = onlinePaymentsEnabled;
         this.txTemplate = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
     }
@@ -416,6 +423,13 @@ public class CheckoutService {
                     "Online payments are not configured yet — choose COD");
         }
         Placement pl = txTemplate.execute(status -> placeInTransaction(userId, req, idempotencyKey));
+        // ORD-01: alert the serving outlet's staff. Post-commit and failure-
+        // isolated — an alerting problem must never fail a placed order.
+        try {
+            orderOperationsService.alertNewOrderPlaced(pl.order());
+        } catch (Exception e) {
+            log.warn("Outlet new-order alert failed for order {}: {}", pl.order().getId(), e.getMessage());
+        }
         ensureGatewayInit(pl.order());
         return placedDto(pl.order());
     }

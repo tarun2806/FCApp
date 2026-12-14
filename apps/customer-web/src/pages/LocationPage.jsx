@@ -149,8 +149,24 @@ export default function LocationPage() {
         });
         await refreshContext();
       }
-    } catch (e) { setError(e); }
+      return res;
+    } catch (e) { setError(e); return null; }
     finally { setDiscovering(false); }
+  };
+
+  /** Prefill the manual form from a reverse-geocoded pin (Zepto-style:
+   *  pin on map → detected address shown editable → customer confirms). */
+  const prefillFormFromGeo = (geo, fallbackLabel) => {
+    const label = geo?.label || fallbackLabel || '';
+    const parts = label.split(',').map((s) => s.trim()).filter(Boolean);
+    setForm((f) => ({
+      ...f,
+      line1: parts[0] || f.line1,
+      area: geo?.locality || parts.slice(1).join(', ') || f.area,
+      city: geo?.city || f.city,
+      state: geo?.state || f.state,
+      pincode: geo?.pincode || f.pincode,
+    }));
   };
 
   /** Permission-aware current-location pick (pre-checks denied grants). */
@@ -292,10 +308,13 @@ export default function LocationPage() {
           {panel === 'map' ? (
             <Suspense fallback={<div className="shimmer h-72 rounded-md sm:h-96" />}>
               <MapPicker busy={discovering}
-                onConfirm={async ({ latitude, longitude, address }) => {
+                onConfirm={async ({ latitude, longitude, address, geo }) => {
                   setResult(null);
-                  await runDiscovery({ latitude, longitude }, address || null);
-                  if (address) setForm((f) => ({ ...f, line1: address.split(',')[0] || f.line1, area: address }));
+                  const res = await runDiscovery({ latitude, longitude }, address || null);
+                  prefillFormFromGeo(geo, address);
+                  // Not deliverable / store offline → drop the customer on
+                  // the editable, prefilled address form to fix and retry.
+                  if (!res?.serviceable) setPanel('manual');
                 }} />
             </Suspense>
           ) : (

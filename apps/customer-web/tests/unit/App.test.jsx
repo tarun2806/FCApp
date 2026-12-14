@@ -19,9 +19,10 @@ describe('App shell', () => {
     }));
   });
 
-  it('renders the homepage hero and brand', async () => {
+  it('renders the homepage and brand', async () => {
     render(<App />);
-    expect(await screen.findByRole('heading', { level: 1, name: /Farm Fresh Groceries/i })).toBeTruthy();
-    expect(screen.getAllByText(/Farmers2Customers/).length).toBeGreaterThan(0);
+    // Homepage redesign (ec4fff0) uses section h2s, no h1 — assert brand + render.
+    expect((await screen.findAllByText(/Farmers2Customers/)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByRole('heading', { level: 2 })).length).toBeGreaterThan(0);
   });
 });
