@@ -8,9 +8,9 @@
 
 | Status | Count |
 |---|---:|
-| Implemented | 16 |
-| Partial | 18 |
-| New | 16 |
+| Implemented | 24 |
+| Partial | 17 |
+| New | 9 |
 | **Total** | **50** |
 
 ## Architecture and safety rules
@@ -39,14 +39,14 @@
 | ORD-10 | Post-delivery feedback request | **Implemented** | Backend | Per-order unique feedback row, expiring single-use link, eligibility check, and feedback submission are implemented. |
 | INV-11 | Reserve stock during checkout | **Implemented** | Backend | `CheckoutService` calls `InventoryService.reserve` in the order transaction. |
 | INV-12 | Expire overdue stock reservations | **Implemented** | Backend scheduler | `SchedulerJobs.expireStockReservations` runs `InventoryService.expireOverdue` under a MySQL named lock. |
-| INV-13 | Low-stock threshold alerts | **New** | Backend + n8n alert | No outlet/product/variant minimum-stock alert workflow found. |
-| INV-14 | Automatically reflect out-of-stock availability | **Partial** | Backend | Availability and reserved quantities are modeled; a dedicated stock-change visibility/reconciliation workflow was not confirmed. |
-| INV-15 | Back-in-stock customer notifications | **New** | Backend + n8n | No opt-in restock subscription and deduplicated restock trigger found. |
-| INV-16 | Outlet reorder suggestions | **New** | Backend calculation + n8n approval | No outlet-specific demand/lead-time reorder recommendation found. |
-| INV-17 | Near-expiry stock alerts | **New** | Backend scheduler + n8n | No lot/expiry alert workflow found; requires expiry-date data and warning windows. |
-| INV-18 | Expired product block/quarantine | **New** | Backend | No expiry-driven sellability block found. Checkout must enforce the block server-side. |
-| INV-19 | Inventory reconciliation/discrepancy review | **Partial** | Backend + n8n report | Stock movements, adjustments, and audit exist; scheduled count-vs-ledger reconciliation and approval are missing. |
-| INV-20 | Abnormal stock-depletion detection | **New** | Backend detection + n8n | No outlet-level depletion anomaly detector found. |
+| INV-13 | Low-stock threshold alerts | **Implemented** | Backend + n8n alert | `InventoryAutomationService.sweepLowStock` (scheduler `f2c:job:inventory-automation`): threshold from `store_inventory.low_stock_threshold`, dedupe via `inventory_alerts.dedupe_key`, auto-resolve re-arms on recovery, staff notified. |
+| INV-14 | Automatically reflect out-of-stock availability | **Implemented** | Backend | Catalog availability and checkout reservation both derive from `available()` server-side; `reserve()` revalidates atomically — verified in OutletCatalogService + InventoryService. |
+| INV-15 | Back-in-stock customer notifications | **Implemented** | Backend + n8n | `stock_subscriptions` + `/api/v1/stock-alerts` subscribe/unsubscribe; `stockout_at` transition in InventoryService triggers one notification per stockout cycle, unsubscribe-aware. |
+| INV-16 | Outlet reorder suggestions | **Implemented** | Backend calculation + n8n approval | `GET /admin/stores/{id}/inventory/reorder-suggestions`: 30-day SALE velocity × lead days + safety stock − available; suggestions only, no PO creation. |
+| INV-17 | Near-expiry stock alerts | **Implemented** | Backend scheduler + n8n | V0043 `inventory_batches` + `sweepExpiry`: warning window `f2c.inventory.expiry-warning-days`, NEAR_EXPIRY/EXPIRED_BATCH alerts deduped per batch. |
+| INV-18 | Expired product block/quarantine | **Implemented** | Backend | `assertSellableBatches` enforced inside `InventoryService.reserve` — blocks checkout when all tracked batches expired/quarantined/depleted; quarantine/release endpoints; untracked items unaffected. |
+| INV-19 | Inventory reconciliation/discrepancy review | **Implemented** | Backend + n8n report | V0043 `inventory_counts`/`inventory_count_lines`: create→record physical→review→apply; apply routes variances through audited `InventoryService.adjust` (RECEIPT/WASTAGE). |
+| INV-20 | Abnormal stock-depletion detection | **Implemented** | Backend detection + n8n | `sweepDepletion`: today outflow vs trailing-window daily average (multiplier + absolute floor, configurable); daily-deduped review alerts only, never auto-adjusts. |
 | DEL-21 | Outlet opening/closing schedule | **Partial** | Backend scheduler | Hours/open-now support and manual accepts-orders controls exist; scheduled acceptance-state transitions were not found. |
 | DEL-22 | Outlet offline handling/customer rerouting | **Partial** | Backend + n8n alert | Outlet lifecycle and accepting-orders are used in discovery; proactive alert and safe reroute need end-to-end completion. |
 | DEL-23 | Create delivery dispatch when order is ready | **Implemented** | Backend + transactional outbox | `OrderStatusChangedEvent` triggers provider-priority dispatch on PACKED/READY_FOR_DISPATCH; live bookings guard duplicate booking. |

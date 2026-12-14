@@ -16,11 +16,13 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.farmers2customers.delivery.service.DeliveryDispatchService;
+import com.farmers2customers.inventory.service.InventoryAutomationService;
 import com.farmers2customers.inventory.service.InventoryService;
 import com.farmers2customers.notification.service.NotificationService;
 import com.farmers2customers.order.service.OrderOperationsService;
 import com.farmers2customers.payment.repository.RefundRepository;
 import com.farmers2customers.payment.service.PaymentService;
+import com.farmers2customers.store.repository.StoreRepository;
 
 /**
  * Periodic maintenance jobs. Multi-instance safe: each job acquires a MySQL
@@ -39,6 +41,8 @@ public class SchedulerJobs {
     private final RefundRepository refundRepository;
     private final DeliveryDispatchService deliveryDispatchService;
     private final OrderOperationsService orderOperationsService;
+    private final InventoryAutomationService inventoryAutomationService;
+    private final StoreRepository storeRepository;
     private final DataSource dataSource;
     private final TransactionTemplate txTemplate;
 
@@ -46,6 +50,8 @@ public class SchedulerJobs {
                          PaymentService paymentService, RefundRepository refundRepository,
                          DeliveryDispatchService deliveryDispatchService,
                          OrderOperationsService orderOperationsService,
+                         InventoryAutomationService inventoryAutomationService,
+                         StoreRepository storeRepository,
                          DataSource dataSource, PlatformTransactionManager transactionManager) {
         this.inventoryService = inventoryService;
         this.notificationService = notificationService;
@@ -53,6 +59,8 @@ public class SchedulerJobs {
         this.refundRepository = refundRepository;
         this.deliveryDispatchService = deliveryDispatchService;
         this.orderOperationsService = orderOperationsService;
+        this.inventoryAutomationService = inventoryAutomationService;
+        this.storeRepository = storeRepository;
         this.dataSource = dataSource;
         this.txTemplate = new TransactionTemplate(transactionManager);
     }
@@ -106,6 +114,27 @@ public class SchedulerJobs {
                 log.info("Order-ops SLA sweep alerted {} ack + {} prep breach(es), expired {} substitution decision(s)",
                         ack, prep, sub);
             }
+        });
+    }
+
+    /**
+     * Inventory automation sweep (INV-13/17/18/20): low-stock alerts,
+     * near-expiry/expired batch alerts, abnormal-depletion detection.
+     * Per-store, deduped by unique alert keys; review-only — never mutates
+     * stock quantities.
+     */
+    @Scheduled(fixedDelayString = "${f2c.jobs.inventory-automation-delay-ms:300000}",
+            initialDelayString = "${f2c.jobs.initial-delay-ms:60000}")
+    public void sweepInventoryAutomation() {
+        runWithNamedLock("f2c:job:inventory-automation", () -> {
+            int total = 0;
+            for (var store : storeRepository.findAll()) {
+                Long storeId = store.getId();
+                total += inventoryAutomationService.sweepLowStock(storeId);
+                total += inventoryAutomationService.sweepExpiry(storeId);
+                total += inventoryAutomationService.sweepDepletion(storeId);
+            }
+            if (total > 0) log.info("Inventory automation sweep raised {} alert(s)", total);
         });
     }
 

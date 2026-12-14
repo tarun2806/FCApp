@@ -51,6 +51,7 @@ public class InventoryService {
     private final AuditService auditService;
     private final ProductRepository productRepository;
     private final ProductVariantRepository variantRepository;
+    private final InventoryAutomationService automationService;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -60,13 +61,15 @@ public class InventoryService {
                             StockReservationRepository reservationRepository,
                             AuditService auditService,
                             ProductRepository productRepository,
-                            ProductVariantRepository variantRepository) {
+                            ProductVariantRepository variantRepository,
+                            InventoryAutomationService automationService) {
         this.inventoryRepository = inventoryRepository;
         this.movementRepository = movementRepository;
         this.reservationRepository = reservationRepository;
         this.auditService = auditService;
         this.productRepository = productRepository;
         this.variantRepository = variantRepository;
+        this.automationService = automationService;
     }
 
     // ---------- manual adjustments (admin) ----------
@@ -100,6 +103,7 @@ public class InventoryService {
         inv.setQuantityOnHand(newOnHand);
         inv.touch();
         inventoryRepository.save(inv);
+        automationService.onAvailabilityChange(inv);
         auditService.record(new AuditService.AuditEntry(userId, "USER", "STOCK_ADJUSTED",
                 "store_inventory", String.valueOf(inv.getId()), storeId, null, null,
                 "{\"type\":\"" + type + "\",\"delta\":\"" + signed + "\",\"reason\":\""
@@ -139,6 +143,9 @@ public class InventoryService {
         StoreInventory inv = inventoryRepository.findByStoreIdAndProductIdAndVariantId(storeId, productId, poolVariantId)
                 .orElseThrow(() -> ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
                         "No inventory configured for this item at the outlet"));
+        // INV-18: when batch/expiry tracking exists for this pool, refuse the
+        // reservation if every tracked batch is expired/quarantined/depleted.
+        automationService.assertSellableBatches(storeId, productId, poolVariantId);
         // Atomic conditional UPDATE — the availability predicate runs under
         // InnoDB's row lock, so concurrent checkouts across app instances
         // cannot both pass (no read-modify-write oversell window).
@@ -160,6 +167,7 @@ public class InventoryService {
         inv.setQuantityReserved(q[1]);
         inv.touch();
         inventoryRepository.save(inv);
+        automationService.onAvailabilityChange(inv);
         StockReservation res = reservationRepository.save(StockReservation.of(storeId, productId, poolVariantId,
                 poolQty, refType, refId, Instant.now().plus(ttlMinutes, ChronoUnit.MINUTES)));
         movementRepository.save(StockMovement.of(storeId, productId, poolVariantId, "RESERVE", poolQty,
@@ -179,6 +187,7 @@ public class InventoryService {
             inv.setQuantityReserved(inv.getQuantityReserved().subtract(res.getQuantity()));
             inv.touch();
             inventoryRepository.save(inv);
+            automationService.onAvailabilityChange(inv);
             movementRepository.save(StockMovement.of(res.getStoreId(), res.getProductId(), res.getVariantId(),
                     "RELEASE", res.getQuantity().negate(), inv.getQuantityOnHand(), inv.getQuantityReserved(),
                     res.getReferenceType(), res.getReferenceId(), reason, null));
@@ -198,6 +207,7 @@ public class InventoryService {
             inv.setQuantityReserved(inv.getQuantityReserved().subtract(res.getQuantity()));
             inv.touch();
             inventoryRepository.save(inv);
+            automationService.onAvailabilityChange(inv);
             movementRepository.save(StockMovement.of(res.getStoreId(), res.getProductId(), res.getVariantId(),
                     "SALE", res.getQuantity().negate(), inv.getQuantityOnHand(), inv.getQuantityReserved(),
                     res.getReferenceType(), res.getReferenceId(), null, null));
@@ -225,6 +235,7 @@ public class InventoryService {
                     inv.setQuantityReserved(inv.getQuantityReserved().subtract(r.getQuantity()));
                     inv.touch();
                     inventoryRepository.save(inv);
+                    automationService.onAvailabilityChange(inv);
                     movementRepository.save(StockMovement.of(r.getStoreId(), r.getProductId(), r.getVariantId(),
                             "RELEASE", r.getQuantity().negate(), inv.getQuantityOnHand(), inv.getQuantityReserved(),
                             r.getReferenceType(), r.getReferenceId(), "reservation expired", null));

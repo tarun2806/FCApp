@@ -162,6 +162,7 @@ f2c:
     delivery-dispatch-delay-ms: ${F2C_JOB_DELIVERY_MS:60000}
     notification-dispatch-delay-ms: ${F2C_JOB_NOTIFY_MS:30000}
     order-ops-delay-ms: ${F2C_JOB_ORDER_OPS_MS:60000}
+    inventory-automation-delay-ms: ${F2C_JOB_INVENTORY_MS:300000}
     initial-delay-ms: ${F2C_JOB_INITIAL_DELAY_MS:30000}
   ops:
     # Order-operations automation SLAs (ORD-02/03). Orders PLACED longer than
@@ -172,6 +173,13 @@ f2c:
     # ORD-04: substitution/unavailability exceptions unanswered by the customer
     # within this window auto-decline → order cancelled + refund flagged.
     substitution-timeout-minutes: ${F2C_OPS_SUBSTITUTION_TIMEOUT_MINUTES:120}
+  inventory:
+    # Phase 3 automation tuning.
+    expiry-warning-days: ${F2C_INVENTORY_EXPIRY_WARNING_DAYS:3}
+    depletion-window-days: ${F2C_INVENTORY_DEPLETION_WINDOW_DAYS:7}
+    depletion-multiplier: ${F2C_INVENTORY_DEPLETION_MULTIPLIER:3}
+    depletion-min-qty: ${F2C_INVENTORY_DEPLETION_MIN_QTY:5}
+    reorder-lead-days: ${F2C_INVENTORY_REORDER_LEAD_DAYS:3}
   events:
     outbox:
       # Transactional outbox (V0038). Only event types with idempotent
