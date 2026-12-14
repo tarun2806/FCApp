@@ -163,4 +163,31 @@ describe('MapPicker reverse geocoding', () => {
     await screen.findByText(/12 Test Street/, {}, { timeout: 2000 });
     expect(screen.queryByText(/STALE ADDRESS/)).toBeNull();
   });
+
+  it('confirm payload carries the reverse-geocoded geo for address prefill', async () => {
+    const onConfirm = vi.fn();
+    render(<MapPicker onConfirm={onConfirm} />);
+    clickMap(12.9716, 77.5946);
+    const btn = screen.getByRole('button', { name: /confirm this location/i });
+    await vi.waitFor(() => expect(btn.disabled).toBe(false));
+    await screen.findByText(/12 Test Street/, {}, { timeout: 2000 });
+    fireEvent.click(btn);
+    const payload = onConfirm.mock.calls[0][0];
+    expect(payload).toMatchObject({ latitude: 12.9716, longitude: 77.5946 });
+    expect(payload.geo).toMatchObject({ label: '12 Test Street, Bengaluru', resolved: true });
+  });
+
+  it('unresolved reverse geocode still confirms coordinates with geo null', async () => {
+    reverseGeocode.mockResolvedValueOnce(null);
+    const onConfirm = vi.fn();
+    render(<MapPicker onConfirm={onConfirm} />);
+    clickMap(12.9716, 77.5946);
+    const btn = screen.getByRole('button', { name: /confirm this location/i });
+    await vi.waitFor(() => expect(btn.disabled).toBe(false));
+    await screen.findByText(/couldn't read an address/i, {}, { timeout: 2000 });
+    fireEvent.click(btn);
+    const payload = onConfirm.mock.calls[0][0];
+    expect(payload.latitude).toBe(12.9716);
+    expect(payload.geo).toBeNull();
+  });
 });
