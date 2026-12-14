@@ -15,3 +15,9 @@
 ## Health & Monitoring
 - Spring Boot Actuator exposes `/actuator/health` (checked by `backend/Dockerfile` `HEALTHCHECK`).
 - Required production external configs: RS256 JWT keypair (`F2C_JWT_PRIVATE_KEY` / `F2C_JWT_PUBLIC_KEY`), Razorpay live keys & webhook secret, MSG91 OTP key, AWS SES, S3 bucket, Redis, and MySQL 8.0.
+
+## Automation programme
+- [Automation registry and implementation status](./automation-registry.md)
+- [n8n integration contract and security boundary](./n8n-integration-contract.md)
+
+Spring Boot remains the source of truth for business state and transactional decisions. n8n is for external orchestration, communications, reports, and approval routing; it must not connect to or write directly to the F2C database.
