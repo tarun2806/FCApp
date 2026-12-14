@@ -175,7 +175,7 @@ public class PhotonGeoProvider implements GeoProvider {
     }
 
     private static String text(JsonNode n) {
-        return n == null || n.isNull() ? "" : n.asText("").trim();
+        return n == null || n.isNull() ? "" : n.asString("").trim();
     }
 
     private static String urlEncode(String s) {

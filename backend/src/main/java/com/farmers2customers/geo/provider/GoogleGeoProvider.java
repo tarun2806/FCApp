@@ -123,7 +123,7 @@ public class GoogleGeoProvider implements GeoProvider {
         }
         try {
             JsonNode root = mapper.readTree(body);
-            String status = root.path("status").asText("");
+            String status = root.path("status").asString("");
             if ("OK".equals(status) || "ZERO_RESULTS".equals(status)) return root;
             // OVER_QUERY_LIMIT/REQUEST_DENIED/etc. — surface as a graceful
             // provider outage; the workflow degrades to manual entry.
@@ -147,7 +147,7 @@ public class GoogleGeoProvider implements GeoProvider {
         for (JsonNode c : components) {
             for (String want : types) {
                 for (JsonNode t : c.path("types")) {
-                    if (want.equals(t.asText())) {
+                    if (want.equals(t.asString())) {
                         String v = text(c.path("long_name"));
                         return v.isEmpty() ? text(c.path("short_name")) : v;
                     }
@@ -158,7 +158,7 @@ public class GoogleGeoProvider implements GeoProvider {
     }
 
     private static String text(JsonNode n) {
-        return n == null || n.isNull() ? "" : n.asText("").trim();
+        return n == null || n.isNull() ? "" : n.asString("").trim();
     }
 
     private static String urlEncode(String s) {

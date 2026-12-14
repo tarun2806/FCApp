@@ -114,18 +114,18 @@ public class DevCatalogueSeeder implements ApplicationRunner {
 
     /** Returns true when a new product row was created. */
     private boolean seedProduct(JsonNode spec, List<Store> stores) {
-        String sku = spec.path("sku").asText();
+        String sku = spec.path("sku").asString();
         Product product = productRepository.findBySku(sku).orElse(null);
         boolean isNew = product == null;
         if (isNew) {
-            Long categoryId = categoryRepository.findBySlug(spec.path("categorySlug").asText())
+            Long categoryId = categoryRepository.findBySlug(spec.path("categorySlug").asString())
                     .map(Category::getId)
                     .orElseThrow(() -> new IllegalStateException(
-                            "Seed category not found: " + spec.path("categorySlug").asText()));
-            product = Product.create(sku, spec.path("slug").asText(), spec.path("name").asText(),
-                    categoryId, spec.path("baseUnit").asText());
-            if (!spec.path("nameKn").isNull()) product.setNameKn(spec.path("nameKn").asText());
-            product.setSearchKeywords(spec.path("name").asText().toLowerCase());
+                            "Seed category not found: " + spec.path("categorySlug").asString()));
+            product = Product.create(sku, spec.path("slug").asString(), spec.path("name").asString(),
+                    categoryId, spec.path("baseUnit").asString());
+            if (!spec.path("nameKn").isNull()) product.setNameKn(spec.path("nameKn").asString());
+            product.setSearchKeywords(spec.path("name").asString().toLowerCase());
             product = productRepository.save(product);
         }
         Long productId = product.getId();
@@ -134,7 +134,7 @@ public class DevCatalogueSeeder implements ApplicationRunner {
         // variantId-NULL stock; per-variant prices still apply).
         int sort = 0;
         for (JsonNode v : spec.path("variants")) {
-            String vName = v.path("name").asText();
+            String vName = v.path("name").asString();
             String variantSku = sku + "-" + slug(vName);
             ProductVariant variant = variantRepository
                     .findByProductIdOrderBySortOrderAscIdAsc(productId).stream()
@@ -142,9 +142,9 @@ public class DevCatalogueSeeder implements ApplicationRunner {
                     .findFirst().orElse(null);
             if (variant == null) {
                 variant = ProductVariant.create(productId, vName, variantSku);
-                variant.setUnit(v.path("unit").asText());
-                variant.setUnitQuantity(new BigDecimal(v.path("baseUnitQty").asText()));
-                variant.setBaseUnitQuantity(new BigDecimal(v.path("baseUnitQty").asText()));
+                variant.setUnit(v.path("unit").asString());
+                variant.setUnitQuantity(new BigDecimal(v.path("baseUnitQty").asString()));
+                variant.setBaseUnitQuantity(new BigDecimal(v.path("baseUnitQty").asString()));
                 variant.setSortOrder(sort);
                 variant.setActive(true);
                 variant = variantRepository.save(variant);
@@ -172,9 +172,9 @@ public class DevCatalogueSeeder implements ApplicationRunner {
 
     /** Backfills offer/inventory/price for a pre-existing product (e.g. Fresh Tomatoes). */
     private void seedExisting(JsonNode spec, List<Store> stores) {
-        Product product = productRepository.findBySlug(spec.path("slug").asText()).orElse(null);
+        Product product = productRepository.findBySlug(spec.path("slug").asString()).orElse(null);
         if (product == null) {
-            log.warn("DevCatalogueSeeder: existing product {} not found — skipped", spec.path("slug").asText());
+            log.warn("DevCatalogueSeeder: existing product {} not found — skipped", spec.path("slug").asString());
             return;
         }
         Long productId = product.getId();
@@ -242,13 +242,13 @@ public class DevCatalogueSeeder implements ApplicationRunner {
 
     private static BigDecimal dec(JsonNode n, String field) {
         JsonNode v = n.path(field);
-        return v.isNumber() ? v.decimalValue() : new BigDecimal(v.asText());
+        return v.isNumber() ? v.decimalValue() : new BigDecimal(v.asString());
     }
 
     private static BigDecimal decOrNull(JsonNode n, String field) {
         JsonNode v = n.path(field);
         if (v.isMissingNode() || v.isNull()) return null;
-        return v.isNumber() ? v.decimalValue() : new BigDecimal(v.asText());
+        return v.isNumber() ? v.decimalValue() : new BigDecimal(v.asString());
     }
 
     private static String slug(String s) {

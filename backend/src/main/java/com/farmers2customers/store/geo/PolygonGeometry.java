@@ -53,7 +53,7 @@ public final class PolygonGeometry {
         } catch (Exception e) {
             throw bad("Boundary is not valid JSON: " + e.getMessage());
         }
-        if (!"Polygon".equals(root.path("type").asText())) {
+        if (!"Polygon".equals(root.path("type").asString())) {
             throw bad("Only GeoJSON Polygon boundaries are supported");
         }
         var coords = root.path("coordinates");

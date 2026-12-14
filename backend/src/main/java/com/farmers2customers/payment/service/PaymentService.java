@@ -386,7 +386,7 @@ public class PaymentService {
 
     private static String text(JsonNode node, String field) {
         JsonNode v = node == null ? null : node.get(field);
-        return v == null || v.isNull() ? null : v.asText();
+        return v == null || v.isNull() ? null : v.asString();
     }
 
     private static String sha256(String s) {
