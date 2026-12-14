@@ -7,16 +7,61 @@
  *   node scripts/run-test-shard.mjs 1 6
  *   node scripts/run-test-shard.mjs 1 6 --plan
  *
- * Testcontainers classes receive the highest estimated weight because each
- * integration-test class starts an isolated MySQL container. Spring context
- * tests without Testcontainers are weighted next; plain unit tests are light.
- * The longest-processing-time-first assignment balances these weights across
- * independent CI runners without sharing databases or test JVMs.
+ * Known classes use measured CI execution times (seconds, from GitHub Actions
+ * ubuntu-latest run 49327290855) so longest-processing-time-first (LPT)
+ * sharding balances actual wall-clock duration across all 6 runners instead
+ * of treating 12s and 54s Testcontainers classes identically. Newly added
+ * classes automatically receive heuristic fallback weights by kind.
  */
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, basename } from "node:path";
 import { spawnSync } from "node:child_process";
+
+/** Measured Surefire class durations (seconds) on GitHub Actions ubuntu-latest. */
+const MEASURED_SECONDS = {
+  "com.farmers2customers.DeliveryZoneIntegrationTest": 54,
+  "com.farmers2customers.OrderLifecycleIntegrationTest": 50,
+  "com.farmers2customers.auth.RefreshReplayDurabilityIntegrationTest": 50,
+  "com.farmers2customers.ServiceAreaDiscoveryIntegrationTest": 50,
+  "com.farmers2customers.GuestCartIntegrationTest": 48,
+  "com.farmers2customers.PaymentDeliveryIntegrationTest": 46,
+  "com.farmers2customers.order.EmailVerificationFeedbackIntegrationTest": 46,
+  "com.farmers2customers.RefreshCheckoutConcurrencyIntegrationTest": 45,
+  "com.farmers2customers.ConcurrencyIntegrationTest": 44,
+  "com.farmers2customers.OutletOperatingStatusIntegrationTest": 43,
+  "com.farmers2customers.AuthSecurityIntegrationTest": 43,
+  "com.farmers2customers.GeoApiIntegrationTest": 42,
+  "com.farmers2customers.DatabaseSchemaMigrationTest": 42,
+  "com.farmers2customers.CataloguePricingIntegrationTest": 41,
+  "com.farmers2customers.AddressCoordinateValidationIntegrationTest": 41,
+  "com.farmers2customers.OutletRbacStaffIsolationIntegrationTest": 40,
+  "com.farmers2customers.InventorySchedulerAuditIntegrationTest": 38,
+  "com.farmers2customers.user.AccountDeletionIntegrationTest": 36,
+  "com.farmers2customers.AddressDedupIntegrationTest": 26,
+  "com.farmers2customers.CouponsNotificationsSupportAnalyticsIntegrationTest": 25,
+  "com.farmers2customers.auth.AuthFlowIntegrationTest": 24,
+  "com.farmers2customers.CartMigrationInventoryWishlistIntegrationTest": 24,
+  "com.farmers2customers.StoreLocationIntegrationTest": 22,
+  "com.farmers2customers.CustomerDiscoveryCatalogIntegrationTest": 20,
+  "com.farmers2customers.OtpRateLimitTest": 16,
+  "com.farmers2customers.OutletStatusDiscoveryIntegrationTest": 16,
+  "com.farmers2customers.McpSecurityIntegrationTest": 15,
+  "com.farmers2customers.StaffMfaIntegrationTest": 14,
+  "com.farmers2customers.OutboxRelayIntegrationTest": 14,
+  "com.farmers2customers.StaffMfaMandatoryBootstrapIntegrationTest": 13,
+  "com.farmers2customers.auth.EmailOtpDisabledIntegrationTest": 12,
+  "com.farmers2customers.geo.service.RoadIsochroneServiceTest": 1,
+  "com.farmers2customers.common.event.DomainEventsTest": 1,
+  "com.farmers2customers.common.security.RedisRateLimiterTest": 1,
+  "com.farmers2customers.catalog.service.S3ImageStorageServiceTest": 1,
+  "com.farmers2customers.geo.service.GeoServiceTest": 1,
+  "com.farmers2customers.auth.service.Msg91OtpSenderTest": 1,
+  "com.farmers2customers.mcp.McpServerServiceTest": 1,
+  "com.farmers2customers.common.security.RateLimitFilterTest": 1,
+  "com.farmers2customers.catalog.service.ProductMetadataDefaultsTest": 1,
+  "com.farmers2customers.common.security.LocalRateLimiterTest": 1
+};
 
 const args = process.argv.slice(2);
 const planOnly = args.includes("--plan");
@@ -61,13 +106,14 @@ const tests = files.map((file) => {
   }
 
   const className = basename(file, ".java");
+  const selector = `${packageName}.${className}`;
   const testcontainers = /@Testcontainers\b|\bMySQLContainer\b/.test(source);
   const springBoot = /@SpringBootTest\b/.test(source);
-  const weight = testcontainers ? 100 : springBoot ? 25 : 1;
+  const weight = MEASURED_SECONDS[selector] ?? (testcontainers ? 35 : springBoot ? 15 : 1);
 
   return {
     file,
-    selector: `${packageName}.${className}`,
+    selector,
     weight,
     kind: testcontainers ? "Testcontainers" : springBoot ? "Spring context" : "unit"
   };
@@ -108,9 +154,9 @@ for (const test of ordered) {
 console.log(`Discovered ${tests.length} backend test classes across ${shardCount} shard(s).`);
 if (planOnly) {
   for (const shard of shards) {
-    console.log(`\nShard ${shard.index}: estimated weight ${shard.weight}, ${shard.tests.length} class(es)`);
+    console.log(`\nShard ${shard.index}: estimated ${shard.weight}s, ${shard.tests.length} class(es)`);
     for (const test of shard.tests) {
-      console.log(`  [${test.kind}] ${test.selector}`);
+      console.log(`  [${test.kind}, ${test.weight}s] ${test.selector}`);
     }
   }
   process.exit(0);
@@ -122,9 +168,9 @@ if (selected.tests.length === 0) {
   process.exit(0);
 }
 
-console.log(`\nRunning shard ${shardIndex}/${shardCount}: estimated weight ${selected.weight}`);
+console.log(`\nRunning shard ${shardIndex}/${shardCount}: estimated ${selected.weight}s`);
 for (const test of selected.tests) {
-  console.log(`  [${test.kind}] ${test.selector}`);
+  console.log(`  [${test.kind}, ${test.weight}s] ${test.selector}`);
 }
 
 const testSelector = selected.tests.map((test) => test.selector).join(",");
