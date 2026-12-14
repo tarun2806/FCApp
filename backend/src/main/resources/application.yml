@@ -119,6 +119,8 @@ f2c:
     # remains the outer shell.
     login-lockout-max-failures: ${F2C_LOGIN_LOCKOUT_MAX_FAILURES:5}
     login-lockout-window: ${F2C_LOGIN_LOCKOUT_WINDOW:15m}
+    # Passphrase / key for AES-256-GCM encryption of staff TOTP secrets at rest (required in prod).
+    mfa-encryption-key: ${F2C_MFA_ENCRYPTION_KEY:}
   storage:
     # Image storage backend: "local" (dev disk) or "s3" (production bucket).
     backend: ${F2C_STORAGE_BACKEND:local}
