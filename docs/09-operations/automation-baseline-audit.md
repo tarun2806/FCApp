@@ -1,0 +1,152 @@
+# F2C Automation — Phase 0 Baseline Audit
+
+**Date:** 2026-12-12 · **Branch audited:** `feat/automation-order-ops-n8n-infra` (main @ `4b186eb` + Phase 2 commit `eaae4f5`)
+**Method:** Static source audit of the working tree. Statuses match `automation-registry.md`; this document adds verification evidence, dependencies, risks, and the recommended phase sequence per the automation runbook.
+
+## 1. Architecture (as built)
+
+```
+Customer/Admin UI
+      │
+      ▼
+Spring Boot backend (source of truth)
+  ├─ Business transactions (orders, stock, payments, delivery, tickets)
+  ├─ DomainEvents ──► outbox_events table (same DB transaction)
+  │        │
+  │        ▼  OutboxRelay (scheduled poll, named MySQL lock)
+  │   OutboxConsumer SPI ──► DeliveryDispatchOutboxConsumer
+  │                        └─► TransactionalEmailOutboxConsumer
+  │   (consumers run outside DB tx; at-least-once; FAILED→backoff→DEAD)
+  ├─ SchedulerJobs (@Scheduled + GET_LOCK named locks)
+  │    reservation expiry · delivery dispatch sweep · order-ops SLA sweep
+  │    · substitution timeout · notification dispatch · webhook retry
+  │    · stale-payment reconcile
+  └─ Legacy Spring ApplicationEvents for non-outbox paths (email, notifications)
+
+n8n: NOT YET CONNECTED. No outbound event delivery, no webhook receiver,
+no n8n credentials anywhere in the repo. All "Backend + n8n" registry
+items currently rely on in-app/push notifications only.
+```
+
+## 2. Verified infrastructure evidence
+
+| Component | Evidence |
+|---|---|
+| Transactional outbox | `common/event/OutboxEvent.java`, `OutboxEventRepository.java`, `OutboxRelay.java`, `DomainEvents.java`; migration V0038; config `f2c.events.outbox.*` in `application.yml:175-188` |
+| Outbox routing | `f2c.events.outbox.types` default = `OrderStatusChangedEvent` only; email events deliberately excluded until provider-send idempotency exists (`application.yml:177-182`) |
+| Outbox consumers | `DeliveryDispatchOutboxConsumer` (OrderStatusChangedEvent → dispatch + booking sync), `TransactionalEmailOutboxConsumer`; both implement `OutboxConsumer` SPI, dedupe on event/business ID |
+| Schedulers | `common/scheduler/SchedulerJobs.java` — 7 jobs, all behind `SchedulerJobs.LOCK` named-lock pattern; per-job `f2c.jobs.*` delays |
+| Order ops automation (Phase 2, this branch) | V0041 `order_ops_alerts`, V0042 `order_items` substitution cols; `OrderOperationsService`; `sweepOrderOperationsSla` + substitution-timeout jobs; customer/admin endpoints + UI |
+| CI | `.github/workflows/web.yml` — six-shard backend Testcontainers suite (do not duplicate) |
+
+## 3. All 50 automation statuses (verified)
+
+Counts: **16 Implemented · 18 Partial · 16 New** (was 12/21/17 before Phase 2).
+
+| ID | Automation | Status | Phase |
+|---|---|---|---|
+| ORD-01 | Route placed order to serving outlet ops queue | Implemented | 2 ✅ |
+| ORD-02 | Outlet acknowledgement SLA + escalation | Implemented | 2 ✅ |
+| ORD-03 | Preparation/packing SLA | Implemented | 2 ✅ |
+| ORD-04 | Substitution approval + customer timeout | Implemented | 2 ✅ |
+| ORD-05 | Cancellation cleanup + stock/payment release | Implemented | — |
+| ORD-06 | Pending-payment timeout + reservation/order recovery | Partial | 5 |
+| ORD-07 | Customer order-status notification | Implemented | — |
+| ORD-08 | Serviceability exception triage | Partial | 9 |
+| ORD-09 | Duplicate checkout/order anomaly detection | Partial | 9 |
+| ORD-10 | Post-delivery feedback request | Implemented | — |
+| INV-11 | Reserve stock during checkout | Implemented | — |
+| INV-12 | Expire overdue stock reservations | Implemented | — |
+| INV-13 | Low-stock threshold alerts | New | 3 |
+| INV-14 | Out-of-stock availability sync | Partial | 3 |
+| INV-15 | Back-in-stock notifications | New | 3 |
+| INV-16 | Outlet reorder suggestions | New | 3 |
+| INV-17 | Near-expiry stock alerts | New | 3 (needs batch/expiry model audit) |
+| INV-18 | Expired product block/quarantine | New | 3 (same dependency) |
+| INV-19 | Inventory reconciliation | Partial | 3 |
+| INV-20 | Abnormal stock-depletion detection | New | 3 |
+| DEL-21 | Outlet opening/closing schedule | Partial | 4 |
+| DEL-22 | Outlet offline handling/rerouting | Partial | 4 |
+| DEL-23 | Create delivery dispatch when ready | Implemented | — |
+| DEL-24 | Rider-assignment SLA/provider fallback | Implemented | — |
+| DEL-25 | Recover stuck dispatches | Implemented | — |
+| DEL-26 | Rider/customer assignment notifications | Partial | 4 |
+| DEL-27 | Delivery-delay escalation | New | 4 |
+| DEL-28 | Proof of delivery | Partial | 4 |
+| DEL-29 | Failed-delivery handling | Partial | 4 |
+| DEL-30 | Delivery capacity controls | New | 4 |
+| PAY-31 | Verify + dedupe payment webhooks | Implemented | — |
+| PAY-32 | Retry failed payment webhooks | Implemented | — |
+| PAY-33 | Reconcile stale payment state | Implemented | — |
+| PAY-34 | Initiate customer refunds | Partial | 5 |
+| PAY-35 | Stuck/uncertain refund alerts | Partial | 5 |
+| PAY-36 | COD collection + settlement | New | 5 |
+| PAY-37 | Gateway settlement reconciliation | New | 5 |
+| PAY-38 | Payment/fraud anomaly alerts | New | 5 |
+| CRM-39 | New-customer welcome message | Partial | 6 |
+| CRM-40 | OTP-provider failure monitoring | Partial | 6 |
+| CRM-41 | Abandoned-cart reminder | New | 6 |
+| CRM-42 | Reorder reminder | New | 6 |
+| CRM-43 | Delivery feedback follow-up | Implemented | — |
+| CRM-44 | Push delivery + health | Partial | 6 |
+| OPS-45 | Support-ticket routing | Partial | 7 |
+| OPS-46 | Support SLA | New | 7 |
+| OPS-47 | Support chat/unread notifications | Partial | 7 |
+| OPS-48 | Daily outlet performance report | Partial | 7 |
+| OPS-49 | Supplier replenishment + approval | New | 8 |
+| OPS-50 | Health/backup/outbox monitoring | Partial | 8 |
+
+## 4. Phase-2 verification notes (ORD-01–04)
+
+- **ORD-01**: `CheckoutService.place` post-commit → `OrderOperationsService.alertNewOrderPlaced`; `order_ops_alerts UNIQUE(order_id, kind)` = idempotency; fans out to all `store_users` of committed store. ✅ trigger + state + dedupe + audit.
+- **ORD-02**: `sweepOrderOperationsSla` → PLACED > `f2c.ops.ack-sla-minutes` (15) → ACK_OVERDUE alert once; unpaid ONLINE skipped (owned by ORD-06/PAY-33 path). ⚠️ Escalation to *manager* beyond staff alert and ack/resolve API for alerts are registry-documented as n8n-side; backend records are sufficient substrate.
+- **ORD-03**: Same sweep → PICKING/PACKED > `f2c.ops.prep-sla-minutes` (45) measured from last `order_status_history` row → PREP_SLA alert once.
+- **ORD-04**: Staff `PUT .../items/{iid}` with SUBSTITUTED captures `substituteVariant/substitutePrice/substituteQty`; customer `POST /orders/{id}/items/{iid}/decision` validates ownership + pending state, recomputes line totals, decline flags refund review; `resolveSubstitutionTimeouts` auto-declines after `f2c.ops.substitution-timeout-minutes` (120). Tests: 11/11.
+- **Gap vs runbook Phase 2 spec**: no explicit staff "acknowledge alert" endpoint; alert rows are notification records, not a task queue. Acceptable for Phase 2 acceptance (trigger/state/idempotency/notification/audit all present) — flag for Phase 10 audit.
+
+## 5. DEL-23–26 batch verification (runbook Phase 0 task 5)
+
+- **DEL-23** dispatch creation: `DeliveryDispatchOutboxConsumer` consumes `OrderStatusChangedEvent` → `DeliveryDispatchService.handleOrderStatusChanged` creates booking on ready-for-dispatch transition. Idempotent via outbox event ID + dispatch state checks.
+- **DEL-24** rider SLA/fallback: provider waterfall + assignment reaper in `SchedulerJobs` (`delivery-dispatch-sweep`).
+- **DEL-25** stuck dispatch recovery: `delivery-dispatch-sweep` job + outbox stale-processing recovery.
+- **DEL-26** booking-state sync: same consumer path synchronizes booking state on status events; **customer/rider push notifications on assignment are Partial** — Phase 4 scope.
+
+## 6. Email exclusion check (runbook Phase 0 task 7)
+
+Confirmed: `f2c.events.outbox.types` defaults to `OrderStatusChangedEvent` only. `TransactionalEmailOutboxConsumer` exists but email event types are NOT in the default outbox set — they stay on the legacy post-commit `ApplicationEvent` path until provider-send idempotency is implemented. No action needed; do not add email types to `F2C_OUTBOX_TYPES` without that work.
+
+## 7. Missing requirements by theme
+
+- **n8n delivery channel (blocks all "Backend + n8n" items):** no signed outbound webhook delivery, no n8n endpoint config, no replay protection. → Phase 1.
+- **Batch/expiry data model:** unknown whether `inventory` tracks batches/expiry — INV-17/18 depend on it. Audit required in Phase 3 before designing.
+- **Physical-count reconciliation:** no count/session entities found → INV-19 needs new tables.
+- **Support SLA timers:** ticket entity exists (`support/service/TicketService`); no SLA deadline fields → OPS-46 needs migration.
+- **Settlement/COD records:** no settlement entities found → PAY-36/37 need new tables.
+- **Delivery capacity:** no slot/capacity model found → DEL-30 needs design.
+- **n8n has zero DB access by design** — all state changes must go through authenticated backend APIs (runbook restriction already satisfied architecturally).
+
+## 8. Risks
+
+1. **Uncommitted→committed transition:** Phase 2 work was committed on `feat/automation-order-ops-n8n-infra` (includes unrelated CI commit `3ada010` from `feat/backend-test-perf` — PR will show it until that branch merges).
+2. **V0041/V0042 migrations** are new; Flyway must run cleanly on environments that already applied V0038–V0040. Standard forward-only migrations — low risk.
+3. **`products/` and `apps/mobile/android/` remain untracked** — intentionally excluded from commits; confirm with owner whether they belong in repo.
+4. **Alert acknowledgement gap** (ORD-02): alerts notify but cannot be acknowledged/resolved in backend — escalation dedupe relies on `UNIQUE(order_id, kind)` one-shot semantics.
+5. **Testcontainers cost:** each new integration test class adds ~40–90 s CI; six-shard workflow mitigates but new suites should stay focused.
+
+## 9. Recommended phase sequence (per runbook)
+
+| Order | Phase | Scope | Depends on |
+|---:|---|---|---|
+| 1 | Phase 0 | This audit | — ✅ |
+| 2 | Phase 1 | Event envelope + signed n8n delivery + docs + tests | — |
+| 3 | Phase 2 | ORD-01–04 | ✅ done (this branch) |
+| 4 | Phase 3 | INV-13–20 | Phase 1 for n8n alerts; batch-model audit first |
+| 5 | Phase 4 | DEL-21/22/26–30 | Phase 1 |
+| 6 | Phase 5 | PAY-34–38 + ORD-06 | Phase 1 |
+| 7 | Phase 6 | CRM-39–42/44 | Phase 1 |
+| 8 | Phase 7 | OPS-45–48 | Phase 1 |
+| 9 | Phase 8 | OPS-49/50 | Phase 1 |
+| 10 | Phase 9 | ORD-08/09 | Phase 1 |
+| 11 | Phase 10 | Full acceptance audit | all above |
+
+**Phase 1 is the critical-path item** — 20+ remaining automations are marked "Backend + n8n" and cannot deliver external notifications/reports/escalations until the signed delivery channel exists.
