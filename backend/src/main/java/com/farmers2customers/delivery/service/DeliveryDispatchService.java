@@ -63,6 +63,8 @@ public class DeliveryDispatchService {
     private final OrderRepository orderRepository;
     private final Map<String, DeliveryProviderAdapter> adapters;
     private final ObjectMapper objectMapper;
+    private final DeliveryCapacityService capacityService;
+    private final DeliveryOperationsService operationsService;
 
     private final boolean autoDispatchEnabled;
     private final boolean dispatchSweepEnabled;
@@ -75,6 +77,8 @@ public class DeliveryDispatchService {
                                    OrderRepository orderRepository,
                                    List<DeliveryProviderAdapter> adapterList,
                                    ObjectMapper objectMapper,
+                                   DeliveryCapacityService capacityService,
+                                   DeliveryOperationsService operationsService,
                                    @Value("${f2c.delivery.auto-dispatch-enabled:true}")
                                    boolean autoDispatchEnabled,
                                    @Value("${f2c.delivery.dispatch-sweep-enabled:true}")
@@ -90,6 +94,8 @@ public class DeliveryDispatchService {
         this.adapters = adapterList.stream()
                 .collect(Collectors.toMap(DeliveryProviderAdapter::code, a -> a));
         this.objectMapper = objectMapper;
+        this.capacityService = capacityService;
+        this.operationsService = operationsService;
         this.autoDispatchEnabled = autoDispatchEnabled;
         this.dispatchSweepEnabled = dispatchSweepEnabled;
         this.dispatchSweepStaleMinutes = dispatchSweepStaleMinutes;
@@ -157,10 +163,24 @@ public class DeliveryDispatchService {
         }
         Set<Long> attempted = bookings.stream().map(DeliveryBooking::getProviderId)
                 .collect(Collectors.toCollection(HashSet::new));
+        // DEL-30: outlet-level concurrent-delivery cap defers the whole
+        // dispatch — the stuck-order sweep retries once capacity frees up.
+        if (capacityService.storeAtCapacity(order.getStoreId())) {
+            log.info("Dispatch deferred for order {} — outlet {} at delivery capacity",
+                    orderId, order.getStoreId());
+            return false;
+        }
+        boolean anyAttempted = false;
         for (DeliveryProvider p : waterfallProviders()) {
             if (attempted.contains(p.getId())) {
                 continue;
             }
+            // Provider-level cap: skip without marking attempted so a later
+            // sweep can use this provider once its capacity frees up.
+            if (capacityService.providerAtCapacity(p)) {
+                continue;
+            }
+            anyAttempted = true;
             try {
                 if (attemptBook(order, p)) {
                     return true;
@@ -173,7 +193,12 @@ public class DeliveryDispatchService {
                         p.getCode(), orderId, e.toString());
             }
         }
+        if (!anyAttempted) {
+            // Every eligible provider is capacity-blocked — deferred, not exhausted.
+            return false;
+        }
         log.warn("Delivery dispatch exhausted all providers for order {}", orderId);
+        operationsService.handleDispatchExhausted(order);
         return false;
     }
 
@@ -309,6 +334,8 @@ public class DeliveryDispatchService {
                     b.setStatus(status);
                     bookingRepository.save(b);
                     eventRepository.save(DeliveryEvent.of(b.getId(), "STATUS_SYNC", status, note));
+                    // DEL-26: customer + staff assignment notification.
+                    operationsService.notifyRiderAssigned(b);
                 });
     }
 

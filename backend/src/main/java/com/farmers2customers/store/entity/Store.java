@@ -94,6 +94,15 @@ public class Store {
     @Column(name = "operating_changed_at")
     private Instant operatingChangedAt;
 
+    /**
+     * Who last changed {@code acceptsOrders}: {@code MANUAL} (staff override)
+     * or {@code SCHEDULE} (automated operating-hours sweep). Null means the
+     * flag was never explicitly set. The schedule sweep only auto-transitions
+     * outlets whose last change is not a still-active manual override.
+     */
+    @Column(name = "operating_source", length = 20)
+    private String operatingSource;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -149,6 +158,8 @@ public class Store {
     public void setOperatingChangedBy(Long v) { operatingChangedBy = v; }
     public Instant getOperatingChangedAt() { return operatingChangedAt; }
     public void setOperatingChangedAt(Instant v) { operatingChangedAt = v; }
+    public String getOperatingSource() { return operatingSource; }
+    public void setOperatingSource(String v) { operatingSource = v; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 

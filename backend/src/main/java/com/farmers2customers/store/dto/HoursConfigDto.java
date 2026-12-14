@@ -14,5 +14,6 @@ public record HoursConfigDto(
 
     public record HolidayEntry(String date, String reason) {}
 
-    public record SlotEntry(String name, String startTime, String endTime, boolean active) {}
+    public record SlotEntry(String name, String startTime, String endTime, boolean active,
+                            Integer capacity) {}
 }

@@ -36,6 +36,10 @@ public class DeliverySlot {
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
 
+    /** Max orders per day for this slot; null = unlimited. */
+    @Column(name = "capacity")
+    private Integer capacity;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -57,4 +61,6 @@ public class DeliverySlot {
     public void setEndTime(LocalTime v) { endTime = v; }
     public boolean isActive() { return active; }
     public void setActive(boolean v) { active = v; }
+    public Integer getCapacity() { return capacity; }
+    public void setCapacity(Integer v) { capacity = v; }
 }

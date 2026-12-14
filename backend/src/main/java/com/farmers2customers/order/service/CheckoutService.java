@@ -75,6 +75,9 @@ public class CheckoutService {
 
     private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
     private static final int RESERVATION_TTL_MINUTES = 120;
+    /** Order statuses that no longer consume delivery-slot capacity (DEL-30). */
+    private static final java.util.Set<String> SLOT_TERMINAL_STATUSES =
+            java.util.Set.of("DELIVERED", "CANCELLED", "FAILED");
 
     private final CartRepository cartRepository;
     private final CartItemRepository cartItemRepository;
@@ -241,6 +244,14 @@ public class CheckoutService {
             DeliverySlot slot = slotRepository.findById(slotId).orElse(null);
             if (slot == null || !slot.getStoreId().equals(storeId) || !slot.isActive()) {
                 issues.add("Selected delivery slot is not available at this outlet");
+            } else if (slot.getCapacity() != null) {
+                // DEL-30: per-slot daily volume cap — non-terminal orders
+                // already booked into this slot count against capacity.
+                long booked = orderRepository.countByStoreIdAndDeliverySlotIdAndStatusNotIn(
+                        storeId, slot.getId(), SLOT_TERMINAL_STATUSES);
+                if (booked >= slot.getCapacity()) {
+                    issues.add("Selected delivery slot is fully booked");
+                }
             }
         }
         BigDecimal grand = subtotal.add(fee).add(taxTotal).subtract(discount).max(BigDecimal.ZERO);

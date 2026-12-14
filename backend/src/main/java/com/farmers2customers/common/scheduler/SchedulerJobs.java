@@ -16,6 +16,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.farmers2customers.delivery.service.DeliveryDispatchService;
+import com.farmers2customers.delivery.service.DeliveryOperationsService;
 import com.farmers2customers.inventory.service.InventoryAutomationService;
 import com.farmers2customers.inventory.service.InventoryService;
 import com.farmers2customers.notification.service.NotificationService;
@@ -23,6 +24,7 @@ import com.farmers2customers.order.service.OrderOperationsService;
 import com.farmers2customers.payment.repository.RefundRepository;
 import com.farmers2customers.payment.service.PaymentService;
 import com.farmers2customers.store.repository.StoreRepository;
+import com.farmers2customers.store.service.OutletScheduleService;
 
 /**
  * Periodic maintenance jobs. Multi-instance safe: each job acquires a MySQL
@@ -42,6 +44,8 @@ public class SchedulerJobs {
     private final DeliveryDispatchService deliveryDispatchService;
     private final OrderOperationsService orderOperationsService;
     private final InventoryAutomationService inventoryAutomationService;
+    private final OutletScheduleService outletScheduleService;
+    private final DeliveryOperationsService deliveryOperationsService;
     private final StoreRepository storeRepository;
     private final DataSource dataSource;
     private final TransactionTemplate txTemplate;
@@ -51,6 +55,8 @@ public class SchedulerJobs {
                          DeliveryDispatchService deliveryDispatchService,
                          OrderOperationsService orderOperationsService,
                          InventoryAutomationService inventoryAutomationService,
+                         OutletScheduleService outletScheduleService,
+                         DeliveryOperationsService deliveryOperationsService,
                          StoreRepository storeRepository,
                          DataSource dataSource, PlatformTransactionManager transactionManager) {
         this.inventoryService = inventoryService;
@@ -60,6 +66,8 @@ public class SchedulerJobs {
         this.deliveryDispatchService = deliveryDispatchService;
         this.orderOperationsService = orderOperationsService;
         this.inventoryAutomationService = inventoryAutomationService;
+        this.outletScheduleService = outletScheduleService;
+        this.deliveryOperationsService = deliveryOperationsService;
         this.storeRepository = storeRepository;
         this.dataSource = dataSource;
         this.txTemplate = new TransactionTemplate(transactionManager);
@@ -135,6 +143,33 @@ public class SchedulerJobs {
                 total += inventoryAutomationService.sweepDepletion(storeId);
             }
             if (total > 0) log.info("Inventory automation sweep raised {} alert(s)", total);
+        });
+    }
+
+    /**
+     * DEL-21/22 — scheduled outlet open/close. Opt-in per outlet via the
+     * {@code auto_schedule=true} store setting; manual staff overrides hold
+     * until the next schedule boundary.
+     */
+    @Scheduled(fixedDelayString = "${f2c.jobs.outlet-schedule-delay-ms:60000}",
+            initialDelayString = "${f2c.jobs.initial-delay-ms:45000}")
+    public void sweepOutletOperatingSchedule() {
+        runWithNamedLock("f2c:job:outlet-schedule", () -> {
+            int n = outletScheduleService.sweepOperatingSchedule();
+            if (n > 0) log.info("Operating-schedule sweep applied {} transition(s)", n);
+        });
+    }
+
+    /**
+     * DEL-27 — delivery-delay escalation: bookings past ETA + grace raise a
+     * deduped DELIVERY_DELAY ops alert and notify staff + customer.
+     */
+    @Scheduled(fixedDelayString = "${f2c.jobs.delivery-ops-delay-ms:120000}",
+            initialDelayString = "${f2c.jobs.initial-delay-ms:75000}")
+    public void sweepDeliveryOperations() {
+        runWithNamedLock("f2c:job:delivery-ops", () -> {
+            int n = deliveryOperationsService.sweepDeliveryDelays();
+            if (n > 0) log.info("Delivery-delay sweep alerted {} order(s)", n);
         });
     }
 

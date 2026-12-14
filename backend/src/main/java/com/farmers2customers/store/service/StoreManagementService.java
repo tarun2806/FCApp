@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.farmers2customers.common.error.ApiException;
 import com.farmers2customers.common.error.ErrorCode;
+import com.farmers2customers.notification.service.StoreStaffNotifier;
 import com.farmers2customers.store.dto.HoursConfigDto;
 import com.farmers2customers.store.dto.HoursUpdateRequest;
 import com.farmers2customers.store.dto.StaffInput;
@@ -60,6 +61,7 @@ public class StoreManagementService {
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
     private final OutletScopeService outletScopeService;
+    private final StoreStaffNotifier staffNotifier;
 
     public StoreManagementService(StoreRepository storeRepository, StoreUserRepository storeUserRepository,
                                   StoreServiceAreaRepository serviceAreaRepository,
@@ -68,7 +70,8 @@ public class StoreManagementService {
                                   DeliverySlotRepository slotRepository,
                                   StoreSettingRepository settingRepository,
                                   UserRepository userRepository, RoleRepository roleRepository,
-                                  PasswordEncoder passwordEncoder, OutletScopeService outletScopeService) {
+                                  PasswordEncoder passwordEncoder, OutletScopeService outletScopeService,
+                                  StoreStaffNotifier staffNotifier) {
         this.storeRepository = storeRepository;
         this.storeUserRepository = storeUserRepository;
         this.serviceAreaRepository = serviceAreaRepository;
@@ -80,6 +83,7 @@ public class StoreManagementService {
         this.roleRepository = roleRepository;
         this.passwordEncoder = passwordEncoder;
         this.outletScopeService = outletScopeService;
+        this.staffNotifier = staffNotifier;
     }
 
     // ---------- public reads ----------
@@ -223,6 +227,7 @@ public class StoreManagementService {
             throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
                     "Expected reopening time must be in the future");
         }
+        boolean wasAccepting = s.isAcceptsOrders();
         s.setStatus(newLifecycle);
         s.setAcceptsOrders(newAccepts);
         if (newAccepts || newLifecycle != Store.Status.ACTIVE) {
@@ -235,8 +240,17 @@ public class StoreManagementService {
         if (acceptingOrders != null) {
             s.setOperatingChangedBy(actorId);
             s.setOperatingChangedAt(Instant.now());
+            // DEL-21: explicit staff toggles are MANUAL overrides — the
+            // schedule sweep yields to them until the next schedule boundary.
+            s.setOperatingSource("MANUAL");
         }
-        return toAdmin(storeRepository.save(s), staffUserIds(id));
+        Store saved = storeRepository.save(s);
+        // DEL-22: proactive offline alert to outlet staff on the
+        // accepting-orders true→false transition.
+        if (wasAccepting && !newAccepts) {
+            notifyStoreOffline(saved);
+        }
+        return toAdmin(saved, staffUserIds(id));
     }
 
     public StoreAdminDto getAdmin(Long id, List<Long> visibleStoreIds, boolean allOutlets) {
@@ -368,6 +382,11 @@ public class StoreManagementService {
                 d.setStartTime(LocalTime.parse(sl.startTime()));
                 d.setEndTime(LocalTime.parse(sl.endTime()));
                 d.setActive(sl.active() == null || sl.active());
+                if (sl.capacity() != null && sl.capacity() < 0) {
+                    throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
+                            "slot capacity must be >= 0");
+                }
+                d.setCapacity(sl.capacity());
                 slotRepository.save(d);
             }
         }
@@ -387,7 +406,7 @@ public class StoreManagementService {
         List<HoursConfigDto.SlotEntry> slots = storeId == null ? List.of()
                 : slotRepository.findByStoreId(storeId).stream()
                 .map(s -> new HoursConfigDto.SlotEntry(s.getSlotName(), s.getStartTime().toString(),
-                        s.getEndTime().toString(), s.isActive()))
+                        s.getEndTime().toString(), s.isActive(), s.getCapacity()))
                 .toList();
         Map<String, String> settings = new HashMap<>();
         settingRepository.findByStoreIdIsNull().forEach(s -> settings.put(s.getSettingKey(), s.getSettingValue()));
@@ -519,6 +538,21 @@ public class StoreManagementService {
     }
 
     // ---------- helpers ----------
+
+    /**
+     * DEL-22: in-app + push alert to every staff member of an outlet that
+     * just stopped accepting orders. Failures are logged, never propagated —
+     * an alerting problem must not roll back the status change.
+     */
+    private void notifyStoreOffline(Store store) {
+        String reason = store.getOfflineReason() == null || store.getOfflineReason().isBlank()
+                ? "manual update" : store.getOfflineReason();
+        String body = "Outlet " + store.getName() + " is offline (" + reason + ")."
+                + (store.getOfflineUntil() != null
+                        ? " Expected reopening: " + store.getOfflineUntil() : "");
+        staffNotifier.notifyStoreStaff(store.getId(), "STORE_OFFLINE", "Outlet offline", body,
+                "{\"storeId\":" + store.getId() + ",\"operatingStatus\":\"OFFLINE\"}");
+    }
 
     private Map<Long, List<Long>> staffMap() {
         Map<Long, List<Long>> map = new HashMap<>();

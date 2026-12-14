@@ -104,6 +104,10 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     /** In-flight fulfilment orders for the preparation-SLA sweep. */
     List<Order> findTop200ByStatusInOrderByUpdatedAtAsc(java.util.Collection<String> statuses);
 
+    /** Non-terminal orders already booked into a delivery slot — DEL-30 capacity count. */
+    long countByStoreIdAndDeliverySlotIdAndStatusNotIn(Long storeId, Long deliverySlotId,
+                                                     java.util.Collection<String> statuses);
+
     /** Delivered orders in range for fulfilment-time computation. */
     @Query("select o from Order o where (:storeIds is null or o.storeId in :storeIds) "
             + "and o.status = 'DELIVERED' and o.deliveredAt is not null "

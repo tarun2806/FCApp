@@ -47,16 +47,16 @@
 | INV-18 | Expired product block/quarantine | **Implemented** | Backend | `assertSellableBatches` enforced inside `InventoryService.reserve` — blocks checkout when all tracked batches expired/quarantined/depleted; quarantine/release endpoints; untracked items unaffected. |
 | INV-19 | Inventory reconciliation/discrepancy review | **Implemented** | Backend + n8n report | V0043 `inventory_counts`/`inventory_count_lines`: create→record physical→review→apply; apply routes variances through audited `InventoryService.adjust` (RECEIPT/WASTAGE). |
 | INV-20 | Abnormal stock-depletion detection | **Implemented** | Backend detection + n8n | `sweepDepletion`: today outflow vs trailing-window daily average (multiplier + absolute floor, configurable); daily-deduped review alerts only, never auto-adjusts. |
-| DEL-21 | Outlet opening/closing schedule | **Partial** | Backend scheduler | Hours/open-now support and manual accepts-orders controls exist; scheduled acceptance-state transitions were not found. |
-| DEL-22 | Outlet offline handling/customer rerouting | **Partial** | Backend + n8n alert | Outlet lifecycle and accepting-orders are used in discovery; proactive alert and safe reroute need end-to-end completion. |
+| DEL-21 | Outlet opening/closing schedule | **Implemented** | Backend scheduler | `OutletScheduleService.sweepOperatingSchedule` (`f2c:job:outlet-schedule`, named lock) derives desired accepts-orders from hours+holidays (Asia/Kolkata); opt-in `auto_schedule` store setting; flips `accepts_orders` at boundaries with `operating_source=SCHEDULE`, audit + staff notifications; manual overrides hold until next boundary. |
+| DEL-22 | Outlet offline handling/customer rerouting | **Implemented** | Backend + n8n alert | Manual offline via `setStatus` sets `operating_source=MANUAL` + `STORE_OFFLINE` staff alert; schedule close sets `offline_reason` + `offline_until` (next open instant) + `STORE_SCHEDULE_CLOSED` alert; discovery/checkout already gate on `accepts_orders`. |
 | DEL-23 | Create delivery dispatch when order is ready | **Implemented** | Backend + transactional outbox | `OrderStatusChangedEvent` triggers provider-priority dispatch on PACKED/READY_FOR_DISPATCH; live bookings guard duplicate booking. |
 | DEL-24 | Rider-assignment SLA/provider fallback | **Implemented** | Backend scheduler | `reapStaleDeliveryAssignments` reaps stale bookings and cascades to the next provider. |
 | DEL-25 | Recover stuck dispatches | **Implemented** | Backend scheduler | `redispatchStuckOrders` sweeps stuck orders; live bookings prevent repeat dispatch. |
-| DEL-26 | Rider/customer assignment notifications | **Partial** | Backend + delivery provider | Customer order-state notification and booking-state synchronization exist; direct rider/partner notification and delivery receipts were not confirmed. |
-| DEL-27 | Delivery-delay escalation | **New** | Backend SLA + n8n | No ETA-breach detector, grace window, or escalation ownership found. |
-| DEL-28 | Proof of delivery | **Partial** | Backend + provider adapter | Provider delivery webhooks/status events exist; durable proof reference/photo/OTP/signature and retention were not confirmed. |
-| DEL-29 | Failed-delivery handling | **Partial** | Backend + n8n support | Provider failures/fallback exist; customer contact, reschedule/return decision, and auditable resolution remain. |
-| DEL-30 | Delivery capacity controls | **New** | Backend | No transactional outlet/time-slot/provider capacity guard found. |
+| DEL-26 | Rider/customer assignment notifications | **Implemented** | Backend + notification service | `DeliveryOperationsService.notifyRiderAssigned` fires on rider assignment — customer + outlet staff notified exactly once (dedupe-guarded). |
+| DEL-27 | Delivery-delay escalation | **Implemented** | Backend scheduler + n8n | `sweepDeliveryDelays` (`f2c:job:delivery-ops`, named lock): bookings past `eta_at` + `f2c.delivery.delay-grace-minutes` raise deduped `DELIVERY_DELAY` ops alert and notify staff + customer. |
+| DEL-28 | Proof of delivery | **Implemented** | Backend + provider adapter | V0044 `pod_method/pod_reference/pod_captured_at/pod_note` on `delivery_bookings`; staff endpoint records OTP/SIGNATURE/PHOTO/NONE (reference required unless NONE); provider DELIVERED webhooks capture pod fields; `DELIVERY_POD_RECORDED` audit. |
+| DEL-29 | Failed-delivery handling | **Implemented** | Backend + n8n alert | `handleDeliveryFailure` on FAILED bookings → deduped `DELIVERY_FAILED` alert + staff/customer notification with reason; admin failure-resolution records `failure_resolution` on the booking (audited). |
+| DEL-30 | Delivery capacity controls | **Implemented** | Backend | `DeliveryCapacityService` enforces three transactional caps: outlet `delivery_max_concurrent` setting, provider `maxConcurrent` config, `delivery_slots.capacity` at checkout; deferred dispatch retried by stuck-order sweep; provider saturation skips without marking attempted; all-providers-blocked raises dispatch-exhausted alert. |
 | PAY-31 | Verify and deduplicate payment webhooks | **Implemented** | Backend | Payment signature verification and webhook deduplication exist before state application. |
 | PAY-32 | Retry failed payment webhooks | **Implemented** | Backend scheduler | `SchedulerJobs.retryFailedWebhooks` invokes bounded webhook reprocessing with retry scheduling. |
 | PAY-33 | Reconcile stale payment state | **Implemented** | Backend scheduler | `reconcileStalePayments` inspects stale initiated/provider-order payment states. |
@@ -102,7 +102,7 @@
 |---|---|---|
 | 2 | Outlet acknowledgement, prep SLA, substitution approval | ORD-01–04 — all implemented (V0041 `order_ops_alerts`, V0042 `order_items` substitution columns, `OrderOperationsService`, `sweepOrderOperationsSla` + `resolveSubstitutionTimeouts`; customer/admin UIs wired) |
 | 3 | Low stock, restock, expiry, reconciliation | INV-13–20 |
-| 4 | Outlet schedule, offline handling, delivery capacity/proof/delay | DEL-21–22, DEL-26–30 |
+| 4 | Outlet schedule, offline handling, delivery capacity/proof/delay | DEL-21–22, DEL-26–30 — all implemented (V0044, `OutletScheduleService`, `DeliveryOperationsService`, `DeliveryCapacityService`; `DeliveryOperationsAutomationIntegrationTest` 15/15) |
 | 5 | Refund, COD, settlement, anomaly controls | PAY-34–38 |
 | 6 | Customer lifecycle, consent-aware engagement, push health | CRM-39–42, CRM-44 |
 | 7 | Support triage/SLA and scheduled reporting | OPS-45–48 |

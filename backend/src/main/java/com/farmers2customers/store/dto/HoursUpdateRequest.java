@@ -14,5 +14,6 @@ public record HoursUpdateRequest(
 
     public record HolidayEntry(String date, String reason) {}
 
-    public record SlotEntry(String name, String startTime, String endTime, Boolean active) {}
+    public record SlotEntry(String name, String startTime, String endTime, Boolean active,
+                            Integer capacity) {}
 }

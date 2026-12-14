@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -43,7 +44,8 @@ public class DeliveryService {
 
     public record BookingDto(Long id, Long orderId, String providerCode, String providerBookingId,
                              String status, BigDecimal deliveryFee, Instant etaAt,
-                             String failureReason) {}
+                             String failureReason, String podMethod, String podReference,
+                             Instant podCapturedAt, String failureResolution) {}
 
     private final DeliveryProviderRepository providerRepository;
     private final DeliveryBookingRepository bookingRepository;
@@ -54,6 +56,9 @@ public class DeliveryService {
     private final Map<String, DeliveryProviderAdapter> adapters;
     private final ObjectMapper objectMapper;
     private final AuditService auditService;
+    private final DeliveryCapacityService capacityService;
+    private final DeliveryOperationsService operationsService;
+    private final DeliveryDispatchService dispatchService;
 
     public DeliveryService(DeliveryProviderRepository providerRepository,
                            DeliveryBookingRepository bookingRepository,
@@ -63,7 +68,10 @@ public class DeliveryService {
                            WebhookDedupService webhookDedup,
                            List<DeliveryProviderAdapter> adapterList,
                            ObjectMapper objectMapper,
-                           AuditService auditService) {
+                           AuditService auditService,
+                           DeliveryCapacityService capacityService,
+                           DeliveryOperationsService operationsService,
+                           DeliveryDispatchService dispatchService) {
         this.providerRepository = providerRepository;
         this.bookingRepository = bookingRepository;
         this.eventRepository = eventRepository;
@@ -74,6 +82,9 @@ public class DeliveryService {
                 .collect(Collectors.toMap(DeliveryProviderAdapter::code, a -> a));
         this.objectMapper = objectMapper;
         this.auditService = auditService;
+        this.capacityService = capacityService;
+        this.operationsService = operationsService;
+        this.dispatchService = dispatchService;
     }
 
     // ---------- provider administration ----------
@@ -159,6 +170,16 @@ public class DeliveryService {
         if (existing.isPresent()) {
             return toDto(existing.get(), p.getCode());
         }
+        // DEL-30: transactional capacity guard — outlet and provider caps are
+        // counted inside this transaction so check-and-book cannot race.
+        if (capacityService.storeAtCapacity(order.getStoreId())) {
+            throw ApiException.conflict(ErrorCode.CONFLICT,
+                    "Outlet delivery capacity reached — try again later");
+        }
+        if (capacityService.providerAtCapacity(p)) {
+            throw ApiException.conflict(ErrorCode.CONFLICT,
+                    "Delivery provider " + providerCode + " is at capacity");
+        }
         BigDecimal fee = deliveryCharge != null ? deliveryCharge
                 : adapter.quote(order, configOf(p)).fee();
         DeliveryBooking booking = bookingRepository.save(DeliveryBooking.of(orderId, p.getId(),
@@ -238,10 +259,16 @@ public class DeliveryService {
                         .ifPresent(b -> {
                             if (ev.status() != null) {
                                 b.setStatus(ev.status());
+                                applyWebhookProof(b, ev);
                                 bookingRepository.save(b);
                             }
                             eventRepository.save(DeliveryEvent.of(b.getId(), "WEBHOOK",
                                     ev.status(), ev.note()));
+                            // DEL-26/29: assignment notification + failure alerting.
+                            operationsService.notifyRiderAssigned(b);
+                            if ("FAILED".equalsIgnoreCase(ev.status() == null ? "" : ev.status())) {
+                                operationsService.handleDeliveryFailure(b, ev.note());
+                            }
                         });
             }
             we.markProcessed();
@@ -250,6 +277,96 @@ public class DeliveryService {
             webhookDedup.markProcessingFailed(we.getId(), e.getMessage());
             throw e;
         }
+    }
+
+    // ---------- proof of delivery & failure resolution (DEL-28/29) ----------
+
+    private static final Set<String> POD_METHODS = Set.of("OTP", "SIGNATURE", "PHOTO", "NONE");
+    private static final Set<String> FAILURE_ACTIONS =
+            Set.of("RESCHEDULE", "RETURN_TO_OUTLET", "REFUND_REVIEW");
+
+    /**
+     * DEL-28 — records proof of delivery on the order's latest live booking.
+     * OTP/SIGNATURE/PHOTO require a provider-side reference; NONE records an
+     * explicit "no artefact" acknowledgement. Audited + timeline event.
+     */
+    public BookingDto recordProof(Long storeId, Long orderId, String method,
+                                  String reference, String note, Long actorId) {
+        orderForStore(storeId, orderId);
+        String m = method == null ? "" : method.trim().toUpperCase();
+        if (!POD_METHODS.contains(m)) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
+                    "pod method must be one of OTP, SIGNATURE, PHOTO, NONE");
+        }
+        if (!"NONE".equals(m) && (reference == null || reference.isBlank())) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
+                    "proof reference is required for method " + m);
+        }
+        DeliveryBooking b = bookingRepository.findFirstByOrderIdOrderByIdDesc(orderId)
+                .filter(x -> !"CANCELLED".equals(x.getStatus()) && !"FAILED".equals(x.getStatus()))
+                .orElseThrow(() -> ApiException.notFound(ErrorCode.NOT_FOUND,
+                        "No delivery booking for this order"));
+        b.setPodMethod(m);
+        b.setPodReference("NONE".equals(m) ? null : reference.trim());
+        b.setPodNote(note);
+        b.setPodCapturedAt(Instant.now());
+        bookingRepository.save(b);
+        eventRepository.save(DeliveryEvent.of(b.getId(), "PROOF_OF_DELIVERY",
+                b.getStatus(), "POD " + m + (note == null ? "" : " — " + note)));
+        auditService.recordChange(actorId, "STAFF", "DELIVERY_POD_RECORDED",
+                "delivery_booking", String.valueOf(b.getId()), storeId, null, null, null);
+        return toDto(b, providerCodeOf(b));
+    }
+
+    /**
+     * DEL-29 — staff resolution for a failed delivery. RESCHEDULE re-enters
+     * the provider waterfall (already-attempted providers are skipped, so the
+     * order cascades to the next carrier); RETURN_TO_OUTLET and REFUND_REVIEW
+     * only record the decision — the order itself is handled through the
+     * normal order operations.
+     */
+    public BookingDto resolveFailure(Long storeId, Long orderId, String action,
+                                     String note, Long actorId) {
+        orderForStore(storeId, orderId);
+        String a = action == null ? "" : action.trim().toUpperCase();
+        if (!FAILURE_ACTIONS.contains(a)) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
+                    "action must be one of RESCHEDULE, RETURN_TO_OUTLET, REFUND_REVIEW");
+        }
+        DeliveryBooking b = bookingRepository.findFirstByOrderIdOrderByIdDesc(orderId)
+                .filter(x -> "FAILED".equals(x.getStatus()) && x.getFailureResolution() == null)
+                .orElseThrow(() -> ApiException.conflict(ErrorCode.CONFLICT,
+                        "No unresolved failed delivery booking for this order"));
+        b.setFailureResolution(a);
+        b.setResolvedAt(Instant.now());
+        b.setResolvedBy(actorId);
+        bookingRepository.save(b);
+        eventRepository.save(DeliveryEvent.of(b.getId(), "FAILURE_RESOLUTION",
+                "FAILED", a + (note == null ? "" : " — " + note)));
+        auditService.recordChange(actorId, "STAFF", "DELIVERY_FAILURE_RESOLVED",
+                "delivery_booking", String.valueOf(b.getId()), storeId, null, null, null);
+        if ("RESCHEDULE".equals(a)) {
+            // New waterfall attempt; failed provider rows stay on record so
+            // they are skipped and the cascade continues downstream.
+            dispatchService.dispatchForOrder(orderId);
+        }
+        return toDto(b, providerCodeOf(b));
+    }
+
+    private void applyWebhookProof(DeliveryBooking b,
+                                   DeliveryProviderAdapter.WebhookEvent ev) {
+        if (!"DELIVERED".equalsIgnoreCase(ev.status() == null ? "" : ev.status())) {
+            return;
+        }
+        if (ev.podMethod() != null && !ev.podMethod().isBlank()) {
+            b.setPodMethod(ev.podMethod().trim().toUpperCase());
+            b.setPodReference(ev.podReference());
+            b.setPodCapturedAt(Instant.now());
+        }
+    }
+
+    private String providerCodeOf(DeliveryBooking b) {
+        return providerRepository.findById(b.getProviderId()).map(DeliveryProvider::getCode).orElse(null);
     }
 
     // ---------- internals ----------
@@ -282,6 +399,8 @@ public class DeliveryService {
 
     private BookingDto toDto(DeliveryBooking b, String providerCode) {
         return new BookingDto(b.getId(), b.getOrderId(), providerCode, b.getProviderBookingId(),
-                b.getStatus(), b.getDeliveryFee(), b.getEtaAt(), b.getFailureReason());
+                b.getStatus(), b.getDeliveryFee(), b.getEtaAt(), b.getFailureReason(),
+                b.getPodMethod(), b.getPodReference(), b.getPodCapturedAt(),
+                b.getFailureResolution());
     }
 }

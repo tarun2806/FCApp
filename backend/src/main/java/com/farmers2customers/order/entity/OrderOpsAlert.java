@@ -24,6 +24,8 @@ public class OrderOpsAlert {
     public static final String KIND_NEW_ORDER = "NEW_ORDER";
     public static final String KIND_ACK_SLA = "ACK_SLA";
     public static final String KIND_PREP_SLA = "PREP_SLA";
+    public static final String KIND_DELIVERY_DELAY = "DELIVERY_DELAY";
+    public static final String KIND_DELIVERY_FAILED = "DELIVERY_FAILED";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

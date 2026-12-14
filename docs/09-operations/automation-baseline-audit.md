@@ -65,16 +65,16 @@ Counts: **16 Implemented · 18 Partial · 16 New** (was 12/21/17 before Phase 2)
 | INV-18 | Expired product block/quarantine | New | 3 (same dependency) |
 | INV-19 | Inventory reconciliation | Partial | 3 |
 | INV-20 | Abnormal stock-depletion detection | New | 3 |
-| DEL-21 | Outlet opening/closing schedule | Partial | 4 |
-| DEL-22 | Outlet offline handling/rerouting | Partial | 4 |
+| DEL-21 | Outlet opening/closing schedule | Implemented | — |
+| DEL-22 | Outlet offline handling/rerouting | Implemented | — |
 | DEL-23 | Create delivery dispatch when ready | Implemented | — |
 | DEL-24 | Rider-assignment SLA/provider fallback | Implemented | — |
 | DEL-25 | Recover stuck dispatches | Implemented | — |
-| DEL-26 | Rider/customer assignment notifications | Partial | 4 |
-| DEL-27 | Delivery-delay escalation | New | 4 |
-| DEL-28 | Proof of delivery | Partial | 4 |
-| DEL-29 | Failed-delivery handling | Partial | 4 |
-| DEL-30 | Delivery capacity controls | New | 4 |
+| DEL-26 | Rider/customer assignment notifications | Implemented | — |
+| DEL-27 | Delivery-delay escalation | Implemented | — |
+| DEL-28 | Proof of delivery | Implemented | — |
+| DEL-29 | Failed-delivery handling | Implemented | — |
+| DEL-30 | Delivery capacity controls | Implemented | — |
 | PAY-31 | Verify + dedupe payment webhooks | Implemented | — |
 | PAY-32 | Retry failed payment webhooks | Implemented | — |
 | PAY-33 | Reconcile stale payment state | Implemented | — |
@@ -109,7 +109,19 @@ Counts: **16 Implemented · 18 Partial · 16 New** (was 12/21/17 before Phase 2)
 - **DEL-23** dispatch creation: `DeliveryDispatchOutboxConsumer` consumes `OrderStatusChangedEvent` → `DeliveryDispatchService.handleOrderStatusChanged` creates booking on ready-for-dispatch transition. Idempotent via outbox event ID + dispatch state checks.
 - **DEL-24** rider SLA/fallback: provider waterfall + assignment reaper in `SchedulerJobs` (`delivery-dispatch-sweep`).
 - **DEL-25** stuck dispatch recovery: `delivery-dispatch-sweep` job + outbox stale-processing recovery.
-- **DEL-26** booking-state sync: same consumer path synchronizes booking state on status events; **customer/rider push notifications on assignment are Partial** — Phase 4 scope.
+- **DEL-26** booking-state sync: same consumer path synchronizes booking state on status events; assignment notifications completed in Phase 4 (`DeliveryOperationsService.notifyRiderAssigned`).
+
+## 5b. Phase-4 verification notes (DEL-21/22/26–30)
+
+- **DEL-21** scheduled transitions: `OutletScheduleService.sweepOperatingSchedule` under `f2c:job:outlet-schedule` named lock; per-store opt-in `auto_schedule=true`; derives open/closed from `store_operating_hours`/`store_holidays` in Asia/Kolkata (same rules as `openNow`); sets `operating_source=SCHEDULE`, audits `STORE_STATUS_CHANGED`, notifies staff (`STORE_OPEN`/`STORE_SCHEDULE_CLOSED`). MANUAL overrides hold until the next schedule boundary, then schedule resumes.
+- **DEL-22** offline handling: `StoreManagementService.setStatus` manual offline → `operating_source=MANUAL` + `STORE_OFFLINE` staff fan-out (`StoreStaffNotifier`); scheduled close carries `offline_reason` + `offline_until` = next open instant. Discovery/checkout already gate on `accepts_orders`; no order-level reroute (outlets are chosen at checkout, not re-allocated post-order).
+- **DEL-26** assignment notifications: `notifyRiderAssigned` on rider-assignment transitions — customer + all outlet staff exactly once.
+- **DEL-27** delay escalation: `sweepDeliveryDelays` under `f2c:job:delivery-ops` — bookings in live statuses past `eta_at + f2c.delivery.delay-grace-minutes` raise deduped `DELIVERY_DELAY` `order_ops_alerts` row + staff/customer notification.
+- **DEL-28** proof of delivery: V0044 adds `pod_method/pod_reference/pod_captured_at/pod_note` to `delivery_bookings`; `POST .../delivery/proof` (OTP/SIGNATURE/PHOTO/NONE, reference required unless NONE) and provider DELIVERED webhooks both capture POD; `DELIVERY_POD_RECORDED` audit.
+- **DEL-29** failed delivery: `handleDeliveryFailure` on FAILED bookings → deduped `DELIVERY_FAILED` alert + notifications; `POST .../delivery/failure-resolution` (`resolveFailure`) records `failure_resolution` action/note — auditable, staff-driven (no auto-reschedule).
+- **DEL-30** capacity: `DeliveryCapacityService` — outlet cap `delivery_max_concurrent` store setting, provider cap `maxConcurrent` in provider `config_json`, slot cap `delivery_slots.capacity` enforced at checkout; all evaluated inside booking/checkout transactions; capacity-blocked dispatch defers (sweep retries) and provider-saturation skips without burning the provider-attempt marker; all-blocked raises dispatch-exhausted alert.
+- **Infra fix (cross-cutting):** `hibernate.type.java_time_use_direct_jdbc=true` added to `application.yml` — `hibernate.jdbc.time_zone=UTC` was shifting `LocalTime`/`LocalDate` wall-clock columns by the JVM offset on read/write (broke `chk_hours_time` on `store_operating_hours` inserts and mis-read hours/slots). ⚠️ Existing rows written before this change may carry shifted wall-clock values — verify/rewrite `store_operating_hours`, `store_holidays`, `delivery_slots` time columns on environments with real data.
+- Tests: `DeliveryOperationsAutomationIntegrationTest` 15/15.
 
 ## 6. Email exclusion check (runbook Phase 0 task 7)
 
@@ -122,7 +134,7 @@ Confirmed: `f2c.events.outbox.types` defaults to `OrderStatusChangedEvent` only.
 - **Physical-count reconciliation:** no count/session entities found → INV-19 needs new tables.
 - **Support SLA timers:** ticket entity exists (`support/service/TicketService`); no SLA deadline fields → OPS-46 needs migration.
 - **Settlement/COD records:** no settlement entities found → PAY-36/37 need new tables.
-- **Delivery capacity:** no slot/capacity model found → DEL-30 needs design.
+- **Delivery capacity:** no slot/capacity model found → DEL-30 needs design. *(Resolved in Phase 4: `delivery_slots.capacity` + `DeliveryCapacityService`.)*
 - **n8n has zero DB access by design** — all state changes must go through authenticated backend APIs (runbook restriction already satisfied architecturally).
 
 ## 8. Risks
@@ -141,7 +153,7 @@ Confirmed: `f2c.events.outbox.types` defaults to `OrderStatusChangedEvent` only.
 | 2 | Phase 1 | Event envelope + signed n8n delivery + docs + tests | — |
 | 3 | Phase 2 | ORD-01–04 | ✅ done (this branch) |
 | 4 | Phase 3 | INV-13–20 | Phase 1 for n8n alerts; batch-model audit first |
-| 5 | Phase 4 | DEL-21/22/26–30 | Phase 1 |
+| 5 | Phase 4 | DEL-21/22/26–30 | Phase 1 | ✅ done |
 | 6 | Phase 5 | PAY-34–38 + ORD-06 | Phase 1 |
 | 7 | Phase 6 | CRM-39–42/44 | Phase 1 |
 | 8 | Phase 7 | OPS-45–48 | Phase 1 |

@@ -19,6 +19,11 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+        # LocalTime/LocalDate/LocalDate have no zone — bypass the UTC jdbc.time_zone
+        # conversion or wall-clock columns (operating hours, delivery slots) shift
+        # by the JVM offset on read/write.
+        type:
+          java_time_use_direct_jdbc: true
   flyway:
     enabled: true
   lifecycle:
@@ -156,10 +161,15 @@ f2c:
     # without a rider past the SLA are cancelled and cascaded downstream.
     auto-dispatch-enabled: ${F2C_DELIVERY_AUTO_DISPATCH:true}
     rider-assignment-sla-minutes: ${F2C_DELIVERY_SLA_MINUTES:30}
+    # DEL-27: bookings out for delivery past etaAt + this grace raise a
+    # DELIVERY_DELAY ops alert (deduped per order).
+    delay-grace-minutes: ${F2C_DELIVERY_DELAY_GRACE_MINUTES:15}
   jobs:
     # Periodic jobs guarded by MySQL GET_LOCK so only one instance runs them.
     reservation-expiry-delay-ms: ${F2C_JOB_EXPIRY_MS:60000}
     delivery-dispatch-delay-ms: ${F2C_JOB_DELIVERY_MS:60000}
+    outlet-schedule-delay-ms: ${F2C_JOB_OUTLET_SCHEDULE_MS:60000}
+    delivery-ops-delay-ms: ${F2C_JOB_DELIVERY_OPS_MS:120000}
     notification-dispatch-delay-ms: ${F2C_JOB_NOTIFY_MS:30000}
     order-ops-delay-ms: ${F2C_JOB_ORDER_OPS_MS:60000}
     inventory-automation-delay-ms: ${F2C_JOB_INVENTORY_MS:300000}
