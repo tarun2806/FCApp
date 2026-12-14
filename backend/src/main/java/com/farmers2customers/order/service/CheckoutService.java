@@ -94,6 +94,7 @@ public class CheckoutService {
     private final ObjectMapper objectMapper;
     private final com.farmers2customers.common.event.DomainEvents domainEvents;
     private final com.farmers2customers.store.service.StoreManagementService storeManagementService;
+    private final com.farmers2customers.serviceability.service.StoreDiscoveryService storeDiscoveryService;
     private final boolean onlinePaymentsEnabled;
     private final org.springframework.transaction.support.TransactionTemplate txTemplate;
 
@@ -110,6 +111,7 @@ public class CheckoutService {
                            ObjectMapper objectMapper,
                            com.farmers2customers.common.event.DomainEvents domainEvents,
                            com.farmers2customers.store.service.StoreManagementService storeManagementService,
+                           com.farmers2customers.serviceability.service.StoreDiscoveryService storeDiscoveryService,
                            org.springframework.transaction.PlatformTransactionManager transactionManager,
                            @Value("${f2c.payments.online-enabled:false}") boolean onlinePaymentsEnabled) {
         this.cartRepository = cartRepository;
@@ -134,6 +136,7 @@ public class CheckoutService {
         this.objectMapper = objectMapper;
         this.domainEvents = domainEvents;
         this.storeManagementService = storeManagementService;
+        this.storeDiscoveryService = storeDiscoveryService;
         this.onlinePaymentsEnabled = onlinePaymentsEnabled;
         this.txTemplate = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
     }
@@ -295,6 +298,13 @@ public class CheckoutService {
         Cart cart = cartRepository.findByUserId(userId).orElse(null);
         Long storeId = cart == null ? null : cart.getStoreId();
         QuoteComputation q = compute(userId, req.couponCode(), req.slotId());
+        if (storeId != null && req.addressId() != null) {
+            boolean serviceable = storeDiscoveryService.discoverForAddress(userId, req.addressId())
+                    .outlets().stream().anyMatch(o -> o.storeId().equals(storeId));
+            if (!serviceable) {
+                q.issues().add("Selected address is not serviceable by this outlet");
+            }
+        }
         Store store = storeId == null ? null : storeRepository.findById(storeId).orElse(null);
 
         List<CheckoutQuoteDto.Item> items = q.lines().stream().map(l ->
@@ -443,6 +453,12 @@ public class CheckoutService {
                 || !lockedStore.isAcceptsOrders()) {
             throw ApiException.conflict(ErrorCode.CONFLICT,
                     "Selected outlet is not accepting orders");
+        }
+        boolean addressServiceable = storeDiscoveryService.discoverForAddress(userId, address.getId())
+                .outlets().stream().anyMatch(o -> o.storeId().equals(cart.getStoreId()));
+        if (!addressServiceable) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
+                    "Selected address is not serviceable by this outlet");
         }
         QuoteComputation q = compute(userId, req.couponCode(), req.slotId());
         if (!q.issues().isEmpty()) {

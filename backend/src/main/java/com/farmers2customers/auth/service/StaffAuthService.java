@@ -12,6 +12,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import com.farmers2customers.common.audit.AuditService;
 import com.farmers2customers.common.error.ApiException;
 import com.farmers2customers.common.error.ErrorCode;
+import com.farmers2customers.common.security.JwtTokenProvider;
 import com.farmers2customers.common.security.LoginThrottle;
 import com.farmers2customers.common.security.SecurityProperties;
 import com.farmers2customers.user.service.UserAccount;
@@ -53,11 +54,13 @@ public class StaffAuthService {
     private final SecurityProperties properties;
     private final MeterRegistry meters;
     private final StaffMfaService staffMfaService;
+    private final JwtTokenProvider jwtTokenProvider;
 
     public StaffAuthService(UserAccountService userAccountService, PasswordEncoder passwordEncoder,
                             TokenService tokenService, AuditService auditService,
                             LoginThrottle loginThrottle, SecurityProperties properties,
-                            MeterRegistry meters, StaffMfaService staffMfaService) {
+                            MeterRegistry meters, StaffMfaService staffMfaService,
+                            JwtTokenProvider jwtTokenProvider) {
         this.userAccountService = userAccountService;
         this.passwordEncoder = passwordEncoder;
         this.tokenService = tokenService;
@@ -66,12 +69,14 @@ public class StaffAuthService {
         this.properties = properties;
         this.meters = meters;
         this.staffMfaService = staffMfaService;
+        this.jwtTokenProvider = jwtTokenProvider;
     }
 
     public record LoginResult(TokenService.IssuedTokens tokens, UserAccount user,
-                              boolean mfaRequired, String challengeToken, long challengeExpiresIn) {
+                              boolean mfaRequired, String challengeToken, long challengeExpiresIn,
+                              boolean mfaEnrollmentRequired, String mfaEnrollmentToken) {
         public LoginResult(TokenService.IssuedTokens tokens, UserAccount user) {
-            this(tokens, user, false, null, 0L);
+            this(tokens, user, false, null, 0L, false, null);
         }
     }
 
@@ -116,7 +121,14 @@ public class StaffAuthService {
         if (staffMfaService.isMfaEnabled(account.id())) {
             var challenge = staffMfaService.createChallenge(account.id());
             auditService.recordAuth("STAFF_LOGIN_MFA_CHALLENGE", account.id(), ipAddress, userAgent, null);
-            return new LoginResult(null, account, true, challenge.challengeToken(), challenge.expiresInSeconds());
+            return new LoginResult(null, account, true, challenge.challengeToken(), challenge.expiresInSeconds(),
+                    false, null);
+        }
+        boolean privileged = account.roles().stream().anyMatch(StaffMfaService.MFA_ELIGIBLE_ROLES::contains);
+        if (privileged && properties.isMfaRequiredForPrivileged()) {
+            String bootstrapToken = jwtTokenProvider.issueMfaBootstrapToken(account.id());
+            auditService.recordAuth("STAFF_LOGIN_MFA_ENROLLMENT_REQUIRED", account.id(), ipAddress, userAgent, null);
+            return new LoginResult(null, account, false, null, 300L, true, bootstrapToken);
         }
         TokenService.IssuedTokens tokens = tokenService.issuePair(account, userAgent, ipAddress);
         return new LoginResult(tokens, account);

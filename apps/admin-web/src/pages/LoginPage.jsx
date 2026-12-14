@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 
+import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { APP_NAME } from '../constants/config.js';
@@ -9,7 +10,7 @@ import BrandWordmark from '../components/BrandWordmark.jsx';
 import { FadeIn } from '../components/animate.jsx';
 
 export default function LoginPage() {
-  const { staffLogin, verifyStaffMfa, isAuthed, ready } = useAuth();
+  const { staffLogin, verifyStaffMfa, completeMfaSession, isAuthed, ready } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   // Post-login destination — only same-app paths are honored.
@@ -20,6 +21,10 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [challengeToken, setChallengeToken] = useState(null);
+  const [enrollToken, setEnrollToken] = useState(null);
+  const [enrollData, setEnrollData] = useState(null);
+  const [recoveryCodes, setRecoveryCodes] = useState(null);
+  const [pendingSession, setPendingSession] = useState(null);
   const [mfaCode, setMfaCode] = useState('');
   const [useRecovery, setUseRecovery] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -44,6 +49,23 @@ export default function LoginPage() {
     e.preventDefault();
     setBusy(true);
     try {
+      if (pendingSession) {
+        completeMfaSession(pendingSession);
+        navigate(next, { replace: true });
+        return;
+      }
+      if (enrollToken) {
+        const res = await api('/auth/staff/mfa/confirm', {
+          method: 'POST',
+          auth: false,
+          headers: { Authorization: `Bearer ${enrollToken}` },
+          body: { code: mfaCode.trim() },
+        });
+        setRecoveryCodes(res.recoveryCodes || []);
+        setPendingSession(res);
+        setMfaCode('');
+        return;
+      }
       if (challengeToken) {
         await verifyStaffMfa(challengeToken, useRecovery ? { recoveryCode: mfaCode.trim() } : { code: mfaCode.trim() });
         navigate(next, { replace: true });
@@ -52,6 +74,17 @@ export default function LoginPage() {
       const res = await staffLogin(email.trim(), password);
       if (res?.mfaRequired && res?.challengeToken) {
         setChallengeToken(res.challengeToken);
+        setMfaCode('');
+        return;
+      }
+      if (res?.mfaEnrollmentRequired && res?.mfaEnrollmentToken) {
+        const enrolled = await api('/auth/staff/mfa/enroll', {
+          method: 'POST',
+          auth: false,
+          headers: { Authorization: `Bearer ${res.mfaEnrollmentToken}` },
+        });
+        setEnrollToken(res.mfaEnrollmentToken);
+        setEnrollData(enrolled);
         setMfaCode('');
         return;
       }
@@ -75,7 +108,36 @@ export default function LoginPage() {
         {notice && (
           <p className="mb-4 rounded-md bg-accent-soft px-3 py-2 text-sm text-warning">{notice}</p>
         )}
-        {!challengeToken ? (
+        {recoveryCodes ? (
+          <div className="mb-4 space-y-3">
+            <p className="rounded-md bg-brand-soft px-3 py-2 text-xs font-medium text-brand-dark">
+              MFA enabled. Save these 8 single-use recovery codes before continuing — they will not be shown again.
+            </p>
+            <div className="grid grid-cols-2 gap-1.5">
+              {recoveryCodes.map((c) => (
+                <code key={c} className="rounded bg-canvas px-2 py-1 text-center font-mono text-[11px] font-semibold text-ink ring-1 ring-line">
+                  {c}
+                </code>
+              ))}
+            </div>
+          </div>
+        ) : enrollToken && enrollData ? (
+          <div className="mb-4 space-y-3">
+            <p className="rounded-md bg-accent-soft px-3 py-2 text-xs text-warning">
+              Two-factor authentication is required for your role. Add this secret to your authenticator app and enter the 6-digit code.
+            </p>
+            <div className="rounded-md bg-canvas p-2.5 text-xs">
+              <p className="font-medium text-muted">Base32 Secret</p>
+              <p className="mt-0.5 select-all font-mono text-xs font-bold text-ink">{enrollData.secret}</p>
+            </div>
+            <label className="block">
+              <span className="mb-1 block text-xs font-medium text-ink-soft">Authenticator code</span>
+              <input type="text" required autoFocus autoComplete="one-time-code" placeholder="000000"
+                className="w-full rounded-md border border-line px-3 py-2 font-mono text-sm tracking-wider focus:border-brand focus:outline-none"
+                value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} />
+            </label>
+          </div>
+        ) : !challengeToken ? (
           <>
             <label className="mb-3 block">
               <span className="mb-1 block text-xs font-medium text-ink-soft">Email</span>
@@ -121,7 +183,11 @@ export default function LoginPage() {
           </div>
         )}
         <button type="submit" disabled={busy} className="btn-primary w-full">
-          {busy ? 'Verifying…' : challengeToken ? 'Verify & sign in' : 'Sign in'}
+          {busy ? 'Verifying…'
+            : recoveryCodes ? 'I saved my codes — Continue'
+              : enrollToken ? 'Confirm & enable MFA'
+                : challengeToken ? 'Verify & sign in'
+                  : 'Sign in'}
         </button>
       </form></FadeIn>
     </div>

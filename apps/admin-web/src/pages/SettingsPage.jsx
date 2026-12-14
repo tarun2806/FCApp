@@ -62,10 +62,11 @@ export default function SettingsPage() {
   const isAdmin = isAllOutlet(user?.roles || []);
   const canMfa = (user?.roles || []).some((r) => r === 'SUPER_ADMIN' || r === 'BUSINESS_OWNER');
   const [tab, setTab] = useState(isAdmin ? 'global' : 'outlet');
+  const [mfaStatus, setMfaStatus] = useState(null);
   const [mfaEnroll, setMfaEnroll] = useState(null);
   const [mfaCode, setMfaCode] = useState('');
   const [recoveryCodes, setRecoveryCodes] = useState(null);
-  const [disableForm, setDisableForm] = useState({ password: '', code: '' });
+  const [disableForm, setDisableForm] = useState({ password: '', code: '', useRecovery: false });
   const [mfaBusy, setMfaBusy] = useState(false);
   const [global, setGlobal] = useState(null);
   const [outlet, setOutlet] = useState(null);
@@ -84,6 +85,9 @@ export default function SettingsPage() {
     const patch = (k, v) => { if (!cancelled) setLoading((l) => ({ ...l, [k]: v })); };
     setLoading((l) => ({ ...l, outlet: !!scopeStore }));
 
+    if (canMfa) {
+      api('/auth/staff/mfa/status').then(setMfaStatus).catch(() => {});
+    }
     if (isAdmin) {
       (async () => {
         try { setGlobal(await api('/admin/settings')); }
@@ -167,6 +171,7 @@ export default function SettingsPage() {
       setRecoveryCodes(res.recoveryCodes || []);
       setMfaEnroll(null);
       setMfaCode('');
+      api('/auth/staff/mfa/status').then(setMfaStatus).catch(() => {});
       toast('Two-factor authentication enabled');
     } catch (err) { toastError(err.message); }
     finally { setMfaBusy(false); }
@@ -178,10 +183,16 @@ export default function SettingsPage() {
     try {
       await api('/auth/staff/mfa/disable', {
         method: 'POST',
-        body: { password: disableForm.password, code: disableForm.code.trim() },
+        body: {
+          password: disableForm.password,
+          ...(disableForm.useRecovery
+            ? { recoveryCode: disableForm.code.trim() }
+            : { code: disableForm.code.trim() }),
+        },
       });
-      setDisableForm({ password: '', code: '' });
+      setDisableForm({ password: '', code: '', useRecovery: false });
       setRecoveryCodes(null);
+      api('/auth/staff/mfa/status').then(setMfaStatus).catch(() => {});
       toast('Two-factor authentication disabled');
     } catch (err) { toastError(err.message); }
     finally { setMfaBusy(false); }
@@ -329,7 +340,14 @@ export default function SettingsPage() {
       {tab === 'security' && canMfa && (
         <Card className="max-w-3xl space-y-6 p-6">
           <div className="border-b border-line pb-3">
-            <h2 className="text-base font-semibold text-ink">Two-Factor Authentication (TOTP)</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-ink">Two-Factor Authentication (TOTP)</h2>
+              {mfaStatus && (
+                <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${mfaStatus.mfaEnabled ? 'bg-brand-soft text-brand-dark' : 'bg-accent-soft text-warning'}`}>
+                  {mfaStatus.mfaEnabled ? `Enabled (${mfaStatus.remainingRecoveryCodes} recovery codes left)` : 'Not enabled'}
+                </span>
+              )}
+            </div>
             <p className="mt-0.5 text-xs text-muted">
               Protect SUPER_ADMIN and BUSINESS_OWNER accounts with an authenticator app and single-use recovery codes.
             </p>
@@ -396,14 +414,20 @@ export default function SettingsPage() {
                 <input type="password" required className={inputCls()} value={disableForm.password}
                   onChange={(e) => setDisableForm({ ...disableForm, password: e.target.value })} />
               </Field>
-              <Field label="Authenticator code">
-                <input type="text" required placeholder="000000" className={inputCls()} value={disableForm.code}
+              <Field label={disableForm.useRecovery ? 'Recovery code' : 'Authenticator code'}>
+                <input type="text" required placeholder={disableForm.useRecovery ? 'XXXXX-XXXXX' : '000000'} className={inputCls()} value={disableForm.code}
                   onChange={(e) => setDisableForm({ ...disableForm, code: e.target.value })} />
               </Field>
             </div>
-            <button type="submit" className="btn-secondary" disabled={mfaBusy}>
-              {mfaBusy ? 'Disabling…' : 'Disable MFA'}
-            </button>
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="submit" className="btn-secondary" disabled={mfaBusy}>
+                {mfaBusy ? 'Disabling…' : 'Disable MFA'}
+              </button>
+              <button type="button" className="text-xs font-medium text-brand hover:underline"
+                onClick={() => setDisableForm((f) => ({ ...f, useRecovery: !f.useRecovery, code: '' }))}>
+                {disableForm.useRecovery ? 'Use authenticator code instead' : 'Use a recovery code instead'}
+              </button>
+            </div>
           </form>
         </Card>
       )}

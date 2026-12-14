@@ -31,6 +31,8 @@ public class SecurityProperties {
     private Duration refreshRotationGrace = Duration.ofSeconds(30);
     /** Base64 or raw passphrase for AES-256-GCM encryption of staff TOTP secrets at rest. */
     private String mfaEncryptionKey = "";
+    /** Require TOTP MFA enrollment for SUPER_ADMIN and BUSINESS_OWNER logins. */
+    private boolean mfaRequiredForPrivileged = true;
 
     public Jwt getJwt() { return jwt; }
     public Otp getOtp() { return otp; }
@@ -50,6 +52,8 @@ public class SecurityProperties {
     public void setRefreshRotationGrace(Duration refreshRotationGrace) { this.refreshRotationGrace = refreshRotationGrace; }
     public String getMfaEncryptionKey() { return mfaEncryptionKey; }
     public void setMfaEncryptionKey(String mfaEncryptionKey) { this.mfaEncryptionKey = mfaEncryptionKey; }
+    public boolean isMfaRequiredForPrivileged() { return mfaRequiredForPrivileged; }
+    public void setMfaRequiredForPrivileged(boolean mfaRequiredForPrivileged) { this.mfaRequiredForPrivileged = mfaRequiredForPrivileged; }
 
     public static class Jwt {
         private String issuer = "f2c-api";

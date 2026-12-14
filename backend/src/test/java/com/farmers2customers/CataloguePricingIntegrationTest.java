@@ -238,4 +238,118 @@ class CataloguePricingIntegrationTest {
         assertThat(vegSubs).contains("root-vegetables", "gourds", "green-vegetables",
                 "beans-and-legumes", "corn-and-maize", "mushrooms", "ready-to-use-vegetables");
     }
+
+    @Test
+    void richProductMetadata_create_clearWithEmptyString_preserveOmitted_andRejectInvalidHighlights() throws Exception {
+        String admin = staffToken("SUPER_ADMIN");
+        long categoryId = firstCategoryId();
+        long storeId = createStore(admin, "META-" + counter);
+
+        String createPayload = """
+                {
+                  "categoryId": %d,
+                  "name": "Organic Tomato %d",
+                  "baseUnit": "KG",
+                  "active": true,
+                  "brand": "F2C Farms",
+                  "productType": "Organic Vegetable",
+                  "originCountry": "India",
+                  "dietaryPreference": "Vegan",
+                  "shelfLife": "4 days",
+                  "storageType": "Cool & dry",
+                  "storageInstructions": "Keep unwashed",
+                  "usageInstructions": "Rinse before use",
+                  "ingredients": "100%% Tomato",
+                  "nutritionalInfo": "18 kcal/100g",
+                  "healthBenefits": "Lycopene",
+                  "badgeText": "Farm Fresh",
+                  "highlightsJson": "{\\"freshness\\":\\"24h harvest\\",\\"goodFor\\":\\"Salads\\"}"
+                }
+                """.formatted(categoryId, counter);
+
+        MvcResult createdRes = mvc.perform(post("/api/v1/admin/products")
+                        .header("Authorization", "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createPayload))
+                .andExpect(status().isCreated())
+                .andReturn();
+        JsonNode created = objectMapper.readTree(createdRes.getResponse().getContentAsString());
+        long productId = created.get("id").asLong();
+        String slug = created.get("slug").asText();
+
+        // Make available at store so public /products/{slug} resolves
+        mvc.perform(put("/api/v1/admin/stores/" + storeId + "/variants/0/price?productId=" + productId)
+                        .header("Authorization", "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"productId\":" + productId + ",\"sellingPrice\":40.00}"))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/api/v1/products/" + slug).param("storeId", String.valueOf(storeId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.brand").value("F2C Farms"))
+                .andExpect(jsonPath("$.badgeText").value("Farm Fresh"))
+                .andExpect(jsonPath("$.highlights.freshness").value("24h harvest"));
+
+        // Omitting metadata fields (null) preserves existing values
+        mvc.perform(put("/api/v1/admin/products/" + productId)
+                        .header("Authorization", "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"categoryId\":" + categoryId + ",\"name\":\"Organic Tomato " + counter + "\",\"baseUnit\":\"KG\",\"active\":true}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/products/" + slug).param("storeId", String.valueOf(storeId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.brand").value("F2C Farms"));
+
+        // Sending empty strings explicitly clears all rich metadata fields to null
+        String clearPayload = """
+                {
+                  "categoryId": %d,
+                  "name": "Organic Tomato %d",
+                  "baseUnit": "KG",
+                  "active": true,
+                  "brand": "",
+                  "productType": "",
+                  "originCountry": "",
+                  "dietaryPreference": "",
+                  "shelfLife": "",
+                  "storageType": "",
+                  "storageInstructions": "",
+                  "usageInstructions": "",
+                  "ingredients": "",
+                  "nutritionalInfo": "",
+                  "healthBenefits": "",
+                  "badgeText": "",
+                  "highlightsJson": ""
+                }
+                """.formatted(categoryId, counter);
+        mvc.perform(put("/api/v1/admin/products/" + productId)
+                        .header("Authorization", "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(clearPayload))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/api/v1/products/" + slug).param("storeId", String.valueOf(storeId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.brand").doesNotExist())
+                .andExpect(jsonPath("$.badgeText").doesNotExist())
+                .andExpect(jsonPath("$.nutritionalInfo").doesNotExist())
+                .andExpect(jsonPath("$.highlights").isEmpty());
+
+        // Rejects malformed JSON, non-string values, and unknown highlight keys
+        mvc.perform(put("/api/v1/admin/products/" + productId)
+                        .header("Authorization", "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"categoryId\":" + categoryId + ",\"name\":\"Organic Tomato\",\"baseUnit\":\"KG\",\"highlightsJson\":\"{bad\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put("/api/v1/admin/products/" + productId)
+                        .header("Authorization", "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"categoryId\":" + categoryId + ",\"name\":\"Organic Tomato\",\"baseUnit\":\"KG\",\"highlightsJson\":\"{\\\"freshness\\\":123}\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put("/api/v1/admin/products/" + productId)
+                        .header("Authorization", "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"categoryId\":" + categoryId + ",\"name\":\"Organic Tomato\",\"baseUnit\":\"KG\",\"highlightsJson\":\"{\\\"badKey\\\":\\\"x\\\"}\"}"))
+                .andExpect(status().isBadRequest());
+    }
 }

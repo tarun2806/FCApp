@@ -230,8 +230,9 @@ public class OrderService {
                 unavailable.add(Map.of("productId", i.getProductId(), "reason", "not available at outlet"));
                 continue;
             }
-            CartItem ci = cartItemRepository
-                    .findByCartIdAndProductIdAndVariantId(targetCart.getId(), i.getProductId(), i.getVariantId())
+            CartItem ci = (i.getVariantId() == null
+                    ? cartItemRepository.findByCartIdAndProductIdAndVariantIdIsNull(targetCart.getId(), i.getProductId())
+                    : cartItemRepository.findByCartIdAndProductIdAndVariantId(targetCart.getId(), i.getProductId(), i.getVariantId()))
                     .orElseGet(() -> CartItem.of(targetCart.getId(), i.getProductId(), i.getVariantId(),
                             i.getQuantity()));
             ci.setQuantity(i.getQuantity());

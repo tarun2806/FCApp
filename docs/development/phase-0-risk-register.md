@@ -1,0 +1,14 @@
+# Phase 0 — Risk Register & Verified Findings
+
+Classified using: **P0** (authz/data-loss/core transaction defect), **P1** (broken/missing critical feature or parity gap), **P2** (UX/maintainability/docs/CI issue), **P3** (enhancement).
+
+| ID | Priority | Finding | Verified Evidence | Target Phase |
+|---|---|---|---|---|
+| **R-01** | **P0** | **Privileged MFA enrollment bypass:** `SUPER_ADMIN` / `BUSINESS_OWNER` accounts with `mfaEnabled = false` still receive full JWT + refresh tokens on `/staff/login`. | `StaffAuthService.java:115` (`if (staffMfaService.isMfaEnabled(account.id()))`) | Phase 1 |
+| **R-02** | **P1** | **Rich metadata clearing defect:** Clearing a metadata input in Admin sends `null`, which `CatalogAdminService.applyRichMetadata()` ignores (`if (in.brand() != null)`), leaving old DB values intact. | `ProductFormPage.jsx` (`form.brand.trim() \|\| null`) vs `CatalogAdminService.java` (`applyRichMetadata`) | Phase 2 |
+| **R-03** | **P1** | **Mobile `product.highlights` parity gap:** `ProductScreen.js` renders `detailItems` and `infoSections`, but omits `product.highlights` returned by `/products/{slug}`. | `apps/mobile/src/screens/ProductScreen.js` vs `apps/customer-web/src/components/products/ProductHighlights.jsx` | Phase 3 |
+| **R-04** | **P2** | **Documentation & OpenAPI drift:** `README.md` (`Expo 55 / RN 0.83`, `V0001–V0039`), `docs/10-project-status/README.md` (`V0001–V0039`, old AWS Terraform path), and `docs/06-api-reference/openapi.yaml` (`V0038`, missing `/auth/staff/mfa/*` and `V0039` metadata fields) are stale. | `README.md:14-15`, `docs/10-project-status/README.md:4-9`, `docs/06-api-reference/openapi.yaml:1-8` | Phase 4 |
+| **R-05** | **P2** | **MCP `confirmed=true` prompt-injection surface:** MCP write tools rely on a caller-supplied boolean rather than a server-issued two-step confirmation nonce. | `McpToolRegistry.java` (`requireConfirmed`) | Phase 5 |
+| **R-06** | **P2** | **Semgrep mutable action tag rule:** `.github/workflows/security.yml` excludes `github-actions-mutable-action-tag`; pinning actions to commit SHAs or keeping explicit policy should be finalized once VPS workflows (`infra.yml`, `deploy-vps.yml`) are committed. | `.github/workflows/security.yml:40` | Phase 6 |
+| **R-07** | **P2** | **Mobile physical device runtime unverified:** `apps/mobile` unit tests (`11/11`) and Android Expo export pass, but cold launch, keyboard avoidance, and Razorpay return flow need emulator/device verification. | `docs/10-project-status/README.md:11` | Phase 3 / 7 |
+| **R-08** | **P3** | **`X-Client-Platform: web` hint:** Web refresh cookies are protected by `HttpOnly; SameSite=Strict` + `Origin` check, while `/otp/verify` & `/staff/login` rely on `X-Client-Platform: web` to omit JSON `refreshToken`. Separate `/auth/mobile/*` endpoints would isolate strictly. | `AuthController.java` (`isWebClient`) | Phase 5 |

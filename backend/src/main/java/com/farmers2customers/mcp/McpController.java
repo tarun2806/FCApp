@@ -23,14 +23,31 @@ import com.farmers2customers.common.security.AppUserPrincipal;
 public class McpController {
 
     private final McpServerService mcpServerService;
+    private final McpApprovalService approvalService;
+    private final McpToolRegistry toolRegistry;
 
-    public McpController(McpServerService mcpServerService) {
+    public McpController(McpServerService mcpServerService,
+                         McpApprovalService approvalService,
+                         McpToolRegistry toolRegistry) {
         this.mcpServerService = mcpServerService;
+        this.approvalService = approvalService;
+        this.toolRegistry = toolRegistry;
     }
 
     @PostMapping
     public Map<String, Object> handle(@AuthenticationPrincipal AppUserPrincipal principal,
                                       @RequestBody Map<String, Object> request) {
         return mcpServerService.handle(principal, request);
+    }
+
+    public record ApprovalRequest(String tool, Map<String, Object> arguments) {}
+
+    /** Human-only endpoint to issue a single-use, argument-bound approval token for an MCP write tool. */
+    @PostMapping("/approvals")
+    public McpApprovalService.ApprovalIssued issueApproval(@AuthenticationPrincipal AppUserPrincipal principal,
+                                                           @RequestBody ApprovalRequest req) {
+        String tool = req == null ? null : req.tool();
+        toolRegistry.requireRoleForTool(principal, tool);
+        return approvalService.issue(principal, tool, req == null ? Map.of() : req.arguments());
     }
 }

@@ -10,6 +10,7 @@ import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
@@ -57,6 +58,15 @@ public class JwtTokenProvider {
     }
 
     public String issueAccessToken(Long userId, String userType, Set<String> roles) {
+        return issueToken(userId, userType, roles, properties.getJwt().getAccessTokenTtl());
+    }
+
+    /** Short-lived token scoped strictly to MFA enrollment endpoints. */
+    public String issueMfaBootstrapToken(Long userId) {
+        return issueToken(userId, "MFA_BOOTSTRAP", Set.of("MFA_BOOTSTRAP"), Duration.ofMinutes(5));
+    }
+
+    private String issueToken(Long userId, String userType, Set<String> roles, Duration ttl) {
         SecurityProperties.Jwt jwt = properties.getJwt();
         Instant now = Instant.now();
         try {
@@ -65,7 +75,7 @@ public class JwtTokenProvider {
                     .issuer(jwt.getIssuer())
                     .audience(jwt.getAudience())
                     .issueTime(Date.from(now))
-                    .expirationTime(Date.from(now.plus(jwt.getAccessTokenTtl())))
+                    .expirationTime(Date.from(now.plus(ttl)))
                     .jwtID(UUID.randomUUID().toString())
                     .claim("userType", userType)
                     .claim("roles", roles == null ? List.of() : List.copyOf(roles))
@@ -86,6 +96,14 @@ public class JwtTokenProvider {
      */
     public JWTClaimsSet verify(String token) {
         try {
+            if (token == null) {
+                throw new TokenValidationException("Malformed token");
+            }
+            String[] parts = token.split("\\.", -1);
+            if (parts.length != 3 || parts[2].isEmpty() || parts[2].length() % 4 == 1) {
+                throw new TokenValidationException("Malformed token");
+            }
+            Base64.getUrlDecoder().decode(parts[2]);
             SignedJWT jwt = SignedJWT.parse(token);
             if (!ALG.equals(jwt.getHeader().getAlgorithm())) {
                 throw new TokenValidationException("Unexpected token algorithm");

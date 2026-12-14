@@ -80,7 +80,10 @@ public class StaffMfaService {
 
     public record EnrollResult(String secret, String otpauthUri) {}
 
-    public record ConfirmResult(boolean mfaEnabled, List<String> recoveryCodes) {}
+    public record ConfirmResult(boolean mfaEnabled, List<String> recoveryCodes,
+                                TokenService.IssuedTokens tokens, UserAccount user) {}
+
+    public record MfaStatus(boolean mfaEnabled, Instant mfaEnrolledAt, long remainingRecoveryCodes, boolean required) {}
 
     public record ChallengeResult(String challengeToken, long expiresInSeconds) {}
 
@@ -113,7 +116,7 @@ public class StaffMfaService {
     }
 
     @Transactional
-    public ConfirmResult confirm(Long userId, String code, String ipAddress, String userAgent) {
+    public ConfirmResult confirm(Long userId, String code, boolean issueSession, String ipAddress, String userAgent) {
         User user = requireEligibleStaff(userId);
         if (user.getMfaPendingSecretEnc() == null || user.getMfaPendingSecretEnc().isBlank()) {
             throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR, "No pending MFA enrollment");
@@ -142,7 +145,21 @@ public class StaffMfaService {
             recoveryCodeRepository.save(new UserMfaRecoveryCode(user.getId(), hash));
         }
         auditService.recordAuth("STAFF_MFA_ENABLED", user.getId(), ipAddress, userAgent, null);
-        return new ConfirmResult(true, plaintextCodes);
+        if (issueSession) {
+            UserAccount account = userAccountService.findById(user.getId())
+                    .orElseThrow(() -> ApiException.unauthorized(ErrorCode.INVALID_CREDENTIALS, "Account not found"));
+            TokenService.IssuedTokens tokens = tokenService.issuePair(account, userAgent, ipAddress);
+            return new ConfirmResult(true, plaintextCodes, tokens, account);
+        }
+        return new ConfirmResult(true, plaintextCodes, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public MfaStatus status(Long userId) {
+        User user = requireEligibleStaff(userId);
+        long remaining = recoveryCodeRepository.findByUserIdAndUsedAtIsNull(userId).size();
+        return new MfaStatus(user.isMfaEnabled(), user.getMfaEnrolledAt(), remaining,
+                properties.isMfaRequiredForPrivileged());
     }
 
     @Transactional

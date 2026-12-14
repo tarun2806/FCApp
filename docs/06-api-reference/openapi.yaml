@@ -4,7 +4,7 @@ info:
   version: 2.1.0
   description: >-
     Multi-outlet grocery commerce API. Canonical contract: docs/api/api-contract.md.
-    Updated for V0038 schema, daily-revenue analytics, geo proxy, suggestions, feedback, and staff MCP endpoint (/admin/mcp).
+    Updated for V0040 schema (rich product metadata, mandatory privileged staff MFA), daily-revenue analytics, geo proxy, suggestions, feedback, and staff MCP endpoint (/admin/mcp).
     All endpoints under /api/v1. JSON only. Times ISO-8601 UTC. Money INR decimal.
 servers:
   - url: /api/v1
@@ -104,6 +104,103 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/RateLimited' }
+  /auth/staff/mfa/status:
+    get:
+      tags: [auth]
+      summary: Get current staff MFA enrollment status (SUPER_ADMIN, BUSINESS_OWNER, or MFA_BOOTSTRAP)
+      responses:
+        '200':
+          description: Current MFA status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MfaStatusResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /auth/staff/mfa/enroll:
+    post:
+      tags: [auth]
+      summary: Begin TOTP MFA enrollment (returns secret and otpauth URI)
+      responses:
+        '200':
+          description: Enrollment secret provisioned
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MfaEnrollResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /auth/staff/mfa/confirm:
+    post:
+      tags: [auth]
+      summary: Confirm TOTP MFA enrollment with 6-digit code; returns recovery codes and full tokens when completing mandatory bootstrap
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, example: "123456" }
+      responses:
+        '200':
+          description: MFA confirmed (includes recoveryCodes once; includes accessToken/user when finishing MFA_BOOTSTRAP)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MfaConfirmResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /auth/staff/mfa/verify:
+    post:
+      tags: [auth]
+      summary: Complete staff login MFA challenge with TOTP code or recoveryCode
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challengeToken]
+              properties:
+                challengeToken: { type: string }
+                code: { type: string, nullable: true }
+                recoveryCode: { type: string, nullable: true }
+      responses:
+        '200':
+          description: Tokens issued (web clients receive HttpOnly refresh cookie only)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /auth/staff/mfa/disable:
+    post:
+      tags: [auth]
+      summary: Disable staff MFA after password and TOTP/recovery verification
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, format: password }
+                code: { type: string, nullable: true }
+                recoveryCode: { type: string, nullable: true }
+      responses:
+        '200':
+          description: MFA disabled
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mfaEnabled: { type: boolean, example: false }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
   /auth/refresh:
     post:
       tags: [auth]
@@ -1871,10 +1968,38 @@ components:
     TokenResponse:
       type: object
       properties:
-        accessToken: { type: string }
-        refreshToken: { type: string }
-        tokenType: { type: string, example: Bearer }
+        accessToken: { type: string, nullable: true }
+        refreshToken: { type: string, nullable: true, description: Omitted for web clients (HttpOnly cookie used instead) }
+        tokenType: { type: string, example: Bearer, enum: [Bearer, MfaChallenge, MfaEnrollmentRequired] }
         expiresIn: { type: integer, example: 900 }
+        user: { $ref: '#/components/schemas/UserProfile' }
+        mfaRequired: { type: boolean, nullable: true }
+        challengeToken: { type: string, nullable: true }
+        mfaEnrollmentRequired: { type: boolean, nullable: true }
+        mfaEnrollmentToken: { type: string, nullable: true }
+    MfaStatusResponse:
+      type: object
+      properties:
+        mfaEnabled: { type: boolean }
+        mfaRequired: { type: boolean }
+        enrolledAt: { type: string, format: date-time, nullable: true }
+        recoveryCodesRemaining: { type: integer }
+    MfaEnrollResponse:
+      type: object
+      properties:
+        secret: { type: string }
+        otpauthUri: { type: string }
+        issuer: { type: string }
+        accountName: { type: string }
+    MfaConfirmResponse:
+      type: object
+      properties:
+        mfaEnabled: { type: boolean }
+        recoveryCodes: { type: array, items: { type: string } }
+        accessToken: { type: string, nullable: true }
+        refreshToken: { type: string, nullable: true }
+        tokenType: { type: string, nullable: true }
+        expiresIn: { type: integer, nullable: true }
         user: { $ref: '#/components/schemas/UserProfile' }
     UserProfile:
       type: object
@@ -2012,6 +2137,7 @@ components:
         id: { type: integer }
         slug: { type: string }
         name: { type: string }
+        nameKn: { type: string, nullable: true }
         description: { type: string, nullable: true }
         category: { $ref: '#/components/schemas/Category' }
         images: { type: array, items: { type: object } }
@@ -2027,6 +2153,24 @@ components:
               mrp: { type: number, nullable: true }
               availabilityStatus: { type: string }
               availableQty: { type: number, nullable: true }
+        brand: { type: string, nullable: true }
+        productType: { type: string, nullable: true }
+        originCountry: { type: string, nullable: true }
+        dietaryPreference: { type: string, nullable: true }
+        shelfLife: { type: string, nullable: true }
+        storageType: { type: string, nullable: true }
+        storageInstructions: { type: string, nullable: true }
+        usageInstructions: { type: string, nullable: true }
+        ingredients: { type: string, nullable: true }
+        nutritionalInfo: { type: string, nullable: true }
+        healthBenefits: { type: string, nullable: true }
+        highlights:
+          type: object
+          nullable: true
+          additionalProperties: { type: string }
+        badgeText: { type: string, nullable: true }
+        featured: { type: boolean }
+        sellerName: { type: string, nullable: true }
     Category:
       type: object
       properties:
@@ -2048,17 +2192,31 @@ components:
         active: { type: boolean }
     ProductInput:
       type: object
-      required: [categoryId, sku, name, baseUnit]
+      required: [categoryId, name, baseUnit]
       properties:
         categoryId: { type: integer }
         taxClassId: { type: integer, nullable: true }
-        sku: { type: string }
+        sku: { type: string, nullable: true }
         name: { type: string }
+        nameKn: { type: string, nullable: true }
         description: { type: string, nullable: true }
         baseUnit: { type: string, enum: [KG, G, PIECE, BUNCH, PACKET, CUSTOM] }
         customUnitLabel: { type: string, nullable: true }
         stockTracking: { type: string, enum: [SHARED, PER_VARIANT] }
         active: { type: boolean }
+        brand: { type: string, maxLength: 120, nullable: true }
+        productType: { type: string, maxLength: 120, nullable: true }
+        originCountry: { type: string, maxLength: 100, nullable: true }
+        dietaryPreference: { type: string, maxLength: 80, nullable: true }
+        shelfLife: { type: string, maxLength: 120, nullable: true }
+        storageType: { type: string, maxLength: 80, nullable: true }
+        storageInstructions: { type: string, maxLength: 2000, nullable: true }
+        usageInstructions: { type: string, maxLength: 2000, nullable: true }
+        ingredients: { type: string, maxLength: 4000, nullable: true }
+        nutritionalInfo: { type: string, maxLength: 4000, nullable: true }
+        healthBenefits: { type: string, maxLength: 4000, nullable: true }
+        highlightsJson: { type: string, maxLength: 8000, nullable: true, description: JSON object with allowed highlight keys and string values; empty string clears }
+        badgeText: { type: string, maxLength: 80, nullable: true }
     VariantInput:
       type: object
       required: [sku, name, unit, unitQuantity, baseUnitQuantity]

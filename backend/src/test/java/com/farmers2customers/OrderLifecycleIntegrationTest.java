@@ -575,4 +575,100 @@ class OrderLifecycleIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isNotFound());
     }
+
+    @Test
+    void checkout_rejectsUnserviceableAndCrossOutletAddress_evenAfterCartContextSet() throws Exception {
+        JsonNode ctx = readyCart("+919720000012", new BigDecimal("25.00"), new BigDecimal("5"), 1);
+        String token = ctx.get("token").asText();
+
+        // Far-away unserviceable address (Delhi coords vs Bengaluru outlet)
+        MvcResult farRes = mvc.perform(post("/api/v1/addresses").header(H, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"label\":\"Far\",\"contactName\":\"T\",\"contactPhone\":\"9720000012\","
+                                + "\"line1\":\"Far St\",\"city\":\"Delhi\",\"state\":\"Delhi\","
+                                + "\"pincode\":\"110001\",\"latitude\":28.6139,\"longitude\":77.2090}"))
+                .andExpect(status().isCreated()).andReturn();
+        long farAddrId = objectMapper.readTree(farRes.getResponse().getContentAsString()).get("id").asLong();
+
+        // Quote marks unserviceable address ineligible
+        mvc.perform(post("/api/v1/checkout/quote").header(H, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"addressId\":" + farAddrId + ",\"paymentMethod\":\"COD\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.eligible").value(false));
+
+        // Place rejects unserviceable address even though cart context was already set
+        mvc.perform(post("/api/v1/checkout/place").header(H, "Bearer " + token)
+                        .header("Idempotency-Key", "unserv-" + counter)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(placeBody(farAddrId)))
+                .andExpect(status().isBadRequest());
+
+        // Cross-outlet address (served by storeB 50km away, not cart's storeA)
+        Store farStore = Store.create("FAR-" + (++storeSeq), "Far Outlet", "Mysuru");
+        farStore.setLatitude(BigDecimal.valueOf(12.2958));
+        farStore.setLongitude(BigDecimal.valueOf(76.6394));
+        farStore.setLocationConfirmed(true);
+        farStore.setStatus(Store.Status.ACTIVE);
+        farStore.setAcceptsOrders(true);
+        farStore = storeRepository.save(farStore);
+        settingRepository.save(StoreSetting.of(farStore.getId(), "delivery_radius_km", "5"));
+
+        long otherOutletAddrId = createAddress(token, "+919720000012", farStore);
+        mvc.perform(post("/api/v1/checkout/place").header(H, "Bearer " + token)
+                        .header("Idempotency-Key", "cross-" + counter)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(placeBody(otherOutletAddrId)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void reorder_variantlessSharedProduct_mergesWithoutDuplicateRow() throws Exception {
+        Store s = activeStore("S-REORDER");
+        long catId = categoryRepository.findAll().get(0).getId();
+        String tag = "shared" + (++counter);
+        Product p = Product.create("SKU-" + tag, "slug-" + tag, "Shared Item " + tag, catId, "KG");
+        p.setTrackByVariant(false);
+        p = productRepository.save(p);
+
+        StoreProduct sp = StoreProduct.of(s.getId(), p.getId(), null);
+        sp.setOffered(true);
+        sp.setAvailabilityStatus("IN_STOCK");
+        storeProductRepository.save(sp);
+        priceRepository.save(StoreProductPrice.of(s.getId(), p.getId(), null,
+                new BigDecimal("40.00"), null, LocalDate.now().minusDays(1), null));
+        com.farmers2customers.catalog.entity.StoreInventory inv =
+                com.farmers2customers.catalog.entity.StoreInventory.of(s.getId(), p.getId(), null);
+        inv.setQuantityOnHand(new BigDecimal("10"));
+        inventoryRepository.save(inv);
+
+        String token = customerToken("+919720000013");
+        long addrId = createAddress(token, "+919720000013", s);
+        mvc.perform(put("/api/v1/cart/context").header(H, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"addressId\":" + addrId + "}"))
+                .andExpect(status().isOk());
+        mvc.perform(put("/api/v1/cart/items/product/" + p.getId()).header(H, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":2}"))
+                .andExpect(status().isOk());
+        MvcResult placed = mvc.perform(post("/api/v1/checkout/place").header(H, "Bearer " + token)
+                        .header("Idempotency-Key", "shared-ro-" + counter)
+                        .contentType(MediaType.APPLICATION_JSON).content(placeBody(addrId)))
+                .andExpect(status().isCreated()).andReturn();
+        String orderNumber = objectMapper.readTree(placed.getResponse().getContentAsString())
+                .get("orderNumber").asText();
+
+        // Add same variantless product to fresh cart, then reorder
+        mvc.perform(put("/api/v1/cart/items/product/" + p.getId()).header(H, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":1}"))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/v1/orders/" + orderNumber + "/reorder").header(H, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.added").value(1));
+
+        // Verify cart has exactly 1 line for this variantless product (no duplicate row)
+        mvc.perform(get("/api/v1/cart").header(H, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].productId").value(p.getId()));
+    }
 }

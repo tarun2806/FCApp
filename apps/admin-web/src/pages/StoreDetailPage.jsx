@@ -73,6 +73,7 @@ export default function StoreDetailPage() {
         body: { delivery_radius_km: String(form.deliveryRadiusKm) },
       }).catch(() => {});
       toast('Outlet updated');
+      refreshStores();
       reload();
     } catch (e2) { toastError(e2.message); } finally { setBusy(false); }
   }
@@ -82,6 +83,7 @@ export default function StoreDetailPage() {
       await api(`/admin/stores/${storeId}/status`, { method: 'PUT', body: patch });
       toast('Status updated');
       setOfflineModal(false);
+      refreshStores();
       reload();
     } catch (e) { toastError(e.message); }
   }

@@ -8,7 +8,8 @@ import { Card, EmptyState, ErrorState, Field, inputCls, PageHeader, Skeleton } f
 import { CompareBars, RevenueAreaChart, StatusBreakdown, useDailyRevenue } from '../components/charts.jsx';
 
 function isoDaysAgo(n) {
-  return new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+  const d = new Date(Date.now() - n * 86400000);
+  return new Date(d.getTime() + 5.5 * 3600_000).toISOString().slice(0, 10);
 }
 
 const REPORTS = [

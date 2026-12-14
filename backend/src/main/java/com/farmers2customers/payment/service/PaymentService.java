@@ -193,7 +193,7 @@ public class PaymentService {
             return; // duplicate delivery — already accepted
         }
         try {
-            applyRazorpayEvent(we, event, providerPaymentId, providerOrderId);
+            applyRazorpayEvent(we, event, providerPaymentId, providerOrderId, entity);
             we.markProcessed();
             webhookEventRepository.save(we);
         } catch (Exception e) {
@@ -207,10 +207,18 @@ public class PaymentService {
 
     /** Applies a verified Razorpay event to local payment state. Idempotent. */
     private void applyRazorpayEvent(WebhookEvent we, String event, String providerPaymentId,
-                                    String providerOrderId) {
+                                    String providerOrderId, JsonNode entity) {
         if ("payment.captured".equals(event) && providerOrderId != null) {
             paymentRepository.findByProviderOrderId(providerOrderId).ifPresent(p -> {
                 if (!"CAPTURED".equals(p.getStatus())) {
+                    if (isWebhookAmountOrCurrencyMismatch(p, entity)) {
+                        p.setFailureReason("Webhook amount/currency mismatch");
+                        paymentRepository.save(p);
+                        transactionRepository.save(PaymentTransaction.of(p.getId(), "CHARGE",
+                                p.getAmount(), "FAILED", providerPaymentId,
+                                "{\"reason\":\"Webhook amount/currency mismatch\"}"));
+                        return;
+                    }
                     capture(p, providerPaymentId, "webhook:" + event);
                 }
             });
@@ -225,6 +233,21 @@ public class PaymentService {
                 }
             });
         }
+    }
+
+    private boolean isWebhookAmountOrCurrencyMismatch(Payment p, JsonNode entity) {
+        if (entity == null || entity.isMissingNode()) {
+            return false;
+        }
+        JsonNode amtNode = entity.get("amount");
+        if (amtNode != null && !amtNode.isNull() && amtNode.isNumber()) {
+            long expectedPaise = p.getAmount().multiply(BigDecimal.valueOf(100)).longValue();
+            if (amtNode.asLong() != expectedPaise) {
+                return true;
+            }
+        }
+        String cur = text(entity, "currency");
+        return cur != null && p.getCurrency() != null && !cur.equalsIgnoreCase(p.getCurrency());
     }
 
     /**
@@ -257,7 +280,7 @@ public class PaymentService {
                 JsonNode root = objectMapper.readTree(we.getPayload());
                 JsonNode entity = root.path("payload").path("payment").path("entity");
                 applyRazorpayEvent(we, text(root, "event"), text(entity, "id"),
-                        text(entity, "order_id"));
+                        text(entity, "order_id"), entity);
                 we.markProcessed();
                 retried++;
             } catch (Exception e) {

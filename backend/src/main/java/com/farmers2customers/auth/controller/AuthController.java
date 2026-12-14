@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -98,14 +99,25 @@ public class AuthController {
             return ResponseEntity.ok(TokenResponse.mfaChallenge(
                     result.challengeToken(), result.challengeExpiresIn()));
         }
+        if (result.mfaEnrollmentRequired()) {
+            return ResponseEntity.ok(TokenResponse.mfaEnrollment(
+                    result.mfaEnrollmentToken(), result.challengeExpiresIn()));
+        }
         setRefreshCookie(response, result.tokens().refreshToken());
         String bodyRefresh = isWebClient(request) ? null : result.tokens().refreshToken();
         return ResponseEntity.ok(TokenResponse.of(result.tokens().accessToken(), bodyRefresh,
                 result.tokens().expiresInSeconds(), profileAssembler.toProfile(result.user())));
     }
 
+    @GetMapping("/staff/mfa/status")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','BUSINESS_OWNER','MFA_BOOTSTRAP')")
+    public ResponseEntity<StaffMfaService.MfaStatus> staffMfaStatus(
+            @AuthenticationPrincipal AppUserPrincipal principal) {
+        return ResponseEntity.ok(staffMfaService.status(principal.userId()));
+    }
+
     @PostMapping("/staff/mfa/enroll")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN','BUSINESS_OWNER')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','BUSINESS_OWNER','MFA_BOOTSTRAP')")
     public ResponseEntity<StaffMfaService.EnrollResult> enrollStaffMfa(
             @AuthenticationPrincipal AppUserPrincipal principal,
             HttpServletRequest request) {
@@ -114,13 +126,28 @@ public class AuthController {
     }
 
     @PostMapping("/staff/mfa/confirm")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN','BUSINESS_OWNER')")
-    public ResponseEntity<StaffMfaService.ConfirmResult> confirmStaffMfa(
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','BUSINESS_OWNER','MFA_BOOTSTRAP')")
+    public ResponseEntity<Map<String, Object>> confirmStaffMfa(
             @AuthenticationPrincipal AppUserPrincipal principal,
             @RequestBody Map<String, String> body,
-            HttpServletRequest request) {
-        return ResponseEntity.ok(staffMfaService.confirm(
-                principal.userId(), body.get("code"), clientIp(request), userAgent(request)));
+            HttpServletRequest request, HttpServletResponse response) {
+        boolean isBootstrap = principal.hasRole("MFA_BOOTSTRAP");
+        var res = staffMfaService.confirm(
+                principal.userId(), body.get("code"), isBootstrap, clientIp(request), userAgent(request));
+        Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("mfaEnabled", res.mfaEnabled());
+        out.put("recoveryCodes", res.recoveryCodes());
+        if (res.tokens() != null && res.user() != null) {
+            setRefreshCookie(response, res.tokens().refreshToken());
+            out.put("accessToken", res.tokens().accessToken());
+            if (!isWebClient(request)) {
+                out.put("refreshToken", res.tokens().refreshToken());
+            }
+            out.put("tokenType", "Bearer");
+            out.put("expiresIn", res.tokens().expiresInSeconds());
+            out.put("user", profileAssembler.toProfile(res.user()));
+        }
+        return ResponseEntity.ok(out);
     }
 
     @PostMapping("/staff/mfa/verify")

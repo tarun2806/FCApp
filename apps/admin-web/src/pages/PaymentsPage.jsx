@@ -41,7 +41,9 @@ export default function PaymentsPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(loadPayments, [storeId, from, to]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (tab === 'refunds' && !refunds) loadRefunds(); if (tab === 'cod' && !cod) loadCod(); }, [tab]);
+  useEffect(() => { if (tab === 'refunds' && !refunds) loadRefunds(); }, [tab]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (tab === 'cod') loadCod(); }, [tab, storeId, from, to]);
 
   async function showTransactions(p) {
     setTxPayment(p);
@@ -63,6 +65,7 @@ export default function PaymentsPage() {
       setRefundFor(null);
       setRefundForm({ amount: '', reason: '', channel: 'GATEWAY' });
       loadRefunds();
+      loadPayments();
     } catch (err) { toastError(err.message); } finally { setBusy(false); }
   }
 

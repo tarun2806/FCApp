@@ -33,9 +33,15 @@ public class McpServerService {
 
     @SuppressWarnings("unchecked")
     public Map<String, Object> handle(AppUserPrincipal principal, Map<String, Object> request) {
+        if (request == null) {
+            return errorResponse(null, -32600, "Invalid Request");
+        }
         Object id = request.get("id");
         Object methodObj = request.get("method");
         String method = methodObj == null ? "" : methodObj.toString();
+        if (method.isBlank()) {
+            return errorResponse(id, -32600, "Invalid Request: method is required");
+        }
         Map<String, Object> params = request.get("params") instanceof Map<?, ?> m
                 ? (Map<String, Object>) m
                 : Map.of();

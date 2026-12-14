@@ -56,7 +56,8 @@ public class SecurityConfig {
                     .requestMatchers("/error", "/actuator/health", "/actuator/health/**").permitAll()
                     .requestMatchers("/api/v1/auth/staff/mfa/enroll",
                             "/api/v1/auth/staff/mfa/confirm",
-                            "/api/v1/auth/staff/mfa/disable").hasAnyRole("SUPER_ADMIN", "BUSINESS_OWNER")
+                            "/api/v1/auth/staff/mfa/status").hasAnyRole("SUPER_ADMIN", "BUSINESS_OWNER", "MFA_BOOTSTRAP")
+                    .requestMatchers("/api/v1/auth/staff/mfa/disable").hasAnyRole("SUPER_ADMIN", "BUSINESS_OWNER")
                     .requestMatchers("/api/v1/auth/**").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/v1/brand", "/api/v1/banners", "/api/v1/categories",
                             "/api/v1/products/**", "/api/v1/stores", "/api/v1/stores/*",

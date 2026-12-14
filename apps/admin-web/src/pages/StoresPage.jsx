@@ -71,6 +71,7 @@ export default function StoresPage() {
       await api(`/admin/stores/${opTarget.id}/status`, { method: 'PUT', body });
       toast(opMode === 'ONLINE' ? `${opTarget.name} is now ONLINE` : `${opTarget.name} is now OFFLINE`);
       setOpTarget(null);
+      refreshStores();
       reload();
     } catch (e2) { toastError(e2.message); } finally { setOpBusy(false); }
   }

@@ -11,6 +11,7 @@ import { useCart } from '../lib/cart';
 import { COLORS, money, qty } from '../lib/format';
 import { assetUrl, availBadge, Badge, ErrorState, Muted, PrimaryButton, SecondaryButton, Skeleton, Stepper } from '../components/ui';
 import { resolveStoreId, useAddToCart } from '../lib/products';
+import { buildHighlightRows } from '../lib/productHighlights';
 
 export default function ProductScreen({ navigation }) {
   const route = useRoute();
@@ -28,6 +29,7 @@ export default function ProductScreen({ navigation }) {
   const [related, setRelated] = useState([]);
   const [wishlisted, setWishlisted] = useState(false);
   const [inCartQty, setInCartQty] = useState(0);
+  const [highlightsExpanded, setHighlightsExpanded] = useState(false);
   const { add, adding } = useAddToCart();
 
   const load = async () => {
@@ -111,6 +113,11 @@ export default function ProductScreen({ navigation }) {
     { label: 'Storage Instructions', value: product.storageInstructions },
     { label: 'Seller', value: product.sellerName },
   ].filter((x) => x.value != null && String(x.value).trim() !== '');
+
+  const highlightRows = buildHighlightRows(product, detailItems.map((d) => d.label));
+  const visibleHighlights = highlightsExpanded || highlightRows.length <= 4
+    ? highlightRows
+    : highlightRows.slice(0, 4);
 
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.canvas }}>
@@ -206,6 +213,30 @@ export default function ProductScreen({ navigation }) {
           </View>
         )}
 
+        {highlightRows.length > 0 && (
+          <View style={styles.infoCard} accessibilityLabel="Product Highlights">
+            <Text style={styles.sectionTitle}>Highlights</Text>
+            {visibleHighlights.map((row, idx) => (
+              <View key={row.label} style={[styles.highlightRow, idx > 0 && styles.infoRowBorder]}>
+                <Text style={styles.highlightLabel}>{row.label}</Text>
+                <Text style={styles.highlightValue}>{row.value}</Text>
+              </View>
+            ))}
+            {highlightRows.length > 4 && (
+              <Pressable
+                onPress={() => setHighlightsExpanded((v) => !v)}
+                style={styles.expandBtn}
+                accessibilityRole="button"
+                accessibilityLabel={highlightsExpanded ? 'View fewer highlights' : 'View more highlights'}
+              >
+                <Text style={styles.expandBtnText}>
+                  {highlightsExpanded ? 'View less' : `View more (${highlightRows.length - 4})`}
+                </Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+
         {infoSections.length > 0 && (
           <View style={styles.infoCard}>
             <Text style={styles.sectionTitle}>Product Information</Text>
@@ -275,6 +306,11 @@ const styles = StyleSheet.create({
   infoRowBorder: { borderTopWidth: 1, borderTopColor: COLORS.line },
   infoLabel: { fontSize: 12, fontWeight: '700', color: COLORS.muted },
   infoValue: { fontSize: 13, color: COLORS.inkSoft, marginTop: 3, lineHeight: 19 },
+  highlightRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, paddingVertical: 10 },
+  highlightLabel: { flex: 1, fontSize: 12, fontWeight: '600', color: COLORS.muted },
+  highlightValue: { flex: 1.5, fontSize: 13, fontWeight: '600', color: COLORS.ink, textAlign: 'right' },
+  expandBtn: { marginTop: 6, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: COLORS.line, backgroundColor: COLORS.canvas, alignItems: 'center' },
+  expandBtnText: { fontSize: 12, fontWeight: '700', color: COLORS.brand },
   nameKn: { fontSize: 17, color: COLORS.muted, marginTop: 4 },
   label: { fontSize: 13, fontWeight: '600', color: COLORS.inkSoft, marginBottom: 8 },
   variantRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

@@ -21,6 +21,8 @@ export default function OrderConfirmedPage() {
       .catch((e) => { setError(e); setState('error'); });
   }, [orderNumber]);
 
+  const showPendingPayment = pendingPayment && order?.paymentStatus !== 'CAPTURED' && order?.status !== 'CANCELLED';
+
   if (state === 'loading') return <div className="mx-auto max-w-lg space-y-3"><Skeleton className="h-10 w-48" /><Skeleton className="h-40 w-full" /></div>;
   if (state === 'error') return <ErrorCard error={error} />;
 
@@ -40,12 +42,12 @@ export default function OrderConfirmedPage() {
         <p className="mt-1 text-sm text-ink-soft">
           Order <strong className="font-tabular">{order.orderNumber}</strong> · {order.store?.name || 'outlet'}
         </p>
-        {pendingPayment && (
+        {showPendingPayment && (
           <p className="mt-3 rounded-md bg-warning-soft px-3 py-2 text-sm text-warning">
             Online payment is being confirmed. You can also pay on delivery if eligible.
           </p>
         )}
-        {pendingPayment && (
+        {showPendingPayment && (
           <RazorpayCheckout orderNumber={orderNumber}
             onVerified={() => { setState('loading'); api(`/orders/${orderNumber}`).then((o) => { setOrder(o); setState('ready'); }).catch(() => {}); }}
             onCancel={() => {}} />

@@ -360,6 +360,31 @@ class PaymentDeliveryIntegrationTest {
         assertThat(events).isEqualTo(1);
     }
 
+    @Test
+    void razorpayWebhook_amountOrCurrencyMismatch_doesNotCapture() throws Exception {
+        JsonNode ctx = readyCart("+919700000199", new BigDecimal("50.00"), new BigDecimal("10"), 1);
+        String token = ctx.get("token").asText();
+        placeCod(ctx, 1);
+        long orderId = orderIdOf(token);
+        var payment = paymentRepository.findFirstByOrderIdOrderByIdDesc(orderId).orElseThrow();
+        payment.setMethod("ONLINE");
+        payment.setProvider("RAZORPAY");
+        payment.setProviderOrderId("order_wh_mismatch_" + orderId);
+        paymentRepository.save(payment);
+
+        // Wrong amount (100 paise instead of 5000 paise)
+        String body = "{\"event\":\"payment.captured\",\"payload\":{\"payment\":{\"entity\":"
+                + "{\"id\":\"pay_wh_bad_amt\",\"order_id\":\"order_wh_mismatch_" + orderId
+                + "\",\"amount\":100,\"currency\":\"INR\"}}}}";
+        mvc.perform(post("/api/v1/webhooks/razorpay").contentType(MediaType.APPLICATION_JSON)
+                        .header("X-Razorpay-Signature", hmac(WH_SECRET, body)).content(body))
+                .andExpect(status().isOk());
+
+        var reloaded = paymentRepository.findById(payment.getId()).orElseThrow();
+        assertThat(reloaded.getStatus()).isEqualTo("INITIATED");
+        assertThat(reloaded.getFailureReason()).contains("mismatch");
+    }
+
     // ---------- refunds + admin payments ----------
 
     @Test

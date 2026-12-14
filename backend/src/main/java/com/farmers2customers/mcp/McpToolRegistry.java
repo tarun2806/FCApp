@@ -59,6 +59,7 @@ public class McpToolRegistry {
     private final AuditLogRepository auditLogRepository;
     private final AuditLogMapper auditLogMapper;
     private final AuditService auditService;
+    private final McpApprovalService approvalService;
 
     public McpToolRegistry(AnalyticsService analyticsService,
                            StoreManagementService storeService,
@@ -69,7 +70,8 @@ public class McpToolRegistry {
                            TicketService ticketService,
                            AuditLogRepository auditLogRepository,
                            AuditLogMapper auditLogMapper,
-                           AuditService auditService) {
+                           AuditService auditService,
+                           McpApprovalService approvalService) {
         this.analyticsService = analyticsService;
         this.storeService = storeService;
         this.outletScope = outletScope;
@@ -80,6 +82,7 @@ public class McpToolRegistry {
         this.auditLogRepository = auditLogRepository;
         this.auditLogMapper = auditLogMapper;
         this.auditService = auditService;
+        this.approvalService = approvalService;
     }
 
     public List<ToolDef> listTools() {
@@ -146,23 +149,25 @@ public class McpToolRegistry {
                         true),
                 new ToolDef(
                         "f2c_reply_support_ticket",
-                        "GATED WRITE: Send a staff reply to a support ticket. Requires confirmed=true.",
+                        "GATED WRITE: Send a staff reply to a support ticket. Requires confirmed=true and single-use human approvalToken.",
                         schema(Map.of(
-                                "ticketId", Map.of("type", "integer"),
-                                "body", Map.of("type", "string"),
-                                "confirmed", Map.of("type", "boolean", "description", "Must be true to execute")),
-                                List.of("ticketId", "body", "confirmed")),
+                                "ticketId", Map.of("type", "integer", "minimum", 1),
+                                "body", Map.of("type", "string", "minLength", 1, "maxLength", 4000),
+                                "confirmed", Map.of("type", "boolean", "description", "Must be true to execute"),
+                                "approvalToken", Map.of("type", "string", "description", "Single-use human approval token from POST /admin/mcp/approvals")),
+                                List.of("ticketId", "body", "confirmed", "approvalToken")),
                         false),
                 new ToolDef(
                         "f2c_update_order_status",
-                        "GATED WRITE: Transition an outlet order status. Requires confirmed=true.",
+                        "GATED WRITE: Transition an outlet order status. Requires confirmed=true and single-use human approvalToken.",
                         schema(Map.of(
-                                "storeId", Map.of("type", "integer"),
-                                "orderId", Map.of("type", "integer"),
-                                "toStatus", Map.of("type", "string"),
-                                "note", Map.of("type", "string"),
-                                "confirmed", Map.of("type", "boolean", "description", "Must be true to execute")),
-                                List.of("storeId", "orderId", "toStatus", "confirmed")),
+                                "storeId", Map.of("type", "integer", "minimum", 1),
+                                "orderId", Map.of("type", "integer", "minimum", 1),
+                                "toStatus", Map.of("type", "string", "maxLength", 40),
+                                "note", Map.of("type", "string", "maxLength", 255),
+                                "confirmed", Map.of("type", "boolean", "description", "Must be true to execute"),
+                                "approvalToken", Map.of("type", "string", "description", "Single-use human approval token from POST /admin/mcp/approvals")),
+                                List.of("storeId", "orderId", "toStatus", "confirmed", "approvalToken")),
                         false)
         );
     }
@@ -281,7 +286,9 @@ public class McpToolRegistry {
                 requireAnyRole(principal, SUPPORT_ROLES);
                 requireConfirmed(safeArgs, "f2c_reply_support_ticket");
                 Long ticketId = reqPositiveLong(safeArgs, "ticketId");
-                String body = reqString(safeArgs, "body");
+                String body = reqString(safeArgs, "body", 4000);
+                approvalService.consume(principal, "f2c_reply_support_ticket", safeArgs,
+                        optString(safeArgs, "approvalToken"));
                 var msg = ticketService.staffReply(principal, ticketId, body, null, null, null);
                 auditService.record(new AuditService.AuditEntry(
                         principal.userId(), "STAFF", "MCP_SUPPORT_REPLY", "support_ticket",
@@ -294,14 +301,17 @@ public class McpToolRegistry {
                 requireConfirmed(safeArgs, "f2c_update_order_status");
                 Long storeId = reqPositiveLong(safeArgs, "storeId");
                 Long orderId = reqPositiveLong(safeArgs, "orderId");
-                String toStatus = reqString(safeArgs, "toStatus");
+                String toStatus = reqString(safeArgs, "toStatus", 40);
                 String note = optString(safeArgs, "note", 255);
                 requireOutletAccess(principal, storeId);
+                approvalService.consume(principal, "f2c_update_order_status", safeArgs,
+                        optString(safeArgs, "approvalToken"));
                 var updated = adminOrderService.transition(storeId, orderId, toStatus, note, principal.userId());
+                String sanitizedStatus = toStatus.replace("\\", "\\\\").replace("\"", "\\\"");
                 auditService.record(new AuditService.AuditEntry(
                         principal.userId(), "STAFF", "MCP_ORDER_STATUS_UPDATED", "order",
                         String.valueOf(orderId), storeId, null, null,
-                        "{\"toStatus\":\"" + toStatus.replace("\"", "") + "\"}"));
+                        "{\"toStatus\":\"" + sanitizedStatus + "\"}"));
                 yield updated;
             }
             default -> throw ApiException.notFound(ErrorCode.NOT_FOUND, "Unknown MCP tool: " + name);
@@ -342,6 +352,14 @@ public class McpToolRegistry {
         return principal != null
                 && !"CUSTOMER".equalsIgnoreCase(principal.userType())
                 && principal.roles().stream().anyMatch(allowed::contains);
+    }
+
+    public void requireRoleForTool(AppUserPrincipal principal, String toolName) {
+        Set<String> allowed = allowedRolesForTool(toolName == null ? "" : toolName);
+        if (allowed.isEmpty()) {
+            throw ApiException.notFound(ErrorCode.NOT_FOUND, "Unknown MCP tool: " + toolName);
+        }
+        requireAnyRole(principal, allowed);
     }
 
     private void requireAnyRole(AppUserPrincipal principal, Set<String> allowed) {
@@ -432,6 +450,14 @@ public class McpToolRegistry {
 
     private static String reqString(Map<String, Object> args, String key) {
         String s = optString(args, key);
+        if (s == null) {
+            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR, key + " is required");
+        }
+        return s;
+    }
+
+    private static String reqString(Map<String, Object> args, String key, int maxLen) {
+        String s = optString(args, key, maxLen);
         if (s == null) {
             throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR, key + " is required");
         }

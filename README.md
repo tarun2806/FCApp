@@ -11,8 +11,8 @@ Hyperlocal farm-to-doorstep fresh produce and grocery platform with outlet-scope
 ## System Architecture
 - **Customer Web**: React 19, Vite 6, React Router 7, Tailwind CSS 4, Motion, MapLibre GL (`apps/customer-web/`)
 - **Admin Web**: React 19, Vite 6, React Router 7, Tailwind CSS 4, Motion, MapLibre GL / Leaflet (`apps/admin-web/`)
-- **Mobile**: Expo 55, React Native 0.83, React Navigation 7 (`apps/mobile/`)
-- **Backend**: Java 21, Spring Boot 4.1.3, Spring Security (RS256 JWT + `HttpOnly` refresh cookie), JPA/Hibernate, Flyway `V0001–V0039` (`backend/`)
+- **Mobile**: Expo ~58.1.0, React Native 0.88.1, React Navigation 7 (`apps/mobile/`)
+- **Backend**: Java 21, Spring Boot 4.1.3, Spring Security (RS256 JWT + `HttpOnly` refresh cookie), JPA/Hibernate, Flyway `V0001–V0040` (`backend/`)
 - **Data & Infra**: MySQL 8.0, optional Redis 7 (`docker-compose.yml` for local dev), Hostinger VPS target deployment (`docker-compose.vps.yml` + `infrastructure/nginx/hostinger-vps.conf` — prepared for future deployment; legacy AWS Terraform archived in `infrastructure/archive/aws-terraform/`).
 
 ## Quick Start (Local Dev)

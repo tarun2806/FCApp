@@ -128,6 +128,18 @@ export function AuthProvider({ children }) {
     if (data?.mfaRequired && data?.challengeToken) {
       return { mfaRequired: true, challengeToken: data.challengeToken, expiresIn: data.expiresIn };
     }
+    if (data?.mfaEnrollmentRequired && data?.mfaEnrollmentToken) {
+      return { mfaEnrollmentRequired: true, mfaEnrollmentToken: data.mfaEnrollmentToken, expiresIn: data.expiresIn };
+    }
+    if (!applySession(data)) {
+      const e = new Error('This account does not have admin access.');
+      e.code = 'NOT_STAFF';
+      throw e;
+    }
+    return data.user;
+  }, [applySession]);
+
+  const completeMfaSession = useCallback((data) => {
     if (!applySession(data)) {
       const e = new Error('This account does not have admin access.');
       e.code = 'NOT_STAFF';
@@ -171,8 +183,8 @@ export function AuthProvider({ children }) {
   const value = useMemo(() => ({
     user, ready, isAuthed: !!user, bootFailed, recovering, retryBoot,
     stores, storeId, setStoreId, refreshStores,
-    staffLogin, verifyStaffMfa, logout,
-  }), [user, ready, bootFailed, recovering, retryBoot, stores, storeId, staffLogin, verifyStaffMfa, logout, setStoreId, refreshStores]);
+    staffLogin, verifyStaffMfa, completeMfaSession, logout,
+  }), [user, ready, bootFailed, recovering, retryBoot, stores, storeId, staffLogin, verifyStaffMfa, completeMfaSession, logout, setStoreId, refreshStores]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

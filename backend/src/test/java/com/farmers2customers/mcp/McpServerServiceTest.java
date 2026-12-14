@@ -28,6 +28,7 @@ class McpServerServiceTest {
     private boolean transitionCalled;
     private List<AuditService.AuditEntry> auditEntries;
     private McpServerService server;
+    private McpApprovalService approvalService;
 
     @BeforeEach
     void setUp() {
@@ -58,9 +59,10 @@ class McpServerServiceTest {
             }
         };
 
+        approvalService = new McpApprovalService(new ObjectMapper());
         McpToolRegistry registry = new McpToolRegistry(
                 null, null, outletScope, null, null,
-                adminOrderService, null, null, null, auditService);
+                adminOrderService, null, null, null, auditService, approvalService);
         server = new McpServerService(registry, new ObjectMapper());
     }
 
@@ -111,11 +113,13 @@ class McpServerServiceTest {
         assertTrue(Boolean.TRUE.equals(unconfirmedRes.get("isError")));
         assertFalse(transitionCalled);
 
+        Map<String, Object> writeArgs = Map.of("storeId", 1, "orderId", 10, "toStatus", "CONFIRMED", "note", "ok");
+        String token = approvalService.issue(manager, "f2c_update_order_status", writeArgs).approvalToken();
         Map<String, Object> confirmed = server.handle(manager, Map.of(
                 "jsonrpc", "2.0", "id", 6, "method", "tools/call",
                 "params", Map.of("name", "f2c_update_order_status",
                         "arguments", Map.of("storeId", 1, "orderId", 10, "toStatus", "CONFIRMED",
-                                "note", "ok", "confirmed", true))));
+                                "note", "ok", "confirmed", true, "approvalToken", token))));
         Map<String, Object> confirmedRes = (Map<String, Object>) confirmed.get("result");
         assertNotNull(confirmedRes);
         assertFalse(Boolean.TRUE.equals(confirmedRes.get("isError")));
@@ -181,16 +185,36 @@ class McpServerServiceTest {
             @Override
             public boolean hasAccess(Long userId, Set<String> roles, Long storeId) { return true; }
         };
+        McpApprovalService explodingApprovals = new McpApprovalService(new ObjectMapper());
         McpServerService explodingServer = new McpServerService(
-                new McpToolRegistry(null, null, scope, null, null, exploding, null, null, null, null),
+                new McpToolRegistry(null, null, scope, null, null, exploding, null, null, null, null, explodingApprovals),
                 new ObjectMapper());
         var owner = new AppUserPrincipal(1L, "STAFF", Set.of("SUPER_ADMIN"));
+        String token = explodingApprovals.issue(owner, "f2c_update_order_status",
+                Map.of("storeId", 1, "orderId", 10, "toStatus", "CONFIRMED")).approvalToken();
         Map<String, Object> resp = explodingServer.handle(owner, Map.of(
                 "jsonrpc", "2.0", "id", 13, "method", "tools/call",
                 "params", Map.of("name", "f2c_update_order_status",
-                        "arguments", Map.of("storeId", 1, "orderId", 10, "toStatus", "CONFIRMED", "confirmed", true))));
+                        "arguments", Map.of("storeId", 1, "orderId", 10, "toStatus", "CONFIRMED",
+                                "confirmed", true, "approvalToken", token))));
         Map<String, Object> err = (Map<String, Object>) resp.get("error");
         assertNotNull(err);
         assertEquals("Internal MCP error", err.get("message"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void expiredApprovalTokenIsRejected() {
+        var manager = new AppUserPrincipal(1L, "STAFF", Set.of("OUTLET_MANAGER"));
+        Map<String, Object> args = Map.of("storeId", 1, "orderId", 10, "toStatus", "CONFIRMED");
+        String expiredToken = approvalService.issueWithTtl(manager, "f2c_update_order_status",
+                args, java.time.Duration.ofMillis(-1)).approvalToken();
+        Map<String, Object> resp = server.handle(manager, Map.of(
+                "jsonrpc", "2.0", "id", 14, "method", "tools/call",
+                "params", Map.of("name", "f2c_update_order_status",
+                        "arguments", Map.of("storeId", 1, "orderId", 10, "toStatus", "CONFIRMED",
+                                "confirmed", true, "approvalToken", expiredToken))));
+        Map<String, Object> result = (Map<String, Object>) resp.get("result");
+        assertTrue(Boolean.TRUE.equals(result.get("isError")));
     }
 }

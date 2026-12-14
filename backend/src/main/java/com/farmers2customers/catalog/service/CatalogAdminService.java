@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -41,6 +42,10 @@ import tools.jackson.databind.ObjectMapper;
 public class CatalogAdminService {
 
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final Set<String> ALLOWED_HIGHLIGHT_KEYS = Set.of(
+            "productType", "variety", "dietaryPreference", "originCountry",
+            "seasonality", "goodFor", "topNutrients", "keyFeatures",
+            "packagingType", "storageType", "freshness", "usage");
 
     private final CategoryRepository categoryRepository;
     private final ProductRepository productRepository;
@@ -225,6 +230,16 @@ public class CatalogAdminService {
                     var node = JSON.readTree(clean);
                     if (!node.isObject()) {
                         throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR, "highlightsJson must be a JSON object");
+                    }
+                    for (var entry : node.properties()) {
+                        if (!ALLOWED_HIGHLIGHT_KEYS.contains(entry.getKey())) {
+                            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
+                                    "Unsupported highlight key: " + entry.getKey());
+                        }
+                        if (!entry.getValue().isString()) {
+                            throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
+                                    "Highlight value must be a string for key: " + entry.getKey());
+                        }
                     }
                 } catch (ApiException e) {
                     throw e;
