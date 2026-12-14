@@ -186,6 +186,17 @@ f2c:
       max-attempts: ${F2C_OUTBOX_MAX_ATTEMPTS:8}
       stale-processing-minutes: ${F2C_OUTBOX_STALE_MINUTES:5}
       retention-days: ${F2C_OUTBOX_RETENTION_DAYS:30}
+  n8n:
+    # External automation delivery (Phase 1). Disabled by default; when enabled
+    # the N8nWebhookOutboxConsumer POSTs a signed AutomationEnvelope for each
+    # configured event type to the n8n webhook. n8n never touches the DB —
+    # all state changes must go through authenticated backend APIs.
+    enabled: ${F2C_N8N_ENABLED:false}
+    webhook-url: ${F2C_N8N_WEBHOOK_URL:}
+    signing-secret: ${F2C_N8N_SIGNING_SECRET:}
+    event-types: ${F2C_N8N_EVENT_TYPES:OrderStatusChangedEvent}
+    connect-timeout-ms: ${F2C_N8N_CONNECT_TIMEOUT_MS:3000}
+    read-timeout-ms: ${F2C_N8N_READ_TIMEOUT_MS:10000}
   payments:
     # ONLINE checkout stays disabled until real Razorpay credentials are set.
     online-enabled: ${F2C_PAYMENTS_ONLINE_ENABLED:false}
