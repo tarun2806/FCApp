@@ -18,6 +18,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.farmers2customers.delivery.service.DeliveryDispatchService;
 import com.farmers2customers.inventory.service.InventoryService;
 import com.farmers2customers.notification.service.NotificationService;
+import com.farmers2customers.order.service.OrderOperationsService;
 import com.farmers2customers.payment.repository.RefundRepository;
 import com.farmers2customers.payment.service.PaymentService;
 
@@ -37,18 +38,21 @@ public class SchedulerJobs {
     private final PaymentService paymentService;
     private final RefundRepository refundRepository;
     private final DeliveryDispatchService deliveryDispatchService;
+    private final OrderOperationsService orderOperationsService;
     private final DataSource dataSource;
     private final TransactionTemplate txTemplate;
 
     public SchedulerJobs(InventoryService inventoryService, NotificationService notificationService,
                          PaymentService paymentService, RefundRepository refundRepository,
                          DeliveryDispatchService deliveryDispatchService,
+                         OrderOperationsService orderOperationsService,
                          DataSource dataSource, PlatformTransactionManager transactionManager) {
         this.inventoryService = inventoryService;
         this.notificationService = notificationService;
         this.paymentService = paymentService;
         this.refundRepository = refundRepository;
         this.deliveryDispatchService = deliveryDispatchService;
+        this.orderOperationsService = orderOperationsService;
         this.dataSource = dataSource;
         this.txTemplate = new TransactionTemplate(transactionManager);
     }
@@ -82,6 +86,26 @@ public class SchedulerJobs {
         runWithNamedLock("f2c:job:delivery-dispatch-sweep", () -> {
             int n = deliveryDispatchService.redispatchStuckOrders();
             if (n > 0) log.info("Dispatch sweep recovered {} order(s)", n);
+        });
+    }
+
+    /**
+     * Order-ops SLA sweeps (ORD-02 acknowledgement, ORD-03 preparation).
+     * Exactly-once per (order, kind) via order_ops_alerts; outlet staff get an
+     * in-app + push alert. Unpaid ONLINE orders are skipped — they belong to
+     * the payment-timeout path, not the fulfilment queue.
+     */
+    @Scheduled(fixedDelayString = "${f2c.jobs.order-ops-delay-ms:60000}",
+            initialDelayString = "${f2c.jobs.initial-delay-ms:45000}")
+    public void sweepOrderOperationsSla() {
+        runWithNamedLock("f2c:job:order-ops-sla", () -> {
+            int ack = orderOperationsService.alertOverdueAcknowledgements();
+            int prep = orderOperationsService.alertOverduePreparation();
+            int sub = orderOperationsService.expireSubstitutionDecisions();
+            if (ack + prep + sub > 0) {
+                log.info("Order-ops SLA sweep alerted {} ack + {} prep breach(es), expired {} substitution decision(s)",
+                        ack, prep, sub);
+            }
         });
     }
 

@@ -44,6 +44,16 @@ export default function OrderDetailPage() {
     finally { setBusy(false); }
   };
 
+  const decide = async (itemId, decision) => {
+    setBusy(true);
+    try {
+      await api(`/orders/${orderNumber}/items/${itemId}/decision`, { method: 'POST', body: { decision } });
+      toast.toast(decision === 'ACCEPT' ? 'Substitution approved' : 'Refund requested — order cancelled');
+      load();
+    } catch (e) { toast.error(e.message); }
+    finally { setBusy(false); }
+  };
+
   const reorder = async () => {
     setBusy(true);
     try {
@@ -105,11 +115,38 @@ export default function OrderDetailPage() {
                 <span className="block truncate font-medium">{i.productName}</span>
                 <span className="text-xs text-muted">{[i.variantName, i.sku].filter(Boolean).join(' · ')} × {qty(i.quantity)}</span>
                 {i.fulfilmentStatus && i.fulfilmentStatus !== 'PACKED' && <span className="ml-1 text-xs font-medium text-warning">{i.fulfilmentStatus}</span>}
+                {i.customerDecision === 'PENDING' && (
+                  <span className="ml-1 rounded bg-warning-soft px-1.5 py-0.5 text-[10px] font-semibold text-warning">action needed</span>
+                )}
+                {i.substituteLabel && <span className="block text-xs text-muted">Replacement: {i.substituteLabel}{i.substituteUnitPrice != null ? ` · ${money(i.substituteUnitPrice)}` : ''}</span>}
               </span>
               <span className="shrink-0 font-tabular">{money(i.lineTotal)}</span>
             </li>
           ))}
         </ul>
+        {(o.items || []).some((i) => i.customerDecision === 'PENDING') && (
+          <div className="mt-3 space-y-2 rounded-lg border border-warning/30 bg-warning-soft/50 p-3">
+            <p className="text-xs font-medium text-ink">The outlet flagged item changes on this order. Please choose for each item:</p>
+            {(o.items || []).filter((i) => i.customerDecision === 'PENDING').map((i) => (
+              <div key={i.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-white px-3 py-2 text-sm">
+                <span className="min-w-0 truncate font-medium">{i.productName}</span>
+                <span className="flex gap-2">
+                  {i.fulfilmentStatus === 'SUBSTITUTED' && (
+                    <button disabled={busy} onClick={() => decide(i.id, 'ACCEPT')}
+                      className="h-8 rounded-md bg-brand px-3 text-xs font-semibold text-white disabled:opacity-50">
+                      Approve substitute
+                    </button>
+                  )}
+                  <button disabled={busy} onClick={() => decide(i.id, 'REFUND')}
+                    className="h-8 rounded-md border border-danger px-3 text-xs font-semibold text-danger disabled:opacity-50">
+                    Request refund
+                  </button>
+                </span>
+              </div>
+            ))}
+            <p className="text-[11px] text-muted">No response within the decision window cancels the order for a refund.</p>
+          </div>
+        )}
         <div className="mt-3 space-y-1 border-t border-line pt-3 text-sm">
           <div className="flex justify-between"><span className="text-ink-soft">Items subtotal</span><span className="font-tabular">{money(totals.subtotal)}</span></div>
           {Number(totals.discountAmount) > 0 && <div className="flex justify-between text-success"><span>Discount</span><span className="font-tabular">−{money(totals.discountAmount)}</span></div>}

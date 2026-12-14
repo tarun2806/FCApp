@@ -65,6 +65,26 @@ public class OrderItem {
     @Column(name = "fulfilment_status", nullable = false, length = 20)
     private String fulfilmentStatus = Fulfilment.PENDING.name();
 
+    /** ORD-04: staff-proposed replacement snapshot (SUBSTITUTED only). */
+    @Column(name = "substitute_variant_id")
+    private Long substituteVariantId;
+
+    @Column(name = "substitute_label", length = 200)
+    private String substituteLabel;
+
+    @Column(name = "substitute_unit_price", precision = 12, scale = 2)
+    private BigDecimal substituteUnitPrice;
+
+    /** PENDING while the customer must approve/refund; ACCEPTED/DECLINED after. */
+    @Column(name = "customer_decision", length = 20)
+    private String customerDecision;
+
+    @Column(name = "exception_at")
+    private java.time.Instant exceptionAt;
+
+    @Column(name = "decided_at")
+    private java.time.Instant decidedAt;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -108,5 +128,17 @@ public class OrderItem {
     public void setPackedQuantity(BigDecimal v) { packedQuantity = v; }
     public String getFulfilmentStatus() { return fulfilmentStatus; }
     public void setFulfilmentStatus(String v) { fulfilmentStatus = v; }
+    public Long getSubstituteVariantId() { return substituteVariantId; }
+    public void setSubstituteVariantId(Long v) { substituteVariantId = v; }
+    public String getSubstituteLabel() { return substituteLabel; }
+    public void setSubstituteLabel(String v) { substituteLabel = v; }
+    public BigDecimal getSubstituteUnitPrice() { return substituteUnitPrice; }
+    public void setSubstituteUnitPrice(BigDecimal v) { substituteUnitPrice = v; }
+    public String getCustomerDecision() { return customerDecision; }
+    public void setCustomerDecision(String v) { customerDecision = v; }
+    public java.time.Instant getExceptionAt() { return exceptionAt; }
+    public void setExceptionAt(java.time.Instant v) { exceptionAt = v; }
+    public java.time.Instant getDecidedAt() { return decidedAt; }
+    public void setDecidedAt(java.time.Instant v) { decidedAt = v; }
     public Instant getCreatedAt() { return createdAt; }
 }

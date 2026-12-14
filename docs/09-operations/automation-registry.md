@@ -8,9 +8,9 @@
 
 | Status | Count |
 |---|---:|
-| Implemented | 12 |
-| Partial | 21 |
-| New | 17 |
+| Implemented | 16 |
+| Partial | 18 |
+| New | 16 |
 | **Total** | **50** |
 
 ## Architecture and safety rules
@@ -27,10 +27,10 @@
 
 | ID | Automation | Status | Execution owner | Existing evidence / remaining acceptance work |
 |---|---|---|---|---|
-| ORD-01 | Route placed order to serving outlet operations queue | **Partial** | Backend + n8n alert | Checkout stores the selected outlet and admin access is outlet-scoped. Add durable outlet alert and acknowledgement visibility. |
-| ORD-02 | Outlet acknowledgement SLA and escalation | **New** | Backend timer + n8n escalation | No confirmed acknowledgement timer/queue. Persist deadline, escalation owner, and auditable timeout. |
-| ORD-03 | Preparation and packing SLA | **New** | Backend timer + n8n escalation | No prep-stage SLA scheduler found. Persist stage start/deadline and escalate overdue orders by outlet. |
-| ORD-04 | Substitution approval/customer response timeout | **Partial** | Backend + n8n notification | Admin item updates allow UNAVAILABLE/SUBSTITUTED. Customer approval/decline, price validation, and timeout handling remain. |
+| ORD-01 | Route placed order to serving outlet operations queue | **Implemented** | Backend | `CheckoutService.place` calls `OrderOperationsService.alertNewOrderPlaced` post-commit; every `store_users` member of the serving outlet gets an exactly-once in-app + push alert (`order_ops_alerts` NEW_ORDER dedupe). Staff see the order in the existing outlet-scoped admin queue. |
+| ORD-02 | Outlet acknowledgement SLA and escalation | **Implemented** | Backend scheduler | `SchedulerJobs.sweepOrderOperationsSla` → `alertOverdueAcknowledgements`: PLACED orders older than `f2c.ops.ack-sla-minutes` (default 15) alert outlet staff once; unpaid ONLINE orders are skipped (payment-timeout path owns them). Dedupe via `order_ops_alerts (order_id, kind)` unique key. n8n escalation channel can consume the same alert rows later. |
+| ORD-03 | Preparation and packing SLA | **Implemented** | Backend scheduler | Same sweep → `alertOverduePreparation`: orders in PICKING/PACKED longer than `f2c.ops.prep-sla-minutes` (default 45), measured from the last `order_status_history` transition into that stage, alert outlet staff once (PREP_SLA dedupe). |
+| ORD-04 | Substitution approval/customer response timeout | **Implemented** | Backend + n8n notification | Staff `PUT /admin/stores/{id}/orders/{oid}/items/{iid}` with SUBSTITUTED/UNAVAILABLE captures substitute variant/price/qty on the item (V0042); customer notified. Customer `POST /orders/{id}/items/{iid}/decision` (approve/decline) adjusts price via `lineTotal` recompute and flags refund review on decline; scheduler sweep `resolveSubstitutionTimeouts` auto-declines expired exceptions after `f2c.ops.substitution-timeout-minutes`. Customer + admin UIs expose the proposal/decision. |
 | ORD-05 | Cancellation cleanup and stock/payment release | **Implemented** | Backend | `OrderService.cancel` releases active reservations and cancels uncaptured payment; rejection also releases stock and flags captured funds for refund review. |
 | ORD-06 | Pending-payment timeout and reservation/order recovery | **Partial** | Backend | Reservation expiry and stale-payment reconciliation exist, but end-to-end payment/order/reservation terminal-state reconciliation remains incomplete. |
 | ORD-07 | Customer order-status notification | **Implemented** | Backend | `NotificationService.orderStatusChanged` creates in-app notification and push fan-out; called by customer cancellation and admin status transitions. |
@@ -100,7 +100,7 @@
 
 | Batch | Focus | IDs |
 |---|---|---|
-| 2 | Outlet acknowledgement, prep SLA, substitution approval | ORD-01–04 |
+| 2 | Outlet acknowledgement, prep SLA, substitution approval | ORD-01–04 — all implemented (V0041 `order_ops_alerts`, V0042 `order_items` substitution columns, `OrderOperationsService`, `sweepOrderOperationsSla` + `resolveSubstitutionTimeouts`; customer/admin UIs wired) |
 | 3 | Low stock, restock, expiry, reconciliation | INV-13–20 |
 | 4 | Outlet schedule, offline handling, delivery capacity/proof/delay | DEL-21–22, DEL-26–30 |
 | 5 | Refund, COD, settlement, anomaly controls | PAY-34–38 |

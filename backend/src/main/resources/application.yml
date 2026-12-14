@@ -161,7 +161,17 @@ f2c:
     reservation-expiry-delay-ms: ${F2C_JOB_EXPIRY_MS:60000}
     delivery-dispatch-delay-ms: ${F2C_JOB_DELIVERY_MS:60000}
     notification-dispatch-delay-ms: ${F2C_JOB_NOTIFY_MS:30000}
+    order-ops-delay-ms: ${F2C_JOB_ORDER_OPS_MS:60000}
     initial-delay-ms: ${F2C_JOB_INITIAL_DELAY_MS:30000}
+  ops:
+    # Order-operations automation SLAs (ORD-02/03). Orders PLACED longer than
+    # ack-sla without outlet acknowledgement, or sitting in PICKING/PACKED
+    # longer than prep-sla, alert the outlet's staff exactly once.
+    ack-sla-minutes: ${F2C_OPS_ACK_SLA_MINUTES:15}
+    prep-sla-minutes: ${F2C_OPS_PREP_SLA_MINUTES:45}
+    # ORD-04: substitution/unavailability exceptions unanswered by the customer
+    # within this window auto-decline → order cancelled + refund flagged.
+    substitution-timeout-minutes: ${F2C_OPS_SUBSTITUTION_TIMEOUT_MINUTES:120}
   events:
     outbox:
       # Transactional outbox (V0038). Only event types with idempotent
