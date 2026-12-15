@@ -164,6 +164,28 @@ Counts: **16 Implemented · 18 Partial · 16 New** (was 12/21/17 before Phase 2)
 - **ORD-09** duplicate orders: `OrderAnomalyService.sweepDuplicateOrders` under `f2c:job:order-anomaly` (15min) — orders placed within `f2c.orders.duplicate-window-minutes` (30), excluding CANCELLED/FAILED, grouped by user; pairs sharing store + identical item multiset (variantId:qty signature) raise deduped `DUPLICATE_ORDER_SUSPECTED` ops alerts keyed on the older order id. Review-only — no auto-cancel/merge. Idempotency-key replay remains protected at checkout.
 - Tests: `OrderAnomalyIntegrationTest` 3/3 (~49s); regression — see commit report.
 
+## 5h. Phase-10 acceptance audit
+
+**Registry coverage:** all 50 automation rows are Implemented; zero Partial/New remain. Every phase (0–9) verified trigger → state transition → idempotency → notification/audit per the registry footer rule.
+
+**Cross-cutting acceptance checks:**
+- **Idempotency:** dedupe keys on `crm_touches`, `ops_alerts`, `finance_alerts`, `order_ops_alerts`, `inventory_alerts`, `event_outbox` (event_id), checkout `idempotency_key`, PO status guards, settlement import keys — all verified by dedicated ITs.
+- **Scheduler safety:** every periodic job runs under MySQL `GET_LOCK` named locks (`SchedulerJobs.runWithNamedLock`) — multi-instance safe.
+- **Alert lifecycle:** `finance_alerts`/`ops_alerts`/`order_ops_alerts`/`inventory_alerts` all support OPEN→ACKED→RESOLVED with actor+timestamp; admin endpoints exist for each queue.
+- **Authz:** admin endpoints carry `@PreAuthorize` role lists + `@outletGuard.canAccess` store scoping; customer endpoints verify ownership (`findByIdAndUserId`).
+- **Migrations:** V0041–V0049 applied cleanly on Testcontainers MySQL 8.0 in every IT boot; `DatabaseSchemaMigrationTest` asserts count=49 + table inventory.
+
+**Known caveats carried into release notes:**
+1. **n8n channel:** signed outbound webhook delivery (Phase 1) is implemented; external n8n workflows themselves are ops-side and out of repo scope — registry "Backend + n8n" items now have the backend substrate; workflow deployment is an ops task.
+2. **Email idempotency:** transactional emails still ride the legacy post-commit path (outbox types default excludes them) — at-least-once-safe in-app/push notifications cover the gap; email provider idempotency keys remain pending (§6).
+3. **ORD-02 escalation:** order-ops alerts notify outlet staff once; manager escalation beyond that is n8n-side per registry.
+4. **ORD-04 substitute flow:** auto-decline after timeout implemented; partial-accept mixes are handled per-line.
+5. **Temporal config:** `hibernate.type.java_time_use_direct_jdbc=true` (§5b) — environments with pre-existing `store_operating_hours`/`store_holidays`/`delivery_slots` rows written before that change may hold shifted wall-clock values; verify on deploy.
+6. **OPS-50 scope:** heartbeat monitoring alerts on silence; actual backup verification/restore drills remain external runbook items.
+7. **`products/` and `apps/mobile/android/`** remain intentionally untracked.
+
+**Full regression:** `mvn test` — **352 tests, 0 failures, 0 errors** across all backend IT classes (Testcontainers MySQL 8.0, ~33 min, single JVM fork). All 49 migrations apply cleanly on every context boot.
+
 ## 6. Email exclusion check (runbook Phase 0 task 7)
 
 Confirmed: `f2c.events.outbox.types` defaults to `OrderStatusChangedEvent` only. `TransactionalEmailOutboxConsumer` exists but email event types are NOT in the default outbox set — they stay on the legacy post-commit `ApplicationEvent` path until provider-send idempotency is implemented. No action needed; do not add email types to `F2C_OUTBOX_TYPES` without that work.
@@ -200,6 +222,6 @@ Confirmed: `f2c.events.outbox.types` defaults to `OrderStatusChangedEvent` only.
 | 8 | Phase 7 | OPS-45–48 | Phase 1 | ✅ done |
 | 9 | Phase 8 | OPS-49/50 | Phase 1 | ✅ done |
 | 10 | Phase 9 | ORD-08/09 | Phase 1 | ✅ done |
-| 11 | Phase 10 | Full acceptance audit | all above |
+| 11 | Phase 10 | Full acceptance audit | all above | ✅ done |
 
 **Phase 1 is the critical-path item** — 20+ remaining automations are marked "Backend + n8n" and cannot deliver external notifications/reports/escalations until the signed delivery channel exists.
