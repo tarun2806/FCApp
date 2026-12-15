@@ -24,6 +24,7 @@ import com.farmers2customers.notification.service.CustomerEngagementService;
 import com.farmers2customers.notification.service.NotificationService;
 import com.farmers2customers.notification.service.OpsHealthService;
 import com.farmers2customers.notification.service.OpsMonitoringService;
+import com.farmers2customers.order.service.OrderAnomalyService;
 import com.farmers2customers.order.service.OrderOperationsService;
 import com.farmers2customers.order.service.OrderService;
 import com.farmers2customers.payment.entity.FinanceAlert;
@@ -67,6 +68,7 @@ public class SchedulerJobs {
     private final SupportSlaService supportSlaService;
     private final OutletReportService outletReportService;
     private final OpsMonitoringService opsMonitoringService;
+    private final OrderAnomalyService orderAnomalyService;
     private final DataSource dataSource;
     private final TransactionTemplate txTemplate;
     private final long paymentTimeoutMinutes;
@@ -88,6 +90,7 @@ public class SchedulerJobs {
                          SupportSlaService supportSlaService,
                          OutletReportService outletReportService,
                          OpsMonitoringService opsMonitoringService,
+                         OrderAnomalyService orderAnomalyService,
                          DataSource dataSource, PlatformTransactionManager transactionManager,
                          @Value("${f2c.orders.payment-timeout-minutes:60}") long paymentTimeoutMinutes) {
         this.inventoryService = inventoryService;
@@ -109,6 +112,7 @@ public class SchedulerJobs {
         this.supportSlaService = supportSlaService;
         this.outletReportService = outletReportService;
         this.opsMonitoringService = opsMonitoringService;
+        this.orderAnomalyService = orderAnomalyService;
         this.dataSource = dataSource;
         this.txTemplate = new TransactionTemplate(transactionManager);
         this.paymentTimeoutMinutes = paymentTimeoutMinutes;
@@ -363,6 +367,19 @@ public class SchedulerJobs {
             initialDelayString = "${f2c.jobs.initial-delay-ms:240000}")
     public void sweepOpsMonitoring() {
         runWithNamedLock("f2c:job:ops-monitoring", opsMonitoringService::sweep);
+    }
+
+    /**
+     * ORD-09 — duplicate checkout/order anomaly sweep. Same customer, same
+     * store, identical item set within the window → review-only ops alert.
+     */
+    @Scheduled(fixedDelayString = "${f2c.jobs.order-anomaly-delay-ms:900000}",
+            initialDelayString = "${f2c.jobs.initial-delay-ms:270000}")
+    public void sweepOrderAnomalies() {
+        runWithNamedLock("f2c:job:order-anomaly", () -> {
+            int n = orderAnomalyService.sweepDuplicateOrders();
+            if (n > 0) log.info("Order anomaly sweep raised {} alert(s)", n);
+        });
     }
 
     private void runWithNamedLock(String lockName, Runnable work) {

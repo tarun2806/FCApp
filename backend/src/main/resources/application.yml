@@ -218,6 +218,12 @@ f2c:
     reorder-max-days: ${F2C_CRM_REORDER_MAX_DAYS:120}
     quiet-start: ${F2C_CRM_QUIET_START:21:00}
     quiet-end: ${F2C_CRM_QUIET_END:08:00}
+  orders:
+    # ORD-06/09 tuning.
+    payment-timeout-minutes: ${F2C_ORDERS_PAYMENT_TIMEOUT_MINUTES:60}
+    # ORD-09: same customer+store+identical items within this window →
+    # review-only DUPLICATE_ORDER_SUSPECTED ops alert.
+    duplicate-window-minutes: ${F2C_ORDERS_DUPLICATE_WINDOW_MINUTES:30}
   support:
     # OPS-46: SLA sweep thresholds. First response = no staff reply within
     # this window; resolution = ticket still non-terminal after this many hours.

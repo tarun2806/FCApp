@@ -27,6 +27,8 @@ public class OpsAlert {
     public static final String KIND_OUTBOX_DEAD_LETTERED = "OUTBOX_DEAD_LETTERED";
     public static final String KIND_OUTBOX_BACKLOG = "OUTBOX_BACKLOG";
     public static final String KIND_HEARTBEAT_STALE = "HEARTBEAT_STALE";
+    public static final String KIND_SERVICEABILITY_EXCEPTION = "SERVICEABILITY_EXCEPTION";
+    public static final String KIND_DUPLICATE_ORDER_SUSPECTED = "DUPLICATE_ORDER_SUSPECTED";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

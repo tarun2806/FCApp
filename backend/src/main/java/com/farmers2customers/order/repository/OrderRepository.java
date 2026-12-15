@@ -60,6 +60,12 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Query("select o from Order o where o.status in :statuses order by o.placedAt asc")
     List<Order> findByStatusIn(java.util.Collection<String> statuses);
 
+    /** ORD-09 duplicate-anomaly sweep: orders placed since {@code since}, excluding dead statuses. */
+    @Query("select o from Order o where o.placedAt >= :since and o.status not in :excluded "
+            + "order by o.userId, o.placedAt")
+    List<Order> findPlacedSinceExcluding(@Param("since") java.time.Instant since,
+                                         @Param("excluded") java.util.Collection<String> excluded);
+
     @Query("select o from Order o where (:storeId is null or o.storeId = :storeId) "
             + "and (:from is null or o.placedAt >= :from) "
             + "and (:to is null or o.placedAt <= :to) order by o.placedAt desc")

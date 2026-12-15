@@ -32,8 +32,8 @@ class DatabaseSchemaMigrationTest {
     @Test
     void flywayAppliedAllMigrations() {
         assertThat(count("SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1"))
-                .isEqualTo(48);
-        assertThat(count("SELECT COUNT(*) FROM flyway_schema_history WHERE version = '0048' AND success = 1"))
+                .isEqualTo(49);
+        assertThat(count("SELECT COUNT(*) FROM flyway_schema_history WHERE version = '0049' AND success = 1"))
                 .isEqualTo(1);
     }
 
@@ -74,6 +74,7 @@ class DatabaseSchemaMigrationTest {
                 "finance_alerts", "cod_settlements", "settlement_batches", "settlement_lines",
                 "crm_touches", "otp_send_attempts", "ops_alerts",
                 "purchase_orders", "purchase_order_items", "ops_heartbeats",
+                "serviceability_exceptions",
                 "delivery_providers", "delivery_bookings", "delivery_events",
                 "notifications", "device_tokens", "support_tickets", "support_ticket_messages", "reviews",
                 "audit_logs", "event_outbox");

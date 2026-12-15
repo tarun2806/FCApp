@@ -52,8 +52,8 @@ Counts: **16 Implemented · 18 Partial · 16 New** (was 12/21/17 before Phase 2)
 | ORD-05 | Cancellation cleanup + stock/payment release | Implemented | — |
 | ORD-06 | Pending-payment timeout + reservation/order recovery | Implemented | 5 ✅ |
 | ORD-07 | Customer order-status notification | Implemented | — |
-| ORD-08 | Serviceability exception triage | Partial | 9 |
-| ORD-09 | Duplicate checkout/order anomaly detection | Partial | 9 |
+| ORD-08 | Serviceability exception triage | Implemented | 9 |
+| ORD-09 | Duplicate checkout/order anomaly detection | Implemented | 9 |
 | ORD-10 | Post-delivery feedback request | Implemented | — |
 | INV-11 | Reserve stock during checkout | Implemented | — |
 | INV-12 | Expire overdue stock reservations | Implemented | — |
@@ -158,6 +158,12 @@ Counts: **16 Implemented · 18 Partial · 16 New** (was 12/21/17 before Phase 2)
 - **OPS-50** monitoring: V0048 `ops_heartbeats`; `OpsMonitoringService.sweep` under `f2c:job:ops-monitoring` (15min) — DEAD outbox rows → `OUTBOX_DEAD_LETTERED` (day-deduped), open backlog >`f2c.ops.outbox.backlog-threshold` or oldest open >`stale-minutes` → `OUTBOX_BACKLOG` (hour-deduped), expected heartbeats (`f2c.ops.heartbeats.expected`, default `db-backup`) missing/stale >`f2c.ops.heartbeat.stale-minutes` → `HEARTBEAT_STALE`. External jobs report via `POST /api/v1/admin/ops/heartbeats/{name}` (SUPER_ADMIN/BUSINESS_OWNER). Backup verification/restore drills stay external — the app alerts on heartbeat silence, it cannot verify dumps itself.
 - Tests: `OpsAutomationIntegrationTest` 3/3 (~58s); regression — see commit report.
 
+## 5g. Phase-9 verification notes (ORD-08/09)
+
+- **ORD-08** serviceability triage: V0049 `serviceability_exceptions` (OPEN→RESOLVED/DECLINED). `ServiceabilityExceptionService.record` is idempotent per (user, address, store) OPEN row; called from `CheckoutService.place` on the serviceability failure path (auto-capture) and `POST /api/v1/serviceability/exceptions` for customer self-report. Each new case raises a deduped `SERVICEABILITY_EXCEPTION` ops alert and notifies store staff when a store is implicated. Admin queue: `GET /admin/serviceability/exceptions?status=` + `/{id}/resolve|decline` (SUPER_ADMIN/BUSINESS_OWNER) with actor+note.
+- **ORD-09** duplicate orders: `OrderAnomalyService.sweepDuplicateOrders` under `f2c:job:order-anomaly` (15min) — orders placed within `f2c.orders.duplicate-window-minutes` (30), excluding CANCELLED/FAILED, grouped by user; pairs sharing store + identical item multiset (variantId:qty signature) raise deduped `DUPLICATE_ORDER_SUSPECTED` ops alerts keyed on the older order id. Review-only — no auto-cancel/merge. Idempotency-key replay remains protected at checkout.
+- Tests: `OrderAnomalyIntegrationTest` 3/3 (~49s); regression — see commit report.
+
 ## 6. Email exclusion check (runbook Phase 0 task 7)
 
 Confirmed: `f2c.events.outbox.types` defaults to `OrderStatusChangedEvent` only. `TransactionalEmailOutboxConsumer` exists but email event types are NOT in the default outbox set — they stay on the legacy post-commit `ApplicationEvent` path until provider-send idempotency is implemented. No action needed; do not add email types to `F2C_OUTBOX_TYPES` without that work.
@@ -193,7 +199,7 @@ Confirmed: `f2c.events.outbox.types` defaults to `OrderStatusChangedEvent` only.
 | 7 | Phase 6 | CRM-39–42/44 | Phase 1 | ✅ done |
 | 8 | Phase 7 | OPS-45–48 | Phase 1 | ✅ done |
 | 9 | Phase 8 | OPS-49/50 | Phase 1 | ✅ done |
-| 10 | Phase 9 | ORD-08/09 | Phase 1 |
+| 10 | Phase 9 | ORD-08/09 | Phase 1 | ✅ done |
 | 11 | Phase 10 | Full acceptance audit | all above |
 
 **Phase 1 is the critical-path item** — 20+ remaining automations are marked "Backend + n8n" and cannot deliver external notifications/reports/escalations until the signed delivery channel exists.

@@ -102,6 +102,7 @@ public class CheckoutService {
     private final com.farmers2customers.common.event.DomainEvents domainEvents;
     private final com.farmers2customers.store.service.StoreManagementService storeManagementService;
     private final com.farmers2customers.serviceability.service.StoreDiscoveryService storeDiscoveryService;
+    private final com.farmers2customers.serviceability.service.ServiceabilityExceptionService serviceabilityExceptionService;
     private final OrderOperationsService orderOperationsService;
     private final boolean onlinePaymentsEnabled;
     private final org.springframework.transaction.support.TransactionTemplate txTemplate;
@@ -120,6 +121,7 @@ public class CheckoutService {
                            com.farmers2customers.common.event.DomainEvents domainEvents,
                            com.farmers2customers.store.service.StoreManagementService storeManagementService,
                            com.farmers2customers.serviceability.service.StoreDiscoveryService storeDiscoveryService,
+                           com.farmers2customers.serviceability.service.ServiceabilityExceptionService serviceabilityExceptionService,
                            OrderOperationsService orderOperationsService,
                            org.springframework.transaction.PlatformTransactionManager transactionManager,
                            @Value("${f2c.payments.online-enabled:false}") boolean onlinePaymentsEnabled) {
@@ -146,6 +148,7 @@ public class CheckoutService {
         this.domainEvents = domainEvents;
         this.storeManagementService = storeManagementService;
         this.storeDiscoveryService = storeDiscoveryService;
+        this.serviceabilityExceptionService = serviceabilityExceptionService;
         this.orderOperationsService = orderOperationsService;
         this.onlinePaymentsEnabled = onlinePaymentsEnabled;
         this.txTemplate = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
@@ -482,6 +485,9 @@ public class CheckoutService {
         boolean addressServiceable = storeDiscoveryService.discoverForAddress(userId, address.getId())
                 .outlets().stream().anyMatch(o -> o.storeId().equals(cart.getStoreId()));
         if (!addressServiceable) {
+            // ORD-08: capture the dispute for ops triage (deduped per
+            // user+address+store) before rejecting the checkout.
+            serviceabilityExceptionService.record(userId, address.getId(), cart.getStoreId());
             throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
                     "Selected address is not serviceable by this outlet");
         }
