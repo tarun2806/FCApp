@@ -93,8 +93,8 @@ Counts: **16 Implemented · 18 Partial · 16 New** (was 12/21/17 before Phase 2)
 | OPS-46 | Support SLA | Implemented | 7 |
 | OPS-47 | Support chat/unread notifications | Implemented | 7 |
 | OPS-48 | Daily outlet performance report | Implemented | 7 |
-| OPS-49 | Supplier replenishment + approval | New | 8 |
-| OPS-50 | Health/backup/outbox monitoring | Partial | 8 |
+| OPS-49 | Supplier replenishment + approval | Implemented | 8 |
+| OPS-50 | Health/backup/outbox monitoring | Implemented | 8 |
 
 ## 4. Phase-2 verification notes (ORD-01–04)
 
@@ -152,6 +152,12 @@ Counts: **16 Implemented · 18 Partial · 16 New** (was 12/21/17 before Phase 2)
 - **OPS-48** daily outlet report: `OutletReportService` cron (`f2c.support.report-cron`, default daily) builds per-store support metrics (open/closed tickets, first-reply times, SLA breaches) and fans out to outlet staff via `StoreStaffNotifier` (`OUTLET_DAILY_REPORT`); stores with no staff recipients log a warning.
 - Tests: `SupportOperationsIntegrationTest` 4/4 (~134s); regression — see commit report.
 
+## 5f. Phase-8 verification notes (OPS-49/50)
+
+- **OPS-49** replenishment: V0048 `purchase_orders` (DRAFT→PENDING_APPROVAL→APPROVED→PARTIALLY_RECEIVED→RECEIVED, REJECTED/CANCELLED exits) + `purchase_order_items`. `AdminPurchaseOrderController` under `/api/v1/admin/stores/{storeId}/purchase-orders` mirrors the inventory controller's role+outletGuard scope; approve/reject narrowed to SUPER_ADMIN/BUSINESS_OWNER/OUTLET_MANAGER. `draft-from-suggestions` reuses INV-16 `reorderSuggestions` (demand × lead + safety − available). Receipt posts every unit through `InventoryService.adjust` ("PO #n receipt") → audited `stock_movements`; over-receipt and receipt on non-approved POs rejected. ⚠️ `PurchaseOrder.items` needs `@EntityGraph` fetch — `open-in-view=false` makes lazy collections unserializable after the tx.
+- **OPS-50** monitoring: V0048 `ops_heartbeats`; `OpsMonitoringService.sweep` under `f2c:job:ops-monitoring` (15min) — DEAD outbox rows → `OUTBOX_DEAD_LETTERED` (day-deduped), open backlog >`f2c.ops.outbox.backlog-threshold` or oldest open >`stale-minutes` → `OUTBOX_BACKLOG` (hour-deduped), expected heartbeats (`f2c.ops.heartbeats.expected`, default `db-backup`) missing/stale >`f2c.ops.heartbeat.stale-minutes` → `HEARTBEAT_STALE`. External jobs report via `POST /api/v1/admin/ops/heartbeats/{name}` (SUPER_ADMIN/BUSINESS_OWNER). Backup verification/restore drills stay external — the app alerts on heartbeat silence, it cannot verify dumps itself.
+- Tests: `OpsAutomationIntegrationTest` 3/3 (~58s); regression — see commit report.
+
 ## 6. Email exclusion check (runbook Phase 0 task 7)
 
 Confirmed: `f2c.events.outbox.types` defaults to `OrderStatusChangedEvent` only. `TransactionalEmailOutboxConsumer` exists but email event types are NOT in the default outbox set — they stay on the legacy post-commit `ApplicationEvent` path until provider-send idempotency is implemented. No action needed; do not add email types to `F2C_OUTBOX_TYPES` without that work.
@@ -186,7 +192,7 @@ Confirmed: `f2c.events.outbox.types` defaults to `OrderStatusChangedEvent` only.
 | 6 | Phase 5 | PAY-34–38 + ORD-06 | Phase 1 | ✅ done |
 | 7 | Phase 6 | CRM-39–42/44 | Phase 1 | ✅ done |
 | 8 | Phase 7 | OPS-45–48 | Phase 1 | ✅ done |
-| 9 | Phase 8 | OPS-49/50 | Phase 1 |
+| 9 | Phase 8 | OPS-49/50 | Phase 1 | ✅ done |
 | 10 | Phase 9 | ORD-08/09 | Phase 1 |
 | 11 | Phase 10 | Full acceptance audit | all above |
 

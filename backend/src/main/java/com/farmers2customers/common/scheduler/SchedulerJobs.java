@@ -23,6 +23,7 @@ import com.farmers2customers.inventory.service.InventoryService;
 import com.farmers2customers.notification.service.CustomerEngagementService;
 import com.farmers2customers.notification.service.NotificationService;
 import com.farmers2customers.notification.service.OpsHealthService;
+import com.farmers2customers.notification.service.OpsMonitoringService;
 import com.farmers2customers.order.service.OrderOperationsService;
 import com.farmers2customers.order.service.OrderService;
 import com.farmers2customers.payment.entity.FinanceAlert;
@@ -65,6 +66,7 @@ public class SchedulerJobs {
     private final OpsHealthService opsHealthService;
     private final SupportSlaService supportSlaService;
     private final OutletReportService outletReportService;
+    private final OpsMonitoringService opsMonitoringService;
     private final DataSource dataSource;
     private final TransactionTemplate txTemplate;
     private final long paymentTimeoutMinutes;
@@ -85,6 +87,7 @@ public class SchedulerJobs {
                          OpsHealthService opsHealthService,
                          SupportSlaService supportSlaService,
                          OutletReportService outletReportService,
+                         OpsMonitoringService opsMonitoringService,
                          DataSource dataSource, PlatformTransactionManager transactionManager,
                          @Value("${f2c.orders.payment-timeout-minutes:60}") long paymentTimeoutMinutes) {
         this.inventoryService = inventoryService;
@@ -105,6 +108,7 @@ public class SchedulerJobs {
         this.opsHealthService = opsHealthService;
         this.supportSlaService = supportSlaService;
         this.outletReportService = outletReportService;
+        this.opsMonitoringService = opsMonitoringService;
         this.dataSource = dataSource;
         this.txTemplate = new TransactionTemplate(transactionManager);
         this.paymentTimeoutMinutes = paymentTimeoutMinutes;
@@ -349,6 +353,16 @@ public class SchedulerJobs {
             int n = outletReportService.sweepDailyOutletReports();
             if (n > 0) log.info("Daily outlet report sent for {} store(s)", n);
         });
+    }
+
+    /**
+     * OPS-50 — outbox dead-letter/backlog and external-job heartbeat
+     * staleness (backups etc.) -> deduped ops alerts.
+     */
+    @Scheduled(fixedDelayString = "${f2c.jobs.ops-monitoring-delay-ms:900000}",
+            initialDelayString = "${f2c.jobs.initial-delay-ms:240000}")
+    public void sweepOpsMonitoring() {
+        runWithNamedLock("f2c:job:ops-monitoring", opsMonitoringService::sweep);
     }
 
     private void runWithNamedLock(String lockName, Runnable work) {

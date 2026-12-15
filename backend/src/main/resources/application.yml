@@ -200,6 +200,16 @@ f2c:
       window-hours: ${F2C_OPS_PUSH_WINDOW_HOURS:24}
       min-notifications: ${F2C_OPS_PUSH_MIN_NOTIFICATIONS:20}
       failure-ratio: ${F2C_OPS_PUSH_FAILURE_RATIO:0.3}
+    # OPS-50: outbox + heartbeat monitoring sweep (f2c:job:ops-monitoring).
+    outbox:
+      backlog-threshold: ${F2C_OPS_OUTBOX_BACKLOG_THRESHOLD:100}
+      stale-minutes: ${F2C_OPS_OUTBOX_STALE_MINUTES:30}
+    heartbeat:
+      stale-minutes: ${F2C_OPS_HEARTBEAT_STALE_MINUTES:1560}
+    # Comma-separated external jobs that must report via
+    # POST /api/v1/admin/ops/heartbeats/{name} (e.g. the nightly DB backup).
+    heartbeats:
+      expected: ${F2C_OPS_HEARTBEATS_EXPECTED:db-backup}
   crm:
     # CRM-41/42 engagement sweeps. Quiet hours (IST) defer sends, not drop.
     abandoned-cart-minutes: ${F2C_CRM_ABANDONED_CART_MINUTES:120}

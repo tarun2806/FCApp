@@ -75,8 +75,8 @@
 | OPS-46 | Support response/resolution SLA | **Implemented** | Backend scheduler | V0047 `first_reply_at`; `SupportSlaService.sweepSupportSla` (`f2c:job:support-sla`) raises deduped `ops_alerts` (`TICKET_FIRST_REPLY_SLA`/`TICKET_RESOLUTION_SLA`) past `f2c.support.*-sla-minutes`; first staff reply stamps and clears the breach. |
 | OPS-47 | Support chat and unread-reply notifications | **Implemented** | Backend | Unread cursors + unread-summary endpoints on customer/admin support controllers; staff replies respect user notification prefs (new `notify_announcements` pref, PATCH `/users/me/notification-preferences`). |
 | OPS-48 | Daily outlet performance report | **Implemented** | Backend scheduler | `OutletReportService` cron (`f2c.support.report-cron`) builds per-store ticket metrics and fans out `OUTLET_DAILY_REPORT` to outlet staff via `StoreStaffNotifier`. |
-| OPS-49 | Supplier replenishment with manager approval | **New** | Backend workflow + n8n | No supplier PO/replenishment approval workflow found. Approval and stock receipt must be backend-recorded. |
-| OPS-50 | Health, backup, and outbox-failure monitoring | **Partial** | Backend + n8n alert | Actuator health, scheduler logs, outbox retry/DEAD states, and deployment health checks exist; automated alerting, backup verification, and restore drills remain. |
+| OPS-49 | Supplier replenishment with manager approval | **Implemented** | Backend | V0048 `purchase_orders`/`purchase_order_items`; `PurchaseOrderService` + `AdminPurchaseOrderController` — draft (manual or from INV-16 reorder suggestions) → submit → manager approve/reject (OUTLET_MANAGER+) → receive posts stock via audited `InventoryService.adjust`; over-receipt rejected. |
+| OPS-50 | Health, backup, and outbox-failure monitoring | **Implemented** | Backend scheduler | V0048 `ops_heartbeats`; `OpsMonitoringService.sweep` (`f2c:job:ops-monitoring`) raises deduped `OUTBOX_DEAD_LETTERED`/`OUTBOX_BACKLOG`/`HEARTBEAT_STALE` ops alerts; external jobs report via `POST /admin/ops/heartbeats/{name}`. Restore drills remain external. |
 
 ## Batch 1 — order-to-delivery dispatch reliability
 
@@ -106,7 +106,7 @@
 | 5 | Refund, COD, settlement, anomaly controls + payment timeout | PAY-34–38, ORD-06 — all implemented (V0045 `finance_alerts`/`cod_settlements`/`settlement_batches`/`settlement_lines`, `FinanceAlertService`, `CodSettlementService`, `SettlementReconciliationService`, `PaymentAnomalyService`, `OrderService.expireUnpaidOrders`; `PaymentAutomationIntegrationTest` 6/6) |
 | 6 | Customer lifecycle, consent-aware engagement, push health | CRM-39–42, CRM-44 — all implemented (V0046 `crm_touches`/`otp_send_attempts`/`ops_alerts` + `device_tokens` failure columns, `CustomerEngagementService`, `OpsHealthService`, `OpsAlertService`, `/admin/ops/alerts`; `CustomerEngagementIntegrationTest` 5/5 + quiet-hours unit 5/5) |
 | 7 | Support triage/SLA and scheduled reporting | OPS-45–48 — all implemented (V0047 `first_reply_at`/`notify_announcements`, `SupportRoutingService`, `SupportSlaService`, `OutletReportService`; `SupportOperationsIntegrationTest` 4/4) |
-| 8 | Supplier replenishment and operational observability | OPS-49–50 |
+| 8 | Supplier replenishment and operational observability | OPS-49–50 — all implemented (V0048 `purchase_orders`/`purchase_order_items`/`ops_heartbeats`, `PurchaseOrderService`, `OpsMonitoringService`, `/admin/ops/heartbeats/{name}`; `OpsAutomationIntegrationTest` 3/3) |
 | 9 | Duplicate/order anomalies and cross-domain hardening | ORD-08–09 |
 
 Reclassify rows as code lands. A cron job, API endpoint, event record, or n8n workflow alone is not enough to mark an automation implemented; verify trigger, transaction/state transition, idempotency, retry, authorization, and operational visibility.

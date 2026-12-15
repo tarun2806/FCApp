@@ -24,6 +24,9 @@ public class OpsAlert {
     public static final String KIND_SUPPORT_FIRST_RESPONSE_BREACHED = "SUPPORT_FIRST_RESPONSE_BREACHED";
     public static final String KIND_SUPPORT_RESOLUTION_BREACHED = "SUPPORT_RESOLUTION_BREACHED";
     public static final String KIND_OUTLET_REPORT_FAILED = "OUTLET_REPORT_FAILED";
+    public static final String KIND_OUTBOX_DEAD_LETTERED = "OUTBOX_DEAD_LETTERED";
+    public static final String KIND_OUTBOX_BACKLOG = "OUTBOX_BACKLOG";
+    public static final String KIND_HEARTBEAT_STALE = "HEARTBEAT_STALE";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
