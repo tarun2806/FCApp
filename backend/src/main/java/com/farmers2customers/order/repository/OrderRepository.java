@@ -108,6 +108,14 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     long countByStoreIdAndDeliverySlotIdAndStatusNotIn(Long storeId, Long deliverySlotId,
                                                      java.util.Collection<String> statuses);
 
+    /** OPS-48: non-cancelled/non-failed GMV for one store in [from,to). */
+    @Query("select coalesce(sum(o.totalAmount), 0) from Order o where o.storeId = :storeId "
+            + "and o.placedAt >= :from and o.placedAt < :to "
+            + "and o.status not in ('CANCELLED','FAILED')")
+    java.math.BigDecimal gmvBetween(@Param("storeId") Long storeId,
+                                    @Param("from") java.time.Instant from,
+                                    @Param("to") java.time.Instant to);
+
     /** Delivered orders in range for fulfilment-time computation. */
     @Query("select o from Order o where (:storeIds is null or o.storeId in :storeIds) "
             + "and o.status = 'DELIVERED' and o.deliveredAt is not null "

@@ -8,5 +8,6 @@ public record NotificationPrefsDto(
         boolean promotions,
         boolean newProducts,
         boolean announcements,
+        boolean supportUpdates,
         boolean marketingConsent) {
 }

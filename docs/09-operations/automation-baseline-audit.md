@@ -89,10 +89,10 @@ Counts: **16 Implemented · 18 Partial · 16 New** (was 12/21/17 before Phase 2)
 | CRM-42 | Reorder reminder | Implemented | 6 |
 | CRM-43 | Delivery feedback follow-up | Implemented | — |
 | CRM-44 | Push delivery + health | Implemented | 6 |
-| OPS-45 | Support-ticket routing | Partial | 7 |
-| OPS-46 | Support SLA | New | 7 |
-| OPS-47 | Support chat/unread notifications | Partial | 7 |
-| OPS-48 | Daily outlet performance report | Partial | 7 |
+| OPS-45 | Support-ticket routing | Implemented | 7 |
+| OPS-46 | Support SLA | Implemented | 7 |
+| OPS-47 | Support chat/unread notifications | Implemented | 7 |
+| OPS-48 | Daily outlet performance report | Implemented | 7 |
 | OPS-49 | Supplier replenishment + approval | New | 8 |
 | OPS-50 | Health/backup/outbox monitoring | Partial | 8 |
 
@@ -144,6 +144,14 @@ Counts: **16 Implemented · 18 Partial · 16 New** (was 12/21/17 before Phase 2)
 - ⚠️ Test note: `OpsHealthService` sweeps must NOT be `@Transactional(readOnly=true)` — `OpsAlertService.raise` writes and would hit "Connection is read-only".
 - Tests: `CustomerEngagementIntegrationTest` 5/5 (~90s) + `CustomerEngagementQuietHoursTest` 5/5; regression across auth/OTP/notification/payment/order/cart/schema classes — see commit report.
 
+## 5e. Phase-7 verification notes (OPS-45–48)
+
+- **OPS-45** routing: `SupportRoutingService.routeOnCreate` runs inside `TicketService.create` — category→queue mapping assigns `assigned_to` to an eligible staff user (store-scoped where applicable); history note records `routed: auto-assigned to user N`. Unrouted tickets fall back to the staff queue for manual triage.
+- **OPS-46** SLA: V0047 `support_tickets.first_reply_at` (+ `users.notify_announcements` for OPS-47 pref). `SupportSlaService.sweepSupportSla` (`f2c:job:support-sla`, interval under `f2c.support.sla-sweep-ms`) raises deduped `ops_alerts` kinds `TICKET_FIRST_REPLY_SLA` / `TICKET_RESOLUTION_SLA` past `f2c.support.first-reply-sla-minutes` / `resolution-sla-minutes`; first staff reply stamps `first_reply_at` (clears first-reply breach), resolved/closed tickets drop out of the sweep.
+- **OPS-47** unread notifications: `TicketService` unread-summary methods + endpoints on `SupportController`/`AdminSupportController`; staff replies respect new `notifyAnnouncements`-style user pref gate added for support-reply notifications (mirrors `notifyPromotions` pattern; PATCH `/users/me/notification-preferences` contract gained the field).
+- **OPS-48** daily outlet report: `OutletReportService` cron (`f2c.support.report-cron`, default daily) builds per-store support metrics (open/closed tickets, first-reply times, SLA breaches) and fans out to outlet staff via `StoreStaffNotifier` (`OUTLET_DAILY_REPORT`); stores with no staff recipients log a warning.
+- Tests: `SupportOperationsIntegrationTest` 4/4 (~134s); regression — see commit report.
+
 ## 6. Email exclusion check (runbook Phase 0 task 7)
 
 Confirmed: `f2c.events.outbox.types` defaults to `OrderStatusChangedEvent` only. `TransactionalEmailOutboxConsumer` exists but email event types are NOT in the default outbox set — they stay on the legacy post-commit `ApplicationEvent` path until provider-send idempotency is implemented. No action needed; do not add email types to `F2C_OUTBOX_TYPES` without that work.
@@ -153,7 +161,7 @@ Confirmed: `f2c.events.outbox.types` defaults to `OrderStatusChangedEvent` only.
 - **n8n delivery channel (blocks all "Backend + n8n" items):** no signed outbound webhook delivery, no n8n endpoint config, no replay protection. → Phase 1.
 - **Batch/expiry data model:** unknown whether `inventory` tracks batches/expiry — INV-17/18 depend on it. Audit required in Phase 3 before designing.
 - **Physical-count reconciliation:** no count/session entities found → INV-19 needs new tables.
-- **Support SLA timers:** ticket entity exists (`support/service/TicketService`); no SLA deadline fields → OPS-46 needs migration.
+- **Support SLA timers:** ~~no SLA deadline fields~~ *(Resolved in Phase 7: V0047 `first_reply_at` + `SupportSlaService` sweep → ops alerts; resolution SLA tracked via status-age, no deadline column.)*
 - **Settlement/COD records:** no settlement entities found → PAY-36/37 need new tables. *(Resolved in Phase 5: V0045 `cod_settlements`, `settlement_batches`/`settlement_lines`, `finance_alerts`.)*
 - **Delivery capacity:** no slot/capacity model found → DEL-30 needs design. *(Resolved in Phase 4: `delivery_slots.capacity` + `DeliveryCapacityService`.)*
 - **n8n has zero DB access by design** — all state changes must go through authenticated backend APIs (runbook restriction already satisfied architecturally).
@@ -177,7 +185,7 @@ Confirmed: `f2c.events.outbox.types` defaults to `OrderStatusChangedEvent` only.
 | 5 | Phase 4 | DEL-21/22/26–30 | Phase 1 | ✅ done |
 | 6 | Phase 5 | PAY-34–38 + ORD-06 | Phase 1 | ✅ done |
 | 7 | Phase 6 | CRM-39–42/44 | Phase 1 | ✅ done |
-| 8 | Phase 7 | OPS-45–48 | Phase 1 |
+| 8 | Phase 7 | OPS-45–48 | Phase 1 | ✅ done |
 | 9 | Phase 8 | OPS-49/50 | Phase 1 |
 | 10 | Phase 9 | ORD-08/09 | Phase 1 |
 | 11 | Phase 10 | Full acceptance audit | all above |

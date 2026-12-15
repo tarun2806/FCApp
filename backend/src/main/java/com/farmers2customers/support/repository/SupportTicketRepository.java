@@ -21,6 +21,17 @@ public interface SupportTicketRepository extends JpaRepository<SupportTicket, Lo
             + "and (:storeIds is null or t.storeId in :storeIds)")
     long countOpenByScope(@Param("storeIds") java.util.Collection<Long> storeIds);
 
+    /** OPS-46: non-terminal tickets with no staff reply yet, created before cutoff. */
+    List<SupportTicket> findTop200ByStatusInAndFirstStaffReplyAtIsNullAndCreatedAtBeforeOrderByCreatedAtAsc(
+            java.util.Collection<String> statuses, java.time.Instant cutoff);
+
+    /** OPS-46: non-terminal tickets created before cutoff (resolution SLA). */
+    List<SupportTicket> findTop200ByStatusInAndCreatedAtBeforeOrderByCreatedAtAsc(
+            java.util.Collection<String> statuses, java.time.Instant cutoff);
+
+    /** OPS-45: open-ticket load per assignee for least-loaded routing. */
+    long countByAssignedToAndStatusIn(Long assignedTo, java.util.Collection<String> statuses);
+
     /** Staff inbox: status/category/priority/store/assignee filters plus a
      *  free-text search across ticket number, subject and order id. Ordered by
      *  latest activity. {@code scopeAll} bypasses outlet scoping (SUPER_ADMIN,

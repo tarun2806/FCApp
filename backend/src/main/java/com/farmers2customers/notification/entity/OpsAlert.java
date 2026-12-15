@@ -21,6 +21,9 @@ public class OpsAlert {
 
     public static final String KIND_OTP_SEND_DEGRADED = "OTP_SEND_DEGRADED";
     public static final String KIND_PUSH_DELIVERY_DEGRADED = "PUSH_DELIVERY_DEGRADED";
+    public static final String KIND_SUPPORT_FIRST_RESPONSE_BREACHED = "SUPPORT_FIRST_RESPONSE_BREACHED";
+    public static final String KIND_SUPPORT_RESOLUTION_BREACHED = "SUPPORT_RESOLUTION_BREACHED";
+    public static final String KIND_OUTLET_REPORT_FAILED = "OUTLET_REPORT_FAILED";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -33,6 +33,8 @@ import com.farmers2customers.payment.service.PaymentAnomalyService;
 import com.farmers2customers.payment.service.PaymentService;
 import com.farmers2customers.store.repository.StoreRepository;
 import com.farmers2customers.store.service.OutletScheduleService;
+import com.farmers2customers.support.service.OutletReportService;
+import com.farmers2customers.support.service.SupportSlaService;
 
 /**
  * Periodic maintenance jobs. Multi-instance safe: each job acquires a MySQL
@@ -61,6 +63,8 @@ public class SchedulerJobs {
     private final StoreRepository storeRepository;
     private final CustomerEngagementService customerEngagementService;
     private final OpsHealthService opsHealthService;
+    private final SupportSlaService supportSlaService;
+    private final OutletReportService outletReportService;
     private final DataSource dataSource;
     private final TransactionTemplate txTemplate;
     private final long paymentTimeoutMinutes;
@@ -79,6 +83,8 @@ public class SchedulerJobs {
                          StoreRepository storeRepository,
                          CustomerEngagementService customerEngagementService,
                          OpsHealthService opsHealthService,
+                         SupportSlaService supportSlaService,
+                         OutletReportService outletReportService,
                          DataSource dataSource, PlatformTransactionManager transactionManager,
                          @Value("${f2c.orders.payment-timeout-minutes:60}") long paymentTimeoutMinutes) {
         this.inventoryService = inventoryService;
@@ -97,6 +103,8 @@ public class SchedulerJobs {
         this.storeRepository = storeRepository;
         this.customerEngagementService = customerEngagementService;
         this.opsHealthService = opsHealthService;
+        this.supportSlaService = supportSlaService;
+        this.outletReportService = outletReportService;
         this.dataSource = dataSource;
         this.txTemplate = new TransactionTemplate(transactionManager);
         this.paymentTimeoutMinutes = paymentTimeoutMinutes;
@@ -313,6 +321,33 @@ public class SchedulerJobs {
         runWithNamedLock("f2c:job:ops-health", () -> {
             opsHealthService.sweepOtpSendHealth();
             opsHealthService.sweepPushHealth();
+        });
+    }
+
+    /**
+     * OPS-46 — support first-response/resolution SLA sweep. Breaches raise
+     * deduped ops alerts and notify the support staff pool (once per ticket).
+     */
+    @Scheduled(fixedDelayString = "${f2c.jobs.support-sla-delay-ms:900000}",
+            initialDelayString = "${f2c.jobs.initial-delay-ms:210000}")
+    public void sweepSupportSla() {
+        runWithNamedLock("f2c:job:support-sla", () -> {
+            int n = supportSlaService.sweepSupportSla();
+            if (n > 0) log.info("Support SLA sweep raised {} alert(s)", n);
+        });
+    }
+
+    /**
+     * OPS-48 — daily outlet performance report (yesterday IST) pushed to each
+     * ACTIVE store's staff. Cron-driven; per-store failures raise deduped
+     * OUTLET_REPORT_FAILED ops alerts.
+     */
+    @Scheduled(cron = "${f2c.jobs.outlet-report-cron:0 30 21 * * *}",
+            zone = "Asia/Kolkata")
+    public void sweepDailyOutletReports() {
+        runWithNamedLock("f2c:job:outlet-report", () -> {
+            int n = outletReportService.sweepDailyOutletReports();
+            if (n > 0) log.info("Daily outlet report sent for {} store(s)", n);
         });
     }
 

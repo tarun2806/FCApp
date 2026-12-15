@@ -51,6 +51,14 @@ public class AdminSupportController {
     public record ReplyRequest(@NotBlank String body) {}
     public record NoteRequest(@NotBlank String body) {}
 
+    /** OPS-47: staff unread badge over the caller's ticket scope. */
+    @GetMapping("/unread-summary")
+    public java.util.Map<String, Long> unreadSummary(
+            @AuthenticationPrincipal AppUserPrincipal principal) {
+        long[] s = ticketService.staffUnreadSummary(principal);
+        return java.util.Map.of("tickets", s[0], "messages", s[1]);
+    }
+
     @GetMapping
     public Page<TicketListItem> queue(@AuthenticationPrincipal AppUserPrincipal principal,
                                       @RequestParam(required = false) String status,

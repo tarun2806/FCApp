@@ -171,6 +171,9 @@ f2c:
     outlet-schedule-delay-ms: ${F2C_JOB_OUTLET_SCHEDULE_MS:60000}
     delivery-ops-delay-ms: ${F2C_JOB_DELIVERY_OPS_MS:120000}
     notification-dispatch-delay-ms: ${F2C_JOB_NOTIFY_MS:30000}
+    support-sla-delay-ms: ${F2C_JOB_SUPPORT_SLA_MS:900000}
+    # OPS-48: daily outlet report, 21:30 IST. Tests override with a never-fire cron.
+    outlet-report-cron: ${F2C_JOB_OUTLET_REPORT_CRON:0 30 21 * * *}
     order-ops-delay-ms: ${F2C_JOB_ORDER_OPS_MS:60000}
     inventory-automation-delay-ms: ${F2C_JOB_INVENTORY_MS:300000}
     initial-delay-ms: ${F2C_JOB_INITIAL_DELAY_MS:30000}
@@ -205,6 +208,11 @@ f2c:
     reorder-max-days: ${F2C_CRM_REORDER_MAX_DAYS:120}
     quiet-start: ${F2C_CRM_QUIET_START:21:00}
     quiet-end: ${F2C_CRM_QUIET_END:08:00}
+  support:
+    # OPS-46: SLA sweep thresholds. First response = no staff reply within
+    # this window; resolution = ticket still non-terminal after this many hours.
+    first-response-sla-minutes: ${F2C_SUPPORT_FIRST_RESPONSE_SLA_MINUTES:240}
+    resolution-sla-hours: ${F2C_SUPPORT_RESOLUTION_SLA_HOURS:72}
   inventory:
     # Phase 3 automation tuning.
     expiry-warning-days: ${F2C_INVENTORY_EXPIRY_WARNING_DAYS:3}

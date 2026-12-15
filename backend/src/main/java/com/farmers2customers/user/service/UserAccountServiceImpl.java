@@ -202,6 +202,7 @@ public class UserAccountServiceImpl implements UserAccountService {
         u.setNotifyPromotions(req.promotions());
         u.setNotifyNewProducts(req.newProducts());
         u.setNotifyAnnouncements(req.announcements());
+        u.setNotifySupportUpdates(req.supportUpdates());
         return toPrefs(userRepository.save(u));
     }
 
@@ -209,7 +210,7 @@ public class UserAccountServiceImpl implements UserAccountService {
         return new com.farmers2customers.user.dto.NotificationPrefsDto(
                 u.isNotifyOrderUpdates(), u.isNotifyDeliveryUpdates(), u.isNotifyPaymentUpdates(),
                 u.isNotifyRefundUpdates(), u.isNotifyPromotions(), u.isNotifyNewProducts(),
-                u.isNotifyAnnouncements(), u.isMarketingConsent());
+                u.isNotifyAnnouncements(), u.isNotifySupportUpdates(), u.isMarketingConsent());
     }
 
     @Override

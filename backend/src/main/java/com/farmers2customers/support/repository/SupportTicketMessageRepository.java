@@ -43,6 +43,29 @@ public interface SupportTicketMessageRepository extends JpaRepository<SupportTic
             + "and (m.customerReadAt is null or m.createdAt > m.customerReadAt) group by m.ticketId")
     List<Object[]> unreadCountsForCustomer(@Param("ticketIds") List<Long> ticketIds);
 
+    /** OPS-46: does any staff-visible reply exist on the ticket (legacy rows
+     *  predate the first_staff_reply_at column). */
+    boolean existsByTicketIdAndStaffTrueAndKind(Long ticketId, String kind);
+
+    /** OPS-47: customer unread summary — [ticketsWithUnread, totalUnreadMessages]. */
+    @Query("select count(distinct m.ticketId), count(m) from SupportTicketMessage m "
+            + "join SupportTicket t on t.id = m.ticketId "
+            + "where t.userId = :userId and m.staff = true and m.kind = 'MESSAGE' "
+            + "and (m.customerReadAt is null or m.createdAt > m.customerReadAt)")
+    List<Object[]> unreadSummaryForCustomer(@Param("userId") Long userId);
+
+    /** OPS-47: staff unread summary over in-scope tickets —
+     *  [ticketsWithUnread, totalUnreadMessages]. */
+    @Query("select count(distinct t.id), count(m) from SupportTicket t "
+            + "join SupportTicketMessage m on m.ticketId = t.id "
+            + "where m.staff = false and m.kind = 'MESSAGE' "
+            + "and (m.staffReadAt is null or m.createdAt > m.staffReadAt) "
+            + "and t.status <> 'CLOSED' "
+            + "and (:scopeAll = true or t.assignedTo = :selfId or t.storeId in :scopeStoreIds)")
+    List<Object[]> unreadSummaryForStaff(@Param("scopeAll") boolean scopeAll,
+                                         @Param("selfId") Long selfId,
+                                         @Param("scopeStoreIds") List<Long> scopeStoreIds);
+
     /** Batch-stamp read cursors for one side of the conversation. */
     @Modifying
     @Query("update SupportTicketMessage m set m.staffReadAt = :at where m.ticketId = :ticketId "
