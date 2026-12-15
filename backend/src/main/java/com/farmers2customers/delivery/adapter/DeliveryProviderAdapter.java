@@ -41,6 +41,12 @@ public interface DeliveryProviderAdapter {
     record BookingResult(String providerBookingId, String status, Instant etaAt,
                          String failureReason) {}
 
-    /** Parsed provider webhook: booking reference + new status + optional note. */
-    record WebhookEvent(String bookingRef, String status, String note) {}
+    /**
+     * Parsed provider webhook: booking reference + new status + optional
+     * note. {@code podMethod}/{@code podReference} carry proof-of-delivery
+     * artefacts when the provider reports a DELIVERED transition (DEL-28);
+     * both may be null.
+     */
+    record WebhookEvent(String bookingRef, String status, String note,
+                        String podMethod, String podReference) {}
 }

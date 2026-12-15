@@ -45,6 +45,14 @@ public class SupportController {
                                 @NotBlank String description, Long orderId) {}
     public record ReplyRequest(@NotBlank String body) {}
 
+    /** OPS-47: unread badge — tickets with unread staff replies + total unread messages. */
+    @GetMapping("/unread-summary")
+    public java.util.Map<String, Long> unreadSummary(
+            @AuthenticationPrincipal AppUserPrincipal principal) {
+        long[] s = ticketService.customerUnreadSummary(principal.userId());
+        return java.util.Map.of("tickets", s[0], "messages", s[1]);
+    }
+
     @GetMapping
     public Page<TicketListItem> myTickets(@AuthenticationPrincipal AppUserPrincipal principal,
                                           @PageableDefault(size = 20) Pageable pageable) {

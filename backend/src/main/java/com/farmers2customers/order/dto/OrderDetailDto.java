@@ -19,7 +19,9 @@ public record OrderDetailDto(String orderNumber, String status, String paymentMe
                        String variantName, String sku, String imageUrl,
                        BigDecimal unitPrice, BigDecimal quantity,
                        BigDecimal lineTotal, BigDecimal discountAmount, BigDecimal taxAmount,
-                       BigDecimal packedQuantity, String fulfilmentStatus) {}
+                       BigDecimal packedQuantity, String fulfilmentStatus,
+                       String customerDecision, String substituteLabel,
+                       BigDecimal substituteUnitPrice) {}
 
     public record Totals(BigDecimal subtotal, BigDecimal discountAmount, BigDecimal deliveryFee,
                          BigDecimal taxAmount, BigDecimal totalAmount, String currency,

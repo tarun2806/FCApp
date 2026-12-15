@@ -20,10 +20,12 @@ function pinElement() {
  * tiles (default OpenFreeMap — keyless, commercially permitted; swap the
  * style via VITE_MAP_STYLE_URL without touching this component).
  *
- * Contract (asserted by tests): onConfirm receives exactly
- * { latitude, longitude, address } — the single-source payload for
- * /store-discovery. Reverse geocoding is debounced and stale-guarded; a
- * failed or inconclusive reverse leaves the exact coordinates confirmable.
+ * Contract (asserted by tests): onConfirm receives
+ * { latitude, longitude, address, geo } — the single-source payload for
+ * /store-discovery plus the reverse-geocode details used to prefill the
+ * manual address form. Reverse geocoding is debounced and stale-guarded;
+ * a failed or inconclusive reverse leaves the exact coordinates
+ * confirmable and geo null.
  */
 export default function MapPicker({ initial, onConfirm, busy = false, confirmLabel = 'Confirm this location' }) {
   const mapEl = useRef(null);
@@ -35,6 +37,7 @@ export default function MapPicker({ initial, onConfirm, busy = false, confirmLab
 
   const [point, setPoint] = useState(initial || null); // {lat,lng}
   const [address, setAddress] = useState('');
+  const [geo, setGeo] = useState(null); // last reverse-geocode result {label, locality, city, state, pincode, resolved}
   const [reverseState, setReverseState] = useState('idle'); // idle | loading | unresolved
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
@@ -52,9 +55,11 @@ export default function MapPicker({ initial, onConfirm, busy = false, confirmLab
     if (known != null) {
       skipReverse.current = true;
       setAddress(known);
+      setGeo({ label: known });
       setReverseState('idle');
     } else {
       skipReverse.current = false;
+      setGeo(null);
     }
     const map = mapRef.current;
     if (map && fly) {
@@ -123,6 +128,9 @@ export default function MapPicker({ initial, onConfirm, busy = false, confirmLab
         setAddress('');
         setReverseState('unresolved');
       }
+      // Keep whatever structured fields the provider did return (partial
+      // locality/pincode still prefill the manual form) — null on failure.
+      setGeo(res && (res.label || res.locality || res.city || res.pincode) ? res : null);
     }, 400);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -271,12 +279,12 @@ export default function MapPicker({ initial, onConfirm, busy = false, confirmLab
         {summary || (point ? `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}` : 'tap the map to place a pin')}
         {unresolved && point && (
           <span className="mt-0.5 block text-xs text-warning">
-            We couldn't read an exact address here — you can still confirm these coordinates.
+            We couldn't read an address here — confirm these coordinates or type the address manually.
           </span>
         )}
       </div>
 
-      <button type="button" disabled={!point || busy} onClick={() => onConfirm?.({ latitude: point.lat, longitude: point.lng, address })}
+      <button type="button" disabled={!point || busy} onClick={() => onConfirm?.({ latitude: point.lat, longitude: point.lng, address, geo })}
         className="h-11 w-full rounded-md bg-brand font-semibold text-white hover:bg-brand-dark disabled:opacity-50">
         {busy ? 'Checking delivery…' : confirmLabel}
       </button>

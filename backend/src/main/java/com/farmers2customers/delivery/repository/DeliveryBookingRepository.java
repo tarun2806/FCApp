@@ -19,4 +19,16 @@ public interface DeliveryBookingRepository extends JpaRepository<DeliveryBooking
 
     /** Bookings in any of the given statuses created before the cutoff — SLA reaper scan. */
     List<DeliveryBooking> findByStatusInAndCreatedAtBefore(Collection<String> statuses, Instant before);
+
+    /** Latest booking for an order (proof-of-delivery / failure resolution target). */
+    Optional<DeliveryBooking> findFirstByOrderIdOrderByIdDesc(Long orderId);
+
+    /** Bookings still consuming capacity for a pickup outlet. */
+    long countByPickupStoreIdAndStatusIn(Long pickupStoreId, Collection<String> statuses);
+
+    /** Bookings still consuming capacity for a provider. */
+    long countByProviderIdAndStatusIn(Long providerId, Collection<String> statuses);
+
+    /** ETA-tracked bookings whose promised ETA is older than the cutoff — delay sweep. */
+    List<DeliveryBooking> findByStatusInAndEtaAtBefore(Collection<String> statuses, Instant before);
 }

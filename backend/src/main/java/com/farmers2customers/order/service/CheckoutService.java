@@ -11,6 +11,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -69,8 +71,13 @@ import tools.jackson.databind.ObjectMapper;
 @Transactional
 public class CheckoutService {
 
+    private static final Logger log = LoggerFactory.getLogger(CheckoutService.class);
+
     private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
     private static final int RESERVATION_TTL_MINUTES = 120;
+    /** Order statuses that no longer consume delivery-slot capacity (DEL-30). */
+    private static final java.util.Set<String> SLOT_TERMINAL_STATUSES =
+            java.util.Set.of("DELIVERED", "CANCELLED", "FAILED");
 
     private final CartRepository cartRepository;
     private final CartItemRepository cartItemRepository;
@@ -95,6 +102,8 @@ public class CheckoutService {
     private final com.farmers2customers.common.event.DomainEvents domainEvents;
     private final com.farmers2customers.store.service.StoreManagementService storeManagementService;
     private final com.farmers2customers.serviceability.service.StoreDiscoveryService storeDiscoveryService;
+    private final com.farmers2customers.serviceability.service.ServiceabilityExceptionService serviceabilityExceptionService;
+    private final OrderOperationsService orderOperationsService;
     private final boolean onlinePaymentsEnabled;
     private final org.springframework.transaction.support.TransactionTemplate txTemplate;
 
@@ -112,6 +121,8 @@ public class CheckoutService {
                            com.farmers2customers.common.event.DomainEvents domainEvents,
                            com.farmers2customers.store.service.StoreManagementService storeManagementService,
                            com.farmers2customers.serviceability.service.StoreDiscoveryService storeDiscoveryService,
+                           com.farmers2customers.serviceability.service.ServiceabilityExceptionService serviceabilityExceptionService,
+                           OrderOperationsService orderOperationsService,
                            org.springframework.transaction.PlatformTransactionManager transactionManager,
                            @Value("${f2c.payments.online-enabled:false}") boolean onlinePaymentsEnabled) {
         this.cartRepository = cartRepository;
@@ -137,6 +148,8 @@ public class CheckoutService {
         this.domainEvents = domainEvents;
         this.storeManagementService = storeManagementService;
         this.storeDiscoveryService = storeDiscoveryService;
+        this.serviceabilityExceptionService = serviceabilityExceptionService;
+        this.orderOperationsService = orderOperationsService;
         this.onlinePaymentsEnabled = onlinePaymentsEnabled;
         this.txTemplate = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
     }
@@ -234,6 +247,14 @@ public class CheckoutService {
             DeliverySlot slot = slotRepository.findById(slotId).orElse(null);
             if (slot == null || !slot.getStoreId().equals(storeId) || !slot.isActive()) {
                 issues.add("Selected delivery slot is not available at this outlet");
+            } else if (slot.getCapacity() != null) {
+                // DEL-30: per-slot daily volume cap — non-terminal orders
+                // already booked into this slot count against capacity.
+                long booked = orderRepository.countByStoreIdAndDeliverySlotIdAndStatusNotIn(
+                        storeId, slot.getId(), SLOT_TERMINAL_STATUSES);
+                if (booked >= slot.getCapacity()) {
+                    issues.add("Selected delivery slot is fully booked");
+                }
             }
         }
         BigDecimal grand = subtotal.add(fee).add(taxTotal).subtract(discount).max(BigDecimal.ZERO);
@@ -416,6 +437,13 @@ public class CheckoutService {
                     "Online payments are not configured yet — choose COD");
         }
         Placement pl = txTemplate.execute(status -> placeInTransaction(userId, req, idempotencyKey));
+        // ORD-01: alert the serving outlet's staff. Post-commit and failure-
+        // isolated — an alerting problem must never fail a placed order.
+        try {
+            orderOperationsService.alertNewOrderPlaced(pl.order());
+        } catch (Exception e) {
+            log.warn("Outlet new-order alert failed for order {}: {}", pl.order().getId(), e.getMessage());
+        }
         ensureGatewayInit(pl.order());
         return placedDto(pl.order());
     }
@@ -457,6 +485,9 @@ public class CheckoutService {
         boolean addressServiceable = storeDiscoveryService.discoverForAddress(userId, address.getId())
                 .outlets().stream().anyMatch(o -> o.storeId().equals(cart.getStoreId()));
         if (!addressServiceable) {
+            // ORD-08: capture the dispute for ops triage (deduped per
+            // user+address+store) before rejecting the checkout.
+            serviceabilityExceptionService.record(userId, address.getId(), cart.getStoreId());
             throw ApiException.badRequest(ErrorCode.VALIDATION_ERROR,
                     "Selected address is not serviceable by this outlet");
         }

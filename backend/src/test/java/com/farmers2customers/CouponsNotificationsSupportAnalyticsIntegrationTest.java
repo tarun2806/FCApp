@@ -335,9 +335,15 @@ class CouponsNotificationsSupportAnalyticsIntegrationTest {
         // mark read
         mvc.perform(post("/api/v1/notifications/" + notifId + "/read").header(H, "Bearer " + token))
                 .andExpect(status().isOk());
-        mvc.perform(get("/api/v1/notifications?unread=true").header(H, "Bearer " + token))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content.length()").value(0));
+        // The registration welcome notification may also be unread — assert
+        // the marked notification specifically is gone from the unread list.
+        MvcResult unread = mvc.perform(get("/api/v1/notifications?unread=true")
+                        .header(H, "Bearer " + token))
+                .andExpect(status().isOk()).andReturn();
+        JsonNode unreadPage = objectMapper.readTree(unread.getResponse().getContentAsString());
+        for (JsonNode n : unreadPage.get("content")) {
+            assertThat(n.get("id").asLong()).isNotEqualTo(notifId);
+        }
 
         // another user cannot mark it read → 404
         String other = customerToken("+919700000204");

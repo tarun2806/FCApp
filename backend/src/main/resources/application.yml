@@ -19,6 +19,11 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+        # LocalTime/LocalDate/LocalDate have no zone — bypass the UTC jdbc.time_zone
+        # conversion or wall-clock columns (operating hours, delivery slots) shift
+        # by the JVM offset on read/write.
+        type:
+          java_time_use_direct_jdbc: true
   flyway:
     enabled: true
   lifecycle:
@@ -156,12 +161,81 @@ f2c:
     # without a rider past the SLA are cancelled and cascaded downstream.
     auto-dispatch-enabled: ${F2C_DELIVERY_AUTO_DISPATCH:true}
     rider-assignment-sla-minutes: ${F2C_DELIVERY_SLA_MINUTES:30}
+    # DEL-27: bookings out for delivery past etaAt + this grace raise a
+    # DELIVERY_DELAY ops alert (deduped per order).
+    delay-grace-minutes: ${F2C_DELIVERY_DELAY_GRACE_MINUTES:15}
   jobs:
     # Periodic jobs guarded by MySQL GET_LOCK so only one instance runs them.
     reservation-expiry-delay-ms: ${F2C_JOB_EXPIRY_MS:60000}
     delivery-dispatch-delay-ms: ${F2C_JOB_DELIVERY_MS:60000}
+    outlet-schedule-delay-ms: ${F2C_JOB_OUTLET_SCHEDULE_MS:60000}
+    delivery-ops-delay-ms: ${F2C_JOB_DELIVERY_OPS_MS:120000}
     notification-dispatch-delay-ms: ${F2C_JOB_NOTIFY_MS:30000}
+    support-sla-delay-ms: ${F2C_JOB_SUPPORT_SLA_MS:900000}
+    # OPS-48: daily outlet report, 21:30 IST. Tests override with a never-fire cron.
+    outlet-report-cron: ${F2C_JOB_OUTLET_REPORT_CRON:0 30 21 * * *}
+    order-ops-delay-ms: ${F2C_JOB_ORDER_OPS_MS:60000}
+    inventory-automation-delay-ms: ${F2C_JOB_INVENTORY_MS:300000}
     initial-delay-ms: ${F2C_JOB_INITIAL_DELAY_MS:30000}
+  push:
+    # CRM-44: consecutive send failures before a device token is deactivated.
+    dead-token-failures: ${F2C_PUSH_DEAD_TOKEN_FAILURES:5}
+  ops:
+    # Order-operations automation SLAs (ORD-02/03). Orders PLACED longer than
+    # ack-sla without outlet acknowledgement, or sitting in PICKING/PACKED
+    # longer than prep-sla, alert the outlet's staff exactly once.
+    ack-sla-minutes: ${F2C_OPS_ACK_SLA_MINUTES:15}
+    prep-sla-minutes: ${F2C_OPS_PREP_SLA_MINUTES:45}
+    # ORD-04: substitution/unavailability exceptions unanswered by the customer
+    # within this window auto-decline → order cancelled + refund flagged.
+    substitution-timeout-minutes: ${F2C_OPS_SUBSTITUTION_TIMEOUT_MINUTES:120}
+    # CRM-40: OTP provider send-health sweep. Alert when the failure ratio in
+    # the trailing window exceeds failure-ratio with at least min-attempts.
+    otp:
+      window-minutes: ${F2C_OPS_OTP_WINDOW_MINUTES:30}
+      min-attempts: ${F2C_OPS_OTP_MIN_ATTEMPTS:5}
+      failure-ratio: ${F2C_OPS_OTP_FAILURE_RATIO:0.5}
+    # CRM-44: push/notification delivery-health sweep.
+    push:
+      window-hours: ${F2C_OPS_PUSH_WINDOW_HOURS:24}
+      min-notifications: ${F2C_OPS_PUSH_MIN_NOTIFICATIONS:20}
+      failure-ratio: ${F2C_OPS_PUSH_FAILURE_RATIO:0.3}
+    # OPS-50: outbox + heartbeat monitoring sweep (f2c:job:ops-monitoring).
+    outbox:
+      backlog-threshold: ${F2C_OPS_OUTBOX_BACKLOG_THRESHOLD:100}
+      stale-minutes: ${F2C_OPS_OUTBOX_STALE_MINUTES:30}
+    heartbeat:
+      stale-minutes: ${F2C_OPS_HEARTBEAT_STALE_MINUTES:1560}
+    # Comma-separated external jobs that must report via
+    # POST /api/v1/admin/ops/heartbeats/{name} (e.g. the nightly DB backup).
+    heartbeats:
+      expected: ${F2C_OPS_HEARTBEATS_EXPECTED:db-backup}
+  crm:
+    # CRM-41/42 engagement sweeps. Quiet hours (IST) defer sends, not drop.
+    abandoned-cart-minutes: ${F2C_CRM_ABANDONED_CART_MINUTES:120}
+    abandoned-cart-max-age-hours: ${F2C_CRM_ABANDONED_CART_MAX_AGE_HOURS:72}
+    reorder-interval-multiplier: ${F2C_CRM_REORDER_INTERVAL_MULTIPLIER:1.0}
+    reorder-max-days: ${F2C_CRM_REORDER_MAX_DAYS:120}
+    quiet-start: ${F2C_CRM_QUIET_START:21:00}
+    quiet-end: ${F2C_CRM_QUIET_END:08:00}
+  orders:
+    # ORD-06/09 tuning.
+    payment-timeout-minutes: ${F2C_ORDERS_PAYMENT_TIMEOUT_MINUTES:60}
+    # ORD-09: same customer+store+identical items within this window →
+    # review-only DUPLICATE_ORDER_SUSPECTED ops alert.
+    duplicate-window-minutes: ${F2C_ORDERS_DUPLICATE_WINDOW_MINUTES:30}
+  support:
+    # OPS-46: SLA sweep thresholds. First response = no staff reply within
+    # this window; resolution = ticket still non-terminal after this many hours.
+    first-response-sla-minutes: ${F2C_SUPPORT_FIRST_RESPONSE_SLA_MINUTES:240}
+    resolution-sla-hours: ${F2C_SUPPORT_RESOLUTION_SLA_HOURS:72}
+  inventory:
+    # Phase 3 automation tuning.
+    expiry-warning-days: ${F2C_INVENTORY_EXPIRY_WARNING_DAYS:3}
+    depletion-window-days: ${F2C_INVENTORY_DEPLETION_WINDOW_DAYS:7}
+    depletion-multiplier: ${F2C_INVENTORY_DEPLETION_MULTIPLIER:3}
+    depletion-min-qty: ${F2C_INVENTORY_DEPLETION_MIN_QTY:5}
+    reorder-lead-days: ${F2C_INVENTORY_REORDER_LEAD_DAYS:3}
   events:
     outbox:
       # Transactional outbox (V0038). Only event types with idempotent
@@ -176,6 +250,17 @@ f2c:
       max-attempts: ${F2C_OUTBOX_MAX_ATTEMPTS:8}
       stale-processing-minutes: ${F2C_OUTBOX_STALE_MINUTES:5}
       retention-days: ${F2C_OUTBOX_RETENTION_DAYS:30}
+  n8n:
+    # External automation delivery (Phase 1). Disabled by default; when enabled
+    # the N8nWebhookOutboxConsumer POSTs a signed AutomationEnvelope for each
+    # configured event type to the n8n webhook. n8n never touches the DB —
+    # all state changes must go through authenticated backend APIs.
+    enabled: ${F2C_N8N_ENABLED:false}
+    webhook-url: ${F2C_N8N_WEBHOOK_URL:}
+    signing-secret: ${F2C_N8N_SIGNING_SECRET:}
+    event-types: ${F2C_N8N_EVENT_TYPES:OrderStatusChangedEvent}
+    connect-timeout-ms: ${F2C_N8N_CONNECT_TIMEOUT_MS:3000}
+    read-timeout-ms: ${F2C_N8N_READ_TIMEOUT_MS:10000}
   payments:
     # ONLINE checkout stays disabled until real Razorpay credentials are set.
     online-enabled: ${F2C_PAYMENTS_ONLINE_ENABLED:false}

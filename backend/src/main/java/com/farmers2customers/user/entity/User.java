@@ -100,6 +100,9 @@ public class User {
     @Column(name = "notify_announcements", nullable = false)
     private boolean notifyAnnouncements = true;
 
+    @Column(name = "notify_support_updates", nullable = false)
+    private boolean notifySupportUpdates = true;
+
     @Column(name = "last_login_at")
     private Instant lastLoginAt;
 
@@ -168,6 +171,8 @@ public class User {
     public void setNotifyNewProducts(boolean v) { notifyNewProducts = v; }
     public boolean isNotifyAnnouncements() { return notifyAnnouncements; }
     public void setNotifyAnnouncements(boolean v) { notifyAnnouncements = v; }
+    public boolean isNotifySupportUpdates() { return notifySupportUpdates; }
+    public void setNotifySupportUpdates(boolean v) { notifySupportUpdates = v; }
     public Instant getLastLoginAt() { return lastLoginAt; }
     public void setLastLoginAt(Instant lastLoginAt) { this.lastLoginAt = lastLoginAt; }
     public Instant getCreatedAt() { return createdAt; }

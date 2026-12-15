@@ -122,4 +122,45 @@ describe('LocationSheet', () => {
     expect(await screen.findByText('Saved addresses')).toBeTruthy();
     expect(screen.getByText('Home')).toBeTruthy();
   });
+
+  it('shows "store is offline" when covering outlets are not accepting orders', async () => {
+    Object.defineProperty(navigator, 'geolocation', {
+      value: { getCurrentPosition: (ok) => ok({ coords: { latitude: 12.9, longitude: 77.6, accuracy: 15 } }) },
+      configurable: true,
+    });
+    fetchMock.mockImplementation((url) => {
+      const u = String(url);
+      if (u.includes('/auth/refresh')) return json({ message: 'no session' }, 401);
+      if (u.includes('/store-discovery')) {
+        return json({ serviceable: false, recommendedStoreId: null, outlets: [],
+          unavailableOutlets: [{ storeId: 3, name: 'HSR Outlet', area: 'HSR Layout',
+            reason: 'Outlet is not accepting orders — Kitchen closed; expected back soon' }] });
+      }
+      return json({});
+    });
+    render(<Harness />);
+    await screen.findByText('Set your delivery location');
+    fireEvent.click(screen.getByRole('button', { name: /enable/i }));
+    expect(await screen.findByText(/store is offline/i)).toBeTruthy();
+    expect(screen.getByText(/HSR Outlet/)).toBeTruthy();
+  });
+
+  it('shows "not deliverable" when no outlet covers the location', async () => {
+    Object.defineProperty(navigator, 'geolocation', {
+      value: { getCurrentPosition: (ok) => ok({ coords: { latitude: 12.9, longitude: 77.6, accuracy: 15 } }) },
+      configurable: true,
+    });
+    fetchMock.mockImplementation((url) => {
+      const u = String(url);
+      if (u.includes('/auth/refresh')) return json({ message: 'no session' }, 401);
+      if (u.includes('/store-discovery')) {
+        return json({ serviceable: false, recommendedStoreId: null, outlets: [], unavailableOutlets: [] });
+      }
+      return json({});
+    });
+    render(<Harness />);
+    await screen.findByText('Set your delivery location');
+    fireEvent.click(screen.getByRole('button', { name: /enable/i }));
+    expect(await screen.findByText(/not deliverable/i)).toBeTruthy();
+  });
 });

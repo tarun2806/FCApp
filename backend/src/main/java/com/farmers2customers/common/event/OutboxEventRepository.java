@@ -37,6 +37,19 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
     /** Test/ops helper: count rows by status. */
     long countByStatus(String status);
 
+    long countByStatusIn(java.util.Collection<String> statuses);
+
+    /** Oldest claimable event creation time — outbox backlog age signal. */
+    @Query("SELECT MIN(e.createdAt) FROM OutboxEvent e WHERE e.status IN ('PENDING','FAILED')")
+    java.util.Optional<Instant> oldestOpenCreatedAt();
+
+    /** Ops visibility: recent events filtered by status/type, newest first. */
+    org.springframework.data.domain.Page<OutboxEvent> findByStatusOrderByIdDesc(
+            String status, org.springframework.data.domain.Pageable pageable);
+
+    org.springframework.data.domain.Page<OutboxEvent> findByEventTypeOrderByIdDesc(
+            String eventType, org.springframework.data.domain.Pageable pageable);
+
     /** Bounded purge of PROCESSED rows older than {@code cutoff}. */
     @org.springframework.data.jpa.repository.Modifying
     @Query(value = "DELETE FROM event_outbox WHERE status = 'PROCESSED' "

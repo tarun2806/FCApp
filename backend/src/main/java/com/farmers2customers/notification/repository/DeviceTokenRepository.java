@@ -15,5 +15,11 @@ public interface DeviceTokenRepository extends JpaRepository<DeviceToken, Long> 
 
     List<DeviceToken> findByUserIdAndActiveTrue(Long userId);
 
+    /** CRM-44: token health — total / active / failing counts. */
+    @org.springframework.data.jpa.repository.Query(
+            "select count(d), coalesce(sum(case when d.active then 1 else 0 end), 0), "
+                    + "coalesce(sum(case when d.failureCount > 0 then 1 else 0 end), 0) from DeviceToken d")
+    List<Object[]> healthCounts();
+
     void deleteByUserId(Long userId);
 }

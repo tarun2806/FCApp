@@ -70,6 +70,7 @@ public class TicketService {
     private final RateLimiter rateLimiter;
     private final ImageStorageService imageStorage;
     private final DomainEvents events;
+    private final SupportRoutingService routingService;
 
     public TicketService(SupportTicketRepository ticketRepository,
                          SupportTicketMessageRepository messageRepository,
@@ -81,7 +82,8 @@ public class TicketService {
                          NotificationService notificationService,
                          RateLimiter rateLimiter,
                          ImageStorageService imageStorage,
-                         DomainEvents events) {
+                         DomainEvents events,
+                         SupportRoutingService routingService) {
         this.ticketRepository = ticketRepository;
         this.messageRepository = messageRepository;
         this.historyRepository = historyRepository;
@@ -93,6 +95,7 @@ public class TicketService {
         this.rateLimiter = rateLimiter;
         this.imageStorage = imageStorage;
         this.events = events;
+        this.routingService = routingService;
     }
 
     // ---------- customer ----------
@@ -120,11 +123,14 @@ public class TicketService {
         }
         SupportTicket t = SupportTicket.of(userId, orderId, storeId, subject.trim(), cat, "NORMAL");
         t.setTicketNumber("PENDING-" + java.util.UUID.randomUUID().toString().substring(0, 8));
+        // OPS-45: category/priority auto-routing before the ticket is visible.
+        String routingNote = routingService.route(t);
         t = ticketRepository.save(t);
         t.setTicketNumber(ticketNumber(t.getId()));
         t = ticketRepository.save(t);
         historyRepository.save(SupportTicketStatusHistory.of(
-                t.getId(), null, "OPEN", userId, SupportTicketStatusHistory.ACTOR_CUSTOMER, null));
+                t.getId(), null, "OPEN", userId, SupportTicketStatusHistory.ACTOR_CUSTOMER,
+                routingNote == null ? null : "routed: " + routingNote));
         SupportTicketMessage m = SupportTicketMessage.of(t.getId(), userId, false, description.trim());
         m = messageRepository.save(m);
         applyAttachment(m, attachment, attachmentName, attachmentType);
@@ -287,11 +293,19 @@ public class TicketService {
         SupportTicketMessage m = SupportTicketMessage.of(t.getId(), principal.userId(), true, body.trim());
         m = messageRepository.save(m);
         applyAttachment(m, attachment, attachmentName, attachmentType);
+        if (t.getFirstStaffReplyAt() == null) {
+            t.setFirstStaffReplyAt(now); // OPS-46: closes the first-response SLA
+        }
         t.setLastMessageAt(now);
         ticketRepository.save(t);
-        notificationService.notifyUser(t.getUserId(), "SUPPORT_REPLY",
-                "New reply on your ticket " + t.getTicketNumber(),
-                t.getSubject(), "{\"ticketId\":" + t.getId() + "}");
+        // OPS-47: support replies respect the customer's support-updates pref.
+        userRepository.findById(t.getUserId()).ifPresent(customer -> {
+            if (customer.isNotifySupportUpdates()) {
+                notificationService.notifyUser(t.getUserId(), "SUPPORT_REPLY",
+                        "New reply on your ticket " + t.getTicketNumber(),
+                        t.getSubject(), "{\"ticketId\":" + t.getId() + "}");
+            }
+        });
         events.emit(new SupportReplyEvent(t.getUserId(), t.getId()),
                 "TICKET", String.valueOf(t.getId()));
         return MessageDto.of(m);
@@ -324,6 +338,30 @@ public class TicketService {
     private List<Long> scopeStoreIds(Long userId) {
         return storeUserRepository.findByUserId(userId).stream()
                 .map(StoreUser::getStoreId).distinct().toList();
+    }
+
+    /** OPS-47: customer unread badge — tickets with unread staff replies + total unread messages. */
+    @Transactional(readOnly = true)
+    public long[] customerUnreadSummary(Long userId) {
+        List<Object[]> rows = messageRepository.unreadSummaryForCustomer(userId);
+        if (rows.isEmpty()) return new long[]{0, 0};
+        Object[] r = rows.get(0);
+        return new long[]{((Number) r[0]).longValue(), ((Number) r[1]).longValue()};
+    }
+
+    /** OPS-47: staff unread badge over the caller's ticket scope. */
+    @Transactional(readOnly = true)
+    public long[] staffUnreadSummary(AppUserPrincipal principal) {
+        boolean scopeAll = principal.hasRole("SUPER_ADMIN")
+                || principal.hasRole("BUSINESS_OWNER")
+                || principal.hasRole("SUPPORT_STAFF");
+        List<Long> scopeStoreIds = scopeStoreIds(principal.userId());
+        if (!scopeAll && scopeStoreIds.isEmpty()) scopeStoreIds = List.of(-1L);
+        List<Object[]> rows = messageRepository.unreadSummaryForStaff(
+                scopeAll, principal.userId(), scopeStoreIds);
+        if (rows.isEmpty()) return new long[]{0, 0};
+        Object[] r = rows.get(0);
+        return new long[]{((Number) r[0]).longValue(), ((Number) r[1]).longValue()};
     }
 
     // ---------- shared internals ----------

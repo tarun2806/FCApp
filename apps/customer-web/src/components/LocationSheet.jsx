@@ -77,11 +77,20 @@ export default function LocationSheet({ open, onClose }) {
       onClose();
       return true;
     }
-    if (res.unavailableOutlets?.length > 0) {
+    // Structured status from the backend; fall back to deriving it from
+    // unavailableOutlets for older responses.
+    const status = res.status
+      || (res.serviceable ? 'DELIVERABLE'
+        : res.unavailableOutlets?.length > 0 ? 'STORE_OFFLINE' : 'NOT_DELIVERABLE');
+    if (status === 'STORE_OFFLINE' && res.unavailableOutlets?.length > 0) {
       const names = res.unavailableOutlets.map((o) => o.name).join(', ');
-      setError(`Outlets serve your area (${names}) but are temporarily unavailable — please check back soon.`);
+      const detail = res.unavailableOutlets.slice(0, 2)
+        .map((o) => `${o.name}${o.reason ? ` — ${o.reason}` : ''}`).join('; ');
+      setError(`Store is offline right now (${names}). ${detail}. Please try again later.`);
+    } else if (status === 'STORE_OFFLINE') {
+      setError('Store is offline right now — please try again later.');
     } else {
-      setError("Sorry, we don't deliver to this location yet.");
+      setError("Not deliverable — we don't deliver to this location yet. Try a nearby area or search your address.");
     }
     return false;
   };
@@ -91,7 +100,11 @@ export default function LocationSheet({ open, onClose }) {
     try {
       const res = await api('/store-discovery', { method: 'POST', auth: isAuthed, body: { latitude: lat, longitude: lng } });
       await applyDiscovery(res, { latitude: lat, longitude: lng, label });
-    } catch (e) { setError(e.message || 'Could not detect outlets.'); }
+    } catch (e) {
+      setError(e?.code === 'OFFLINE'
+        ? "Couldn't check delivery availability — check your connection and try again."
+        : e.message || 'Could not detect outlets.');
+    }
     finally { setBusy(false); }
   };
 

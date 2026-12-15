@@ -34,6 +34,12 @@ public class DeviceToken {
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
 
+    @Column(name = "failure_count", nullable = false)
+    private int failureCount = 0;
+
+    @Column(name = "last_failure_at")
+    private Instant lastFailureAt;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -60,6 +66,10 @@ public class DeviceToken {
     public String getToken() { return token; }
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }
+    public int getFailureCount() { return failureCount; }
+    public void setFailureCount(int v) { failureCount = v; }
+    public Instant getLastFailureAt() { return lastFailureAt; }
+    public void setLastFailureAt(Instant v) { lastFailureAt = v; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }

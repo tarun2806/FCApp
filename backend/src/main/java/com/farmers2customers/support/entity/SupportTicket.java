@@ -61,6 +61,11 @@ public class SupportTicket {
     @Column(name = "last_message_at")
     private Instant lastMessageAt;
 
+    /** OPS-46: first staff reply — NULL until support responds. Drives the
+     *  first-response SLA sweep. */
+    @Column(name = "first_staff_reply_at")
+    private Instant firstStaffReplyAt;
+
     protected SupportTicket() {}
 
     public static SupportTicket of(Long userId, Long orderId, Long storeId, String subject, String category, String priority) {
@@ -95,4 +100,6 @@ public class SupportTicket {
     public void setResolvedAt(Instant v) { resolvedAt = v; }
     public Instant getLastMessageAt() { return lastMessageAt; }
     public void setLastMessageAt(Instant v) { lastMessageAt = v; }
+    public Instant getFirstStaffReplyAt() { return firstStaffReplyAt; }
+    public void setFirstStaffReplyAt(Instant v) { firstStaffReplyAt = v; }
 }

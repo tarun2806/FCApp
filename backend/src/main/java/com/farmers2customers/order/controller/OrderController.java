@@ -29,6 +29,8 @@ public class OrderController {
 
     public record CancelRequest(String reason) {}
 
+    public record ItemDecisionRequest(@jakarta.validation.constraints.NotBlank String decision) {}
+
     private final OrderService orderService;
 
     public OrderController(OrderService orderService) {
@@ -62,6 +64,15 @@ public class OrderController {
                                                   @RequestBody(required = false) CancelRequest req) {
         return ResponseEntity.ok(orderService.cancel(principal.userId(), orderNumber,
                 req == null ? null : req.reason()));
+    }
+
+    /** ORD-04: customer approves a proposed substitute or requests a refund. */
+    @PostMapping("/{orderNumber}/items/{itemId}/decision")
+    public OrderDetailDto itemDecision(@AuthenticationPrincipal AppUserPrincipal principal,
+                                       @PathVariable String orderNumber,
+                                       @PathVariable Long itemId,
+                                       @RequestBody ItemDecisionRequest req) {
+        return orderService.decideSubstitution(principal.userId(), orderNumber, itemId, req.decision());
     }
 
     @PostMapping("/{orderNumber}/reorder")

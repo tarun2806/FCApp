@@ -34,6 +34,10 @@ public class AdminDeliveryController {
 
     public record BookRequest(@NotBlank String providerCode, BigDecimal deliveryCharge) {}
 
+    public record ProofRequest(@NotBlank String method, String reference, String note) {}
+
+    public record FailureResolutionRequest(@NotBlank String action, String note) {}
+
     private final DeliveryService deliveryService;
     private final OutletScopeService outletScope;
     private final AuditService auditService;
@@ -103,5 +107,31 @@ public class AdminDeliveryController {
         auditService.recordChange(principal.userId(), "STAFF", "DELIVERY_CANCELLED",
                 "order", String.valueOf(orderId), storeId, null, null, null);
         return booking;
+    }
+
+    /** DEL-28 — record proof of delivery (OTP / signature / photo reference). */
+    @PostMapping("/stores/{storeId}/orders/{orderId}/delivery/proof")
+    @PreAuthorize("(hasAnyRole('SUPER_ADMIN','BUSINESS_OWNER','OUTLET_MANAGER','ORDER_STAFF','DISPATCHER')) "
+            + "and @outletGuard.canAccess(authentication, #storeId)")
+    public DeliveryService.BookingDto recordProof(
+            @AuthenticationPrincipal AppUserPrincipal principal,
+            @PathVariable Long storeId, @PathVariable Long orderId,
+            @RequestBody ProofRequest req) {
+        requireOutletAccess(principal, storeId);
+        return deliveryService.recordProof(storeId, orderId, req.method(),
+                req.reference(), req.note(), principal.userId());
+    }
+
+    /** DEL-29 — resolve a failed delivery: RESCHEDULE / RETURN_TO_OUTLET / REFUND_REVIEW. */
+    @PostMapping("/stores/{storeId}/orders/{orderId}/delivery/failure-resolution")
+    @PreAuthorize("(hasAnyRole('SUPER_ADMIN','BUSINESS_OWNER','OUTLET_MANAGER','ORDER_STAFF','DISPATCHER')) "
+            + "and @outletGuard.canAccess(authentication, #storeId)")
+    public DeliveryService.BookingDto resolveFailure(
+            @AuthenticationPrincipal AppUserPrincipal principal,
+            @PathVariable Long storeId, @PathVariable Long orderId,
+            @RequestBody FailureResolutionRequest req) {
+        requireOutletAccess(principal, storeId);
+        return deliveryService.resolveFailure(storeId, orderId, req.action(),
+                req.note(), principal.userId());
     }
 }

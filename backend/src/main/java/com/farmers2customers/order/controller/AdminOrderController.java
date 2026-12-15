@@ -37,7 +37,9 @@ public class AdminOrderController {
 
     public record StatusRequest(@NotBlank String toStatus, String note) {}
 
-    public record ItemUpdate(BigDecimal packedQuantity, String fulfilmentStatus) {}
+    public record ItemUpdate(BigDecimal packedQuantity, String fulfilmentStatus,
+                             Long substituteVariantId, String substituteLabel,
+                             BigDecimal substituteUnitPrice) {}
 
     public record RejectRequest(@NotBlank String reason) {}
 
@@ -96,7 +98,8 @@ public class AdminOrderController {
                                           @RequestBody ItemUpdate req) {
         requireOutletAccess(principal, storeId);
         return adminOrderService.updateItem(storeId, orderId, itemId,
-                req.packedQuantity(), req.fulfilmentStatus());
+                req.packedQuantity(), req.fulfilmentStatus(),
+                req.substituteVariantId(), req.substituteLabel(), req.substituteUnitPrice());
     }
 
     @PostMapping("/{orderId}/reject")

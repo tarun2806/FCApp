@@ -1,6 +1,7 @@
 package com.farmers2customers.cart.repository;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -17,6 +18,10 @@ public interface CartRepository extends JpaRepository<Cart, Long> {
     Optional<Cart> findByUserId(Long userId);
 
     Optional<Cart> findByGuestToken(String guestToken);
+
+    /** CRM-41: ACTIVE user carts untouched since {@code cutoff}. */
+    List<Cart> findTop200ByStatusAndUserIdIsNotNullAndUpdatedAtBeforeOrderByUpdatedAtAsc(
+            String status, java.time.Instant cutoff);
 
     /**
      * Locking reads (SELECT ... FOR UPDATE) are current reads in InnoDB, so
