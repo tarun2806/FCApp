@@ -12,7 +12,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.farmers2customers.auth.entity.OtpChallenge;
+import com.farmers2customers.auth.entity.OtpSendAttempt;
 import com.farmers2customers.auth.repository.OtpChallengeRepository;
+import com.farmers2customers.auth.repository.OtpSendAttemptRepository;
 import com.farmers2customers.common.audit.AuditService;
 import com.farmers2customers.common.error.ApiException;
 import com.farmers2customers.common.error.ErrorCode;
@@ -35,8 +37,11 @@ public class OtpService {
     private static final String INDIAN_MOBILE = "^\\+91[6-9]\\d{9}$";
     private static final String EMAIL = "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$";
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final org.slf4j.Logger log =
+            org.slf4j.LoggerFactory.getLogger(OtpService.class);
 
     private final OtpChallengeRepository repository;
+    private final OtpSendAttemptRepository attemptRepository;
     private final OtpSender smsSender;
     private final EmailSender emailSender;
     private final PasswordEncoder passwordEncoder;
@@ -45,12 +50,14 @@ public class OtpService {
     private final LoginThrottle loginThrottle;
     private final TransactionTemplate requiresNewTx;
 
-    public OtpService(OtpChallengeRepository repository, OtpSender smsSender,
+    public OtpService(OtpChallengeRepository repository, OtpSendAttemptRepository attemptRepository,
+                      OtpSender smsSender,
                       EmailSender emailSender, PasswordEncoder passwordEncoder,
                       SecurityProperties properties, AuditService auditService,
                       LoginThrottle loginThrottle,
                       PlatformTransactionManager transactionManager) {
         this.repository = repository;
+        this.attemptRepository = attemptRepository;
         this.smsSender = smsSender;
         this.emailSender = emailSender;
         this.passwordEncoder = passwordEncoder;
@@ -178,14 +185,31 @@ public class OtpService {
     }
 
     private void deliver(String channel, String destination, String code) {
-        if (CHANNEL_EMAIL.equals(channel)) {
-            int ttlMinutes = (int) properties.getOtp().getTtl().toMinutes();
-            emailSender.send(EmailSender.Message.of(destination,
-                    "Your Farmers2Customers verification code",
-                    "Your verification code is " + code + ". It is valid for "
-                            + ttlMinutes + " minutes. If you did not request this, ignore this email."));
-        } else {
-            smsSender.sendOtp(destination, code);
+        // CRM-40: every send attempt is recorded in its own transaction so the
+        // health sweep sees failures even when the request TX rolls back.
+        try {
+            if (CHANNEL_EMAIL.equals(channel)) {
+                int ttlMinutes = (int) properties.getOtp().getTtl().toMinutes();
+                emailSender.send(EmailSender.Message.of(destination,
+                        "Your Farmers2Customers verification code",
+                        "Your verification code is " + code + ". It is valid for "
+                                + ttlMinutes + " minutes. If you did not request this, ignore this email."));
+            } else {
+                smsSender.sendOtp(destination, code);
+            }
+            recordAttempt(channel, true, null);
+        } catch (RuntimeException e) {
+            recordAttempt(channel, false, e.getMessage());
+            throw e;
+        }
+    }
+
+    private void recordAttempt(String channel, boolean success, String error) {
+        try {
+            requiresNewTx.executeWithoutResult(s -> attemptRepository.save(
+                    OtpSendAttempt.of(channel, success, error)));
+        } catch (Exception e) {
+            log.warn("Failed to record OTP send attempt ({}): {}", channel, e.getMessage());
         }
     }
 

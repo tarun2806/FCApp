@@ -20,7 +20,9 @@ import com.farmers2customers.delivery.service.DeliveryDispatchService;
 import com.farmers2customers.delivery.service.DeliveryOperationsService;
 import com.farmers2customers.inventory.service.InventoryAutomationService;
 import com.farmers2customers.inventory.service.InventoryService;
+import com.farmers2customers.notification.service.CustomerEngagementService;
 import com.farmers2customers.notification.service.NotificationService;
+import com.farmers2customers.notification.service.OpsHealthService;
 import com.farmers2customers.order.service.OrderOperationsService;
 import com.farmers2customers.order.service.OrderService;
 import com.farmers2customers.payment.entity.FinanceAlert;
@@ -57,6 +59,8 @@ public class SchedulerJobs {
     private final PaymentAnomalyService paymentAnomalyService;
     private final FinanceAlertService financeAlertService;
     private final StoreRepository storeRepository;
+    private final CustomerEngagementService customerEngagementService;
+    private final OpsHealthService opsHealthService;
     private final DataSource dataSource;
     private final TransactionTemplate txTemplate;
     private final long paymentTimeoutMinutes;
@@ -73,6 +77,8 @@ public class SchedulerJobs {
                          PaymentAnomalyService paymentAnomalyService,
                          FinanceAlertService financeAlertService,
                          StoreRepository storeRepository,
+                         CustomerEngagementService customerEngagementService,
+                         OpsHealthService opsHealthService,
                          DataSource dataSource, PlatformTransactionManager transactionManager,
                          @Value("${f2c.orders.payment-timeout-minutes:60}") long paymentTimeoutMinutes) {
         this.inventoryService = inventoryService;
@@ -89,6 +95,8 @@ public class SchedulerJobs {
         this.paymentAnomalyService = paymentAnomalyService;
         this.financeAlertService = financeAlertService;
         this.storeRepository = storeRepository;
+        this.customerEngagementService = customerEngagementService;
+        this.opsHealthService = opsHealthService;
         this.dataSource = dataSource;
         this.txTemplate = new TransactionTemplate(transactionManager);
         this.paymentTimeoutMinutes = paymentTimeoutMinutes;
@@ -275,6 +283,36 @@ public class SchedulerJobs {
         runWithNamedLock("f2c:job:cod-settlement", () -> {
             int n = codSettlementService.openDailyDrafts();
             if (n > 0) log.info("COD settlement sweep opened {} draft(s)", n);
+        });
+    }
+
+    /**
+     * CRM-41/42 — consent-aware engagement: abandoned-cart reminders and
+     * reorder reminders. Exactly-once per touch via crm_touches.dedupe_key;
+     * quiet hours defer sends to the next allowed instant.
+     */
+    @Scheduled(fixedDelayString = "${f2c.jobs.crm-engagement-delay-ms:900000}",
+            initialDelayString = "${f2c.jobs.initial-delay-ms:150000}")
+    public void sweepCustomerEngagement() {
+        runWithNamedLock("f2c:job:crm-engagement", () -> {
+            int carts = customerEngagementService.sweepAbandonedCarts();
+            int reorders = customerEngagementService.sweepReorderReminders();
+            if (carts + reorders > 0) {
+                log.info("CRM engagement sweep sent {} cart + {} reorder reminder(s)", carts, reorders);
+            }
+        });
+    }
+
+    /**
+     * CRM-40/44 — platform health: OTP provider send failures and push
+     * delivery degradation raise deduped ops alerts for operators.
+     */
+    @Scheduled(fixedDelayString = "${f2c.jobs.ops-health-delay-ms:900000}",
+            initialDelayString = "${f2c.jobs.initial-delay-ms:180000}")
+    public void sweepOpsHealth() {
+        runWithNamedLock("f2c:job:ops-health", () -> {
+            opsHealthService.sweepOtpSendHealth();
+            opsHealthService.sweepPushHealth();
         });
     }
 

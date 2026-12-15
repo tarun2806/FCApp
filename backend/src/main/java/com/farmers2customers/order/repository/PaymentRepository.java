@@ -66,6 +66,12 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     List<Object[]> capturedOnlineByStore(@Param("from") java.time.Instant from,
                                          @Param("to") java.time.Instant to);
 
+    /** CRM-42: delivered-order id/user/store + captured-payment timestamp, per user. */
+    @Query("select o.id, o.userId, o.storeId, p.paidAt from Payment p join Order o on o.id = p.orderId "
+            + "where o.status = 'DELIVERED' and p.status = 'CAPTURED' and p.paidAt is not null "
+            + "order by o.userId, p.paidAt")
+    List<Object[]> deliveredCaptureTimes();
+
     /** PAY-38: provider_payment_id captured by more than one payment. */
     @Query("select p.provider, p.providerPaymentId, count(p) from Payment p "
             + "where p.providerPaymentId is not null and p.status = 'CAPTURED' "

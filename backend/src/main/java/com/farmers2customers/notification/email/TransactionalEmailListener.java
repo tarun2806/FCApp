@@ -36,12 +36,18 @@ public class TransactionalEmailListener {
     private final EmailSender emailSender;
     private final UserRepository userRepository;
     private final SupportTicketRepository ticketRepository;
+    private final com.farmers2customers.notification.service.NotificationService notificationService;
+    private final com.farmers2customers.notification.repository.CrmTouchRepository crmTouchRepository;
 
     public TransactionalEmailListener(EmailSender emailSender, UserRepository userRepository,
-                                      SupportTicketRepository ticketRepository) {
+                                      SupportTicketRepository ticketRepository,
+                                      com.farmers2customers.notification.service.NotificationService notificationService,
+                                      com.farmers2customers.notification.repository.CrmTouchRepository crmTouchRepository) {
         this.emailSender = emailSender;
         this.userRepository = userRepository;
         this.ticketRepository = ticketRepository;
+        this.notificationService = notificationService;
+        this.crmTouchRepository = crmTouchRepository;
     }
 
     @Async
@@ -72,12 +78,37 @@ public class TransactionalEmailListener {
 
     /** Synchronous body — also invoked by the transactional-outbox consumer. */
     public void handleCustomerRegistered(CustomerRegisteredEvent event) {
+        sendWelcomeOnce(event.userId());
         verifiedEmail(event.userId()).ifPresent(to ->
                 emailSender.send(EmailSender.Message.of(to,
                         "Welcome to Farmers2Customers",
                         "Hi,\n\nYour Farmers2Customers account is ready. "
                                 + "You can now shop fresh groceries from local farms.\n\n"
                                 + "— Farmers2Customers")));
+    }
+
+    /**
+     * CRM-39: durable in-app/push welcome, exactly-once per user via the
+     * crm_touches dedupe key — safe under both the legacy event path and a
+     * future at-least-once outbox redelivery.
+     */
+    private void sendWelcomeOnce(Long userId) {
+        if (userId == null) return;
+        try {
+            String dedupeKey = "welcome-" + userId;
+            if (crmTouchRepository.findByDedupeKey(dedupeKey).isPresent()) {
+                return;
+            }
+            crmTouchRepository.saveAndFlush(com.farmers2customers.notification.entity.CrmTouch.of(
+                    com.farmers2customers.notification.entity.CrmTouch.KIND_WELCOME,
+                    dedupeKey, userId, null, null, "registration welcome"));
+            notificationService.notifyUser(userId, "WELCOME",
+                    "Welcome to Farmers2Customers",
+                    "Your account is ready — shop fresh groceries from local farms.",
+                    null);
+        } catch (Exception e) {
+            log.warn("Welcome notification failed for user {}: {}", userId, e.getMessage());
+        }
     }
 
     @Async

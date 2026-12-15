@@ -30,13 +30,20 @@ public class NotificationService {
     private final NotificationRepository notificationRepository;
     private final DeviceTokenRepository deviceTokenRepository;
     private final PushSender pushSender;
+    private final io.micrometer.core.instrument.MeterRegistry meters;
+    private final int deadTokenFailureThreshold;
 
     public NotificationService(NotificationRepository notificationRepository,
                                DeviceTokenRepository deviceTokenRepository,
-                               PushSender pushSender) {
+                               PushSender pushSender,
+                               io.micrometer.core.instrument.MeterRegistry meters,
+                               @org.springframework.beans.factory.annotation.Value(
+                                       "${f2c.push.dead-token-failures:5}") int deadTokenFailureThreshold) {
         this.notificationRepository = notificationRepository;
         this.deviceTokenRepository = deviceTokenRepository;
         this.pushSender = pushSender;
+        this.meters = meters;
+        this.deadTokenFailureThreshold = deadTokenFailureThreshold;
     }
 
     @Transactional(readOnly = true)
@@ -92,12 +99,58 @@ public class NotificationService {
         // no separate PUSH row, so the customer's feed isn't double-counted.
         List<DeviceToken> devices = deviceTokenRepository.findByUserIdAndActiveTrue(userId);
         if (!devices.isEmpty()) {
-            boolean allOk = devices.stream().allMatch(d -> pushSender.send(d, inApp));
+            boolean allOk = devices.stream().allMatch(d -> deliverPush(d, inApp));
             if (!allOk) {
                 log.warn("Push delivery failed for notification {} (user {})", inApp.getId(), userId);
             }
         }
         return inApp;
+    }
+
+    /**
+     * CRM-44: single push attempt with per-token failure hygiene — counts
+     * consecutive failures and deactivates tokens past the dead-token
+     * threshold (provider-reported dead tokens surface as send failures).
+     */
+    private boolean deliverPush(DeviceToken d, Notification n) {
+        boolean ok;
+        try {
+            ok = pushSender.send(d, n);
+        } catch (Exception e) {
+            ok = false;
+        }
+        if (ok) {
+            io.micrometer.core.instrument.Counter.builder("f2c.push.delivered")
+                    .register(meters).increment();
+            if (d.getFailureCount() > 0) {
+                d.setFailureCount(0);
+                d.setLastFailureAt(null);
+                deviceTokenRepository.save(d);
+            }
+            return true;
+        }
+        io.micrometer.core.instrument.Counter.builder("f2c.push.failed")
+                .register(meters).increment();
+        d.setFailureCount(d.getFailureCount() + 1);
+        d.setLastFailureAt(Instant.now());
+        if (d.getFailureCount() >= deadTokenFailureThreshold) {
+            d.setActive(false);
+            log.info("Device token {} deactivated after {} consecutive push failures",
+                    d.getId(), d.getFailureCount());
+        }
+        deviceTokenRepository.save(d);
+        return false;
+    }
+
+    /**
+     * Schedules an IN_APP notification for later delivery (CRM quiet hours).
+     * The dispatchDue sweep marks it sent and fans out to push devices.
+     */
+    public Notification scheduleForUser(Long userId, String type, String title, String body,
+                                        String dataJson, Instant scheduledAt) {
+        Notification n = Notification.of(userId, type, "IN_APP", title, body, dataJson);
+        n.setScheduledAt(scheduledAt);
+        return notificationRepository.save(n);
     }
 
     /** Order-status change notification (IN_APP + push fan-out). */
@@ -124,10 +177,18 @@ public class NotificationService {
             try {
                 if ("IN_APP".equals(n.getChannel()) || n.getUserId() == null) {
                     n.markSent();
+                    // IN_APP rows still get a best-effort push fan-out so
+                    // scheduled engagement messages reach devices too.
+                    if (n.getUserId() != null) {
+                        for (DeviceToken d : deviceTokenRepository
+                                .findByUserIdAndActiveTrue(n.getUserId())) {
+                            deliverPush(d, n);
+                        }
+                    }
                 } else {
                     List<DeviceToken> devices = deviceTokenRepository.findByUserIdAndActiveTrue(n.getUserId());
                     boolean ok = !devices.isEmpty()
-                            && devices.stream().allMatch(d -> pushSender.send(d, n));
+                            && devices.stream().allMatch(d -> deliverPush(d, n));
                     if (ok) n.markSent(); else n.markFailed();
                 }
                 notificationRepository.save(n);

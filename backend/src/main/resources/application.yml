@@ -174,6 +174,9 @@ f2c:
     order-ops-delay-ms: ${F2C_JOB_ORDER_OPS_MS:60000}
     inventory-automation-delay-ms: ${F2C_JOB_INVENTORY_MS:300000}
     initial-delay-ms: ${F2C_JOB_INITIAL_DELAY_MS:30000}
+  push:
+    # CRM-44: consecutive send failures before a device token is deactivated.
+    dead-token-failures: ${F2C_PUSH_DEAD_TOKEN_FAILURES:5}
   ops:
     # Order-operations automation SLAs (ORD-02/03). Orders PLACED longer than
     # ack-sla without outlet acknowledgement, or sitting in PICKING/PACKED
@@ -183,6 +186,25 @@ f2c:
     # ORD-04: substitution/unavailability exceptions unanswered by the customer
     # within this window auto-decline → order cancelled + refund flagged.
     substitution-timeout-minutes: ${F2C_OPS_SUBSTITUTION_TIMEOUT_MINUTES:120}
+    # CRM-40: OTP provider send-health sweep. Alert when the failure ratio in
+    # the trailing window exceeds failure-ratio with at least min-attempts.
+    otp:
+      window-minutes: ${F2C_OPS_OTP_WINDOW_MINUTES:30}
+      min-attempts: ${F2C_OPS_OTP_MIN_ATTEMPTS:5}
+      failure-ratio: ${F2C_OPS_OTP_FAILURE_RATIO:0.5}
+    # CRM-44: push/notification delivery-health sweep.
+    push:
+      window-hours: ${F2C_OPS_PUSH_WINDOW_HOURS:24}
+      min-notifications: ${F2C_OPS_PUSH_MIN_NOTIFICATIONS:20}
+      failure-ratio: ${F2C_OPS_PUSH_FAILURE_RATIO:0.3}
+  crm:
+    # CRM-41/42 engagement sweeps. Quiet hours (IST) defer sends, not drop.
+    abandoned-cart-minutes: ${F2C_CRM_ABANDONED_CART_MINUTES:120}
+    abandoned-cart-max-age-hours: ${F2C_CRM_ABANDONED_CART_MAX_AGE_HOURS:72}
+    reorder-interval-multiplier: ${F2C_CRM_REORDER_INTERVAL_MULTIPLIER:1.0}
+    reorder-max-days: ${F2C_CRM_REORDER_MAX_DAYS:120}
+    quiet-start: ${F2C_CRM_QUIET_START:21:00}
+    quiet-end: ${F2C_CRM_QUIET_END:08:00}
   inventory:
     # Phase 3 automation tuning.
     expiry-warning-days: ${F2C_INVENTORY_EXPIRY_WARNING_DAYS:3}

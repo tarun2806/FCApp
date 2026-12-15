@@ -83,12 +83,12 @@ Counts: **16 Implemented · 18 Partial · 16 New** (was 12/21/17 before Phase 2)
 | PAY-36 | COD collection + settlement | Implemented | 5 ✅ |
 | PAY-37 | Gateway settlement reconciliation | Implemented | 5 ✅ |
 | PAY-38 | Payment/fraud anomaly alerts | Implemented | 5 ✅ |
-| CRM-39 | New-customer welcome message | Partial | 6 |
-| CRM-40 | OTP-provider failure monitoring | Partial | 6 |
-| CRM-41 | Abandoned-cart reminder | New | 6 |
-| CRM-42 | Reorder reminder | New | 6 |
+| CRM-39 | New-customer welcome message | Implemented | 6 |
+| CRM-40 | OTP-provider failure monitoring | Implemented | 6 |
+| CRM-41 | Abandoned-cart reminder | Implemented | 6 |
+| CRM-42 | Reorder reminder | Implemented | 6 |
 | CRM-43 | Delivery feedback follow-up | Implemented | — |
-| CRM-44 | Push delivery + health | Partial | 6 |
+| CRM-44 | Push delivery + health | Implemented | 6 |
 | OPS-45 | Support-ticket routing | Partial | 7 |
 | OPS-46 | Support SLA | New | 7 |
 | OPS-47 | Support chat/unread notifications | Partial | 7 |
@@ -134,6 +134,16 @@ Counts: **16 Implemented · 18 Partial · 16 New** (was 12/21/17 before Phase 2)
 - ⚠️ Test note: `payments.created_at`/`refunds.created_at` backdating in tests must write UTC wall-clock strings — `hibernate.jdbc.time_zone=UTC` makes JDBC-bound `Timestamp`s land shifted by the connection TZ.
 - Tests: `PaymentAutomationIntegrationTest` 6/6; regression 53 tests across payment/order-ops/delivery-ops/schema classes — all pass.
 
+## 5d. Phase-6 verification notes (CRM-39–42 + CRM-44)
+
+- **CRM-39** welcome: existing verified-email handler kept on the post-commit path (email idempotency still pending — see §6); added a durable in-app/push welcome via `TransactionalEmailListener.handleCustomerRegistered` → `NotificationService.notifyUser`, deduped exactly-once per user by `crm_touches.dedupe_key = welcome-<userId>` so a future outbox redelivery cannot double-send.
+- **CRM-40** OTP monitoring: `OtpService.deliver` now records every send attempt in `otp_send_attempts` via a REQUIRES_NEW tx (survives request rollback on provider failure). `OpsHealthService.sweepOtpSendHealth` (`f2c:job:ops-health`, 15min) raises `OTP_SEND_DEGRADED` ops alerts when trailing-window failure ratio exceeds `f2c.ops.otp.failure-ratio` (min-attempts guard); dedupe key is hour-bucketed so sustained outages re-alert hourly.
+- **CRM-41/42** engagement: `CustomerEngagementService` under `f2c:job:crm-engagement` (15min). Abandoned cart: ACTIVE user carts idle >`f2c.crm.abandoned-cart-minutes` (default 120, max age 72h), non-empty items, store `accepts_orders`, consent = `marketingConsent || notifyPromotions`. Reorder: mean interval across CAPTURED payments on DELIVERED orders, fires at ≥ interval × `reorder-interval-multiplier` (≤ `reorder-max-days`), dedupe `reorder-<userId>-<lastOrderId>` re-arms on next purchase. Both: touch row written before send (exactly-once), quiet hours (`f2c.crm.quiet-start/end`, IST, start==end disables) defer via `notifications.scheduled_at` + `dispatchDue` push fan-out instead of dropping.
+- **CRM-44** push health: `device_tokens.failure_count`/`last_failure_at` — consecutive `PushSender` failures increment, success resets, ≥`f2c.push.dead-token-failures` (5) deactivates; `f2c.push.delivered`/`f2c.push.failed` counters. `sweepPushHealth` raises `PUSH_DELIVERY_DEGRADED` on notification FAILED ratio or failing-token ratio past `f2c.ops.push.*`. Provider delivery receipts remain provider-side (`NoopPushSender` in dev).
+- **Ops alert queue:** V0046 `ops_alerts` (OPEN→ACKED→RESOLVED, dedupe_key exactly-once) + `GET/POST /api/v1/admin/ops/alerts[/{id}/acknowledge|resolve]` for SUPER_ADMIN/BUSINESS_OWNER — generic queue reused by later phases (OPS-45–50).
+- ⚠️ Test note: `OpsHealthService` sweeps must NOT be `@Transactional(readOnly=true)` — `OpsAlertService.raise` writes and would hit "Connection is read-only".
+- Tests: `CustomerEngagementIntegrationTest` 5/5 (~90s) + `CustomerEngagementQuietHoursTest` 5/5; regression across auth/OTP/notification/payment/order/cart/schema classes — see commit report.
+
 ## 6. Email exclusion check (runbook Phase 0 task 7)
 
 Confirmed: `f2c.events.outbox.types` defaults to `OrderStatusChangedEvent` only. `TransactionalEmailOutboxConsumer` exists but email event types are NOT in the default outbox set — they stay on the legacy post-commit `ApplicationEvent` path until provider-send idempotency is implemented. No action needed; do not add email types to `F2C_OUTBOX_TYPES` without that work.
@@ -166,7 +176,7 @@ Confirmed: `f2c.events.outbox.types` defaults to `OrderStatusChangedEvent` only.
 | 4 | Phase 3 | INV-13–20 | Phase 1 for n8n alerts; batch-model audit first | ✅ done |
 | 5 | Phase 4 | DEL-21/22/26–30 | Phase 1 | ✅ done |
 | 6 | Phase 5 | PAY-34–38 + ORD-06 | Phase 1 | ✅ done |
-| 7 | Phase 6 | CRM-39–42/44 | Phase 1 |
+| 7 | Phase 6 | CRM-39–42/44 | Phase 1 | ✅ done |
 | 8 | Phase 7 | OPS-45–48 | Phase 1 |
 | 9 | Phase 8 | OPS-49/50 | Phase 1 |
 | 10 | Phase 9 | ORD-08/09 | Phase 1 |

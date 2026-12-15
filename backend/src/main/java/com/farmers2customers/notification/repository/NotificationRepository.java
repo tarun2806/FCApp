@@ -20,4 +20,9 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     Optional<Notification> findByIdAndUserId(Long id, Long userId);
 
     List<Notification> findByStatusAndScheduledAtBefore(String status, Instant before);
+
+    /** CRM-44: delivery health counts inside a trailing window. */
+    @org.springframework.data.jpa.repository.Query(
+            "select n.status, count(n) from Notification n where n.createdAt >= :from group by n.status")
+    List<Object[]> statusCountsSince(@org.springframework.data.repository.query.Param("from") Instant from);
 }

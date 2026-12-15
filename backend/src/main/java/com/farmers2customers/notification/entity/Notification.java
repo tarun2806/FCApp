@@ -79,6 +79,7 @@ public class Notification {
     public String getDataJson() { return dataJson; }
     public String getStatus() { return status; }
     public Instant getScheduledAt() { return scheduledAt; }
+    public void setScheduledAt(Instant v) { scheduledAt = v; }
     public Instant getSentAt() { return sentAt; }
     public Instant getReadAt() { return readAt; }
     public Instant getCreatedAt() { return createdAt; }
